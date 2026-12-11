@@ -109,12 +109,21 @@ export default function LoginClient({ registered }: LoginClientProps) {
           setShowLoginBanner(true);
           const params = new URLSearchParams(window.location.search);
           const callbackUrl = params.get("callbackUrl");
-          // Same guard as the register page: only relative paths are allowed
-          // as a post-login destination. An absolute or protocol-relative URL
-          // here would turn a normal login into a silent redirect to a
-          // phishing clone of the site.
-          const targetUrl =
-            callbackUrl && /^\/[^/\\]/.test(callbackUrl) ? callbackUrl : "/";
+          // Only same-origin destinations are allowed after login. Parsing the
+          // value as a URL relative to the current origin and comparing the
+          // origin rejects absolute, protocol-relative and javascript: targets
+          // instead of relying on a path prefix check.
+          let targetUrl = "/";
+          if (callbackUrl) {
+            try {
+              const parsed = new URL(callbackUrl, window.location.origin);
+              if (parsed.origin === window.location.origin) {
+                targetUrl = `${parsed.pathname}${parsed.search}${parsed.hash}`;
+              }
+            } catch {
+              targetUrl = "/";
+            }
+          }
           await new Promise((resolve) => setTimeout(resolve, 1000));
           window.location.href = targetUrl;
         } catch (redirectError) {

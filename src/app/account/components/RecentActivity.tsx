@@ -4,7 +4,7 @@ import { ReactElement } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { Loader2 } from "lucide-react";
-import { getImageUrlWithCacheBuster } from "@/lib/utils";
+import { getImageUrlWithCacheBuster, isGiphyUrl } from "@/lib/utils";
 
 interface ActivityItem {
   id: string;
@@ -90,7 +90,7 @@ export function RecentActivity({
         if (gifIndex < gifMatches.length) {
           const match = gifMatches[gifIndex];
           const url = match[1];
-          const isGiphy = url.includes("giphy.com");
+          const isGiphy = isGiphyUrl(url);
 
           result.push(
             <div key={`gif-${index}`} className="my-2">

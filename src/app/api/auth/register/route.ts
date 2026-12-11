@@ -2,12 +2,11 @@ import { NextResponse } from "next/server";
 import dbConnect from "@/lib/db/mongodb";
 import User from "@/models/User";
 import { rateLimitLegacy } from "@/lib/rateLimit";
+import { isValidEmail } from "@/lib/contact-validation";
 import { revalidatePath } from "next/cache";
 
 // Username validation regex - updated to limit to 16 characters max
 const USERNAME_REGEX = /^[a-zA-Z0-9_-]{3,16}$/;
-// Email validation regex
-const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export async function POST(req: Request) {
   let username: string | undefined;
@@ -83,7 +82,7 @@ export async function POST(req: Request) {
     }
 
     // Validate email if provided
-    if (email && !EMAIL_REGEX.test(email)) {
+    if (email && !isValidEmail(email)) {
       return NextResponse.json(
         { error: "Invalid email format" },
         { status: 400 },

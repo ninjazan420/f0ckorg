@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import dbConnect from "@/lib/db/mongodb";
 import User from "@/models/User";
 import { sendEmail, getPasswordResetEmailTemplate } from "@/lib/email";
+import { isValidEmail } from "@/lib/contact-validation";
 import crypto from "crypto";
 import { rateLimit } from "@/lib/rateLimit";
 
@@ -29,8 +30,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Validate email format
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(email)) {
+    if (!isValidEmail(email)) {
       return NextResponse.json(
         { error: "Invalid email format" },
         { status: 400 },

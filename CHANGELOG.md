@@ -3,12 +3,30 @@
 <p align="center">
   <img src="https://img.shields.io/badge/keep-a--changelog-blue" alt="Keep a Changelog" />
   <img src="https://img.shields.io/badge/semantic--versioning-green" alt="Semantic Versioning" />
-  <img src="https://img.shields.io/badge/current-6.3.0-blue" alt="Current Version" />
+  <img src="https://img.shields.io/badge/current-6.3.1-blue" alt="Current Version" />
 </p>
 
 All notable changes to this project are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+---
+
+## [6.3.1] - 2026-12-11
+
+### Security
+
+CodeQL (now enabled on the public mirror) reported 14 findings. Fixed in code:
+
+- **Open redirect / XSS sink after login.** The `callbackUrl` is now parsed as a URL relative to the current origin and only accepted when the origin matches — absolute, protocol-relative and `javascript:` targets fall back to `/`.
+- **User-supplied links and media sources** in comments, mentions and GIF/image components pass through a strict `safeUrl()` guard: only `http(s)` and same-origin absolute paths survive, everything else renders as plain text or the existing "unavailable" state.
+- **Double-unescaping in profile activity excerpts.** HTML entities are decoded in a single pass, so `&amp;lt;` can no longer become a real `<`.
+- **Incomplete HTML stripping in the e-mail text part.** Tags are removed until the string stops changing.
+- **Biased ticket suffix.** `F0CK-…` references now use `crypto.randomInt()` (rejection sampling) instead of `randomBytes % 32`.
+- **Polynomial ReDoS in registration and password reset.** Both routes use the linear, length-capped `isValidEmail()` validator instead of the local `/^[^\s@]+@[^\s@]+\.[^\s@]+$/` regexes.
+- **Giphy detection** compares the parsed hostname (`giphy.com` or `*.giphy.com`) instead of a substring match.
+
+The two remaining alerts on `monero-wallet-rpc` digest authentication are left as documented dismissals: HTTP Digest as required by RFC 2617 and implemented by monero-wallet-rpc only offers MD5/MD5-sess, and no password is stored with it.
 
 ---
 

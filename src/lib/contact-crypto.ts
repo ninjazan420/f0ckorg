@@ -242,11 +242,10 @@ const TICKET_SUFFIX_LENGTH = 6;
 
 /** Short public reference, e.g. `F0CK-7F3K9Q`. */
 export function generateTicketNumber(): string {
-  const bytes = crypto.randomBytes(TICKET_SUFFIX_LENGTH);
   let suffix = "";
   for (let i = 0; i < TICKET_SUFFIX_LENGTH; i++) {
-    // 256 % 32 === 0 → every symbol is equally likely.
-    suffix += TICKET_ALPHABET[bytes[i] % TICKET_ALPHABET.length];
+    // randomInt() uses rejection sampling: no modulo bias.
+    suffix += TICKET_ALPHABET[crypto.randomInt(TICKET_ALPHABET.length)];
   }
   return `F0CK-${suffix}`;
 }

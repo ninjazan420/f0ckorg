@@ -25,6 +25,21 @@ export interface EmailOptions {
   text?: string;
 }
 
+/**
+ * Plain-text alternative for multipart mails. Tags are stripped until the
+ * string stops changing, so nested or partial markup cannot leave a tag
+ * fragment behind.
+ */
+function htmlToPlainText(html: string): string {
+  let text = html;
+  let previous = "";
+  while (text !== previous) {
+    previous = text;
+    text = text.replace(/<[^>]*>/g, " ");
+  }
+  return text.replace(/\s+/g, " ").trim();
+}
+
 export const sendEmail = async (options: EmailOptions): Promise<void> => {
   try {
     const transporter = createTransporter();
@@ -34,7 +49,7 @@ export const sendEmail = async (options: EmailOptions): Promise<void> => {
       to: options.to,
       subject: options.subject,
       html: options.html,
-      text: options.text || options.html.replace(/<[^>]*>/g, ""), // Strip HTML for text version
+      text: options.text || htmlToPlainText(options.html), // Strip HTML for text version
     };
 
     const info = await transporter.sendMail(mailOptions);

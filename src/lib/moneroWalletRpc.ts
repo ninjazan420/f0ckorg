@@ -274,6 +274,10 @@ export function buildDigestAuthorization(
   const cnonce = context.cnonce ?? crypto.randomBytes(8).toString("hex");
   const nc = context.nc ?? DIGEST_NC;
 
+  // HTTP Digest (RFC 2617/7616) as implemented by monero-wallet-rpc only
+  // supports MD5/MD5-sess for the response hash. This is protocol-mandated:
+  // the server sends `WWW-Authenticate: Digest` without an algorithm, which
+  // defaults to MD5. It is not used to store passwords anywhere.
   const md5 = (value: string) => crypto.createHash("md5").update(value).digest("hex");
 
   let ha1 = md5(`${context.user}:${realm}:${context.pass}`);

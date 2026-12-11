@@ -20,14 +20,14 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-6.3.0-blue?style=flat-square" alt="Version" />
+  <img src="https://img.shields.io/badge/version-6.3.1-blue?style=flat-square" alt="Version" />
   <img src="https://img.shields.io/badge/node-%3E%3D22.23.4-brightgreen?style=flat-square" alt="Node.js" />
   <img src="https://img.shields.io/badge/license-PolyForm%20Strict-blue?style=flat-square" alt="License" />
   <img src="https://img.shields.io/badge/next.js-16-black?style=flat-square" alt="Next.js" />
   <img src="https://img.shields.io/badge/react-19-61dafb?style=flat-square" alt="React" />
   <img src="https://img.shields.io/badge/tailwind-4-06b6d4?style=flat-square" alt="Tailwind CSS" />
   <img src="https://img.shields.io/badge/mongodb-7-47a248?style=flat-square" alt="MongoDB" />
-  <img src="https://img.shields.io/badge/tests-606%20passing-brightgreen?style=flat-square" alt="Tests" />
+  <img src="https://img.shields.io/badge/tests-612%20passing-brightgreen?style=flat-square" alt="Tests" />
 </p>
 
 <p align="center">
@@ -178,7 +178,7 @@ src/
   models/         Mongoose schemas (Post, User, Comment, Tag, Pool, Message…)
   hooks/ context/ Client state, theme and settings
   scripts/        Maintenance, backfills, migrations
-tests/            Vitest suites (39 files, 606 tests)
+tests/            Vitest suites (40 files, 612 tests)
 ```
 
 ## API
@@ -213,7 +213,7 @@ See [SECURITY.md](./SECURITY.md) for the disclosure policy.
 ## Testing
 
 ```bash
-npm test              # vitest run - 606 tests
+npm test              # vitest run - 612 tests
 npm run lint          # eslint
 npm run secret-scan   # scan staged files for secrets
 ```

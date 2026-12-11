@@ -285,18 +285,31 @@ function formatActivityAbsoluteTime(iso: string): string {
 /**
  * Comment excerpt as plain text: GIF markers and HTML are stripped, never
  * rendered. React escapes the result, so no markup can leak through.
+ *
+ * Entities are decoded in a single pass. Chaining `.replace("&amp;", "&")`
+ * into `.replace("&lt;", "<")` would re-interpret an escaped entity and turn
+ * `&amp;lt;` into a real `<`.
  */
+const ACTIVITY_ENTITIES: Record<string, string> = {
+  amp: "&",
+  lt: "<",
+  gt: ">",
+  quot: '"',
+  nbsp: " ",
+  "#39": "'",
+  "#039": "'",
+};
+
 function plainActivityExcerpt(text?: string): string {
   if (!text) return "";
   return text
     .replace(/\[GIF:[^\]]*\]/gi, "[GIF]")
     .replace(/<[^>]*>/g, " ")
-    .replace(/&nbsp;/gi, " ")
-    .replace(/&amp;/gi, "&")
-    .replace(/&lt;/gi, "<")
-    .replace(/&gt;/gi, ">")
-    .replace(/&quot;/gi, '"')
-    .replace(/&#0?39;/g, "'")
+    .replace(
+      /&(amp|lt|gt|quot|nbsp|#0?39);/gi,
+      (entity: string, name: string) =>
+        ACTIVITY_ENTITIES[name.toLowerCase()] ?? entity,
+    )
     .replace(/\s+/g, " ")
     .trim();
 }

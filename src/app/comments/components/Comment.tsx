@@ -8,7 +8,7 @@ import { useSession } from "next-auth/react";
 import { useContentRatingFilter } from "@/hooks/useContentRatingFilter";
 import { EmojiPicker } from "@/components/EmojiPicker";
 import { GifSelector } from "@/components/GifSelector";
-import { getImageUrlWithCacheBuster } from "@/lib/utils";
+import { getImageUrlWithCacheBuster, safeUrl } from "@/lib/utils";
 import { PremiumAvatar } from "@/components/PremiumAvatar";
 import { PremiumUsername } from "@/components/PremiumUsername";
 import {
@@ -671,30 +671,43 @@ export function Comment({
         gifIndex++;
       } else if (part === "[url-media]" && urlIndex < urlMatches.length) {
         const url = urlMatches[urlIndex];
+        const mediaUrl = safeUrl(url);
         result.push(
           <div key={`url-${index}`} className="my-2 max-w-full">
             <RevealableMedia
               blurred={mediaHidden}
               onReveal={() => setMediaRevealed(true)}
             >
-              <a
-                href={url}
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label={`Open attached image: ${url}`}
-              >
-                <CommentGifImage src={url} alt="Image attached to comment" />
-              </a>
+              {mediaUrl ? (
+                <a
+                  href={mediaUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={`Open attached image: ${mediaUrl}`}
+                >
+                  <CommentGifImage
+                    src={mediaUrl}
+                    alt="Image attached to comment"
+                  />
+                </a>
+              ) : (
+                <span className="break-all text-xs text-gray-500">
+                  {url}
+                </span>
+              )}
             </RevealableMedia>
           </div>,
         );
         urlIndex++;
       } else if (part.startsWith("[mention:") && part.endsWith("]")) {
         const username = part.substring(9, part.length - 1);
+        // The parser only produces [A-Za-z0-9_] names; encoding keeps the
+        // value inert even if that ever changes.
+        const mentionHref = `/user/${encodeURIComponent(username)}`;
         result.push(
           <a
             key={`mention-${index}`}
-            href={`/user/${username}`}
+            href={mentionHref}
             className="text-purple-600 dark:text-purple-400 font-medium hover:underline"
             onClick={(e) => e.stopPropagation()}
           >
@@ -704,16 +717,26 @@ export function Comment({
         mentionIndex++;
       } else if (part.startsWith("[normal-url:") && part.endsWith("]")) {
         const url = part.substring(12, part.length - 1);
+        const linkUrl = safeUrl(url);
         result.push(
-          <a
-            key={`normal-url-${index}`}
-            href={url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-blue-600 dark:text-blue-400 hover:underline break-all"
-          >
-            {url}
-          </a>,
+          linkUrl ? (
+            <a
+              key={`normal-url-${index}`}
+              href={linkUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-blue-600 dark:text-blue-400 hover:underline break-all"
+            >
+              {linkUrl}
+            </a>
+          ) : (
+            <span
+              key={`normal-url-${index}`}
+              className="break-all text-gray-500"
+            >
+              {url}
+            </span>
+          ),
         );
       } else if (part.trim() === "") {
         // Preserve blank lines: consecutive newlines must stay visible.

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useSettings, usePrefersReducedMotion } from "@/hooks/useSettings";
+import { safeUrl } from "@/lib/utils";
 
 interface GifImageProps {
   /** Animierte Quelle (z. B. .gif imageUrl). */
@@ -44,7 +45,13 @@ export function GifImage({
   const [playOverride, setPlayOverride] = useState(false);
   const [state, setState] = useState<string>("ready");
 
-  if (!src) {
+  // Every source is a user-supplied media URL. Only http(s) and same-origin
+  // paths survive; anything else renders as "unavailable" instead of being
+  // handed to the DOM.
+  const animatedSrc = safeUrl(src);
+  const previewSrc = safeUrl(staticSrc);
+
+  if (!animatedSrc) {
     return (
       <div
         className={`flex items-center justify-center gap-2 rounded-lg border border-dashed border-gray-300 dark:border-white/15 bg-gray-50 dark:bg-white/5 px-4 py-6 text-center ${className}`}
@@ -80,7 +87,7 @@ export function GifImage({
       ? "Reduced motion is on — animation paused"
       : "GIF autoplay is off";
     // Statisches Standbild vorhanden → zeigen + Play-Overlay.
-    if (staticSrc) {
+    if (previewSrc) {
       return (
         <button
           type="button"
@@ -93,7 +100,7 @@ export function GifImage({
           title={`Play GIF (${reason})`}
         >
           <img
-            src={staticSrc}
+            src={previewSrc}
             alt={alt}
             loading={eager ? "eager" : "lazy"}
             width={width}
@@ -154,7 +161,7 @@ export function GifImage({
   return (
     <div className={`relative overflow-hidden ${className}`}>
       <img
-        src={src}
+        src={animatedSrc}
         alt={alt}
         loading="eager"
         width={width}

@@ -9,6 +9,42 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
+/**
+ * Defence-in-depth URL guard for user-supplied links and media sources.
+ *
+ * Accepts absolute http(s) URLs and same-origin absolute paths. Everything
+ * else is rejected: protocol-relative URLs (`//evil`), `javascript:`,
+ * `data:`, `vbscript:` and any other scheme. Returns the normalized URL or
+ * `null` when the value must not be used as an href/src.
+ */
+export function safeUrl(value: string | null | undefined): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.startsWith("//")) return null;
+  // Same-origin path ("/uploads/x.jpg"). Never a scheme-relative URL.
+  if (trimmed.startsWith("/")) return trimmed;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === "http:" || parsed.protocol === "https:"
+      ? parsed.href
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+/** True when a URL belongs to giphy.com or one of its subdomains. */
+export function isGiphyUrl(value: string | null | undefined): boolean {
+  const safe = safeUrl(value);
+  if (!safe) return false;
+  try {
+    const host = new URL(safe, "https://f0ck.org").hostname.toLowerCase();
+    return host === "giphy.com" || host.endsWith(".giphy.com");
+  } catch {
+    return false;
+  }
+}
+
 export function getRandomLogo(logos: string[]): string {
   if (logos.length === 0) return "/logos/1.png";
   const randomIndex = Math.floor(Math.random() * logos.length);
