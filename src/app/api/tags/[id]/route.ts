@@ -1,0 +1,204 @@
+import { NextRequest, NextResponse } from "next/server";
+import dbConnect from "@/lib/db/mongodb";
+import Tag from "@/models/Tag";
+import ModLog from "@/models/ModLog";
+import { getServerSession } from "next-auth";
+import { authOptions } from "@/lib/auth";
+import { revalidatePath } from "next/cache";
+import { healTagFollowersCount } from "@/lib/tag-counts";
+import { validateRelations } from "@/lib/tag-relations";
+
+const TAG_TYPES = ["character", "copyright", "artist", "meta"] as const;
+
+async function requireModeratorOrAdmin() {
+  const session = await getServerSession(authOptions);
+  if (
+    !session?.user?.role ||
+    !["admin", "moderator"].includes(session.user.role)
+  ) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
+  }
+  return null;
+}
+
+export async function GET(
+  request: NextRequest,
+  { params }: { params: Promise<{ id: string }> },
+) {
+  try {
+    await dbConnect();
+
+    const tagId = (await params).id;
+
+    // Find by ID or name
+    const tag = await Tag.findOne({
+      $or: [{ id: tagId }, { name: tagId.toLowerCase() }],
+    });
+
+    if (!tag) {
+      return NextResponse.json({ error: "Tag not found" }, { status: 404 });
+    }
+
+    const plain = tag.toObject ? tag.toObject() : tag;
+    const followersCount = await healTagFollowersCount(tag._id);
+    return NextResponse.json({
+      tag: { ...plain, followersCount },
+    });
+  } catch (error) {
+    console.error("Error fetching tag:", error);
+    return NextResponse.json({ error: "Failed to fetch tag" }, { status: 500 });
+  }
+}
+
+export async function PUT(
+  request: NextRequest,
+  { params }: { params: Promise<{ id: string }> },
+) {
+  try {
+    const authError = await requireModeratorOrAdmin();
+    if (authError) return authError;
+
+    await dbConnect();
+
+    const tagId = (await params).id;
+    const body = await request.json();
+
+    // Find the tag
+    const tag = await Tag.findOne({
+      $or: [{ id: tagId }, { name: tagId.toLowerCase() }],
+    });
+
+    if (!tag) {
+      return NextResponse.json({ error: "Tag not found" }, { status: 404 });
+    }
+
+    const previousState: Record<string, unknown> = {};
+    const newState: Record<string, unknown> = {};
+
+    // Update fields (validated — never trust client enums blindly)
+    if (body.type !== undefined) {
+      if (!(TAG_TYPES as readonly string[]).includes(body.type)) {
+        return NextResponse.json(
+          { error: `Invalid tag type. Allowed: ${TAG_TYPES.join(", ")}` },
+          { status: 400 },
+        );
+      }
+      previousState.type = tag.type;
+      tag.type = body.type;
+      newState.type = tag.type;
+    }
+
+    // Aliases / implications: same pure rules as the admin relations route.
+    if (body.aliases !== undefined || body.implies !== undefined) {
+      if (body.aliases !== undefined && !Array.isArray(body.aliases)) {
+        return NextResponse.json(
+          { error: "aliases must be an array" },
+          { status: 400 },
+        );
+      }
+      if (body.implies !== undefined && !Array.isArray(body.implies)) {
+        return NextResponse.json(
+          { error: "implies must be an array" },
+          { status: 400 },
+        );
+      }
+
+      const validation = validateRelations({
+        tagName: tag.name,
+        aliases: body.aliases !== undefined ? body.aliases : tag.aliases ?? [],
+        implies: body.implies !== undefined ? body.implies : tag.implies ?? [],
+      });
+
+      if (!validation.ok) {
+        return NextResponse.json(
+          { error: "Invalid tag relations", errors: validation.errors },
+          { status: 400 },
+        );
+      }
+
+      previousState.aliases = [...(tag.aliases ?? [])];
+      previousState.implies = [...(tag.implies ?? [])];
+      tag.aliases = validation.aliases;
+      tag.implies = validation.implies;
+      newState.aliases = validation.aliases;
+      newState.implies = validation.implies;
+    }
+
+    if (Object.keys(newState).length === 0) {
+      return NextResponse.json(
+        { error: "No valid fields to update" },
+        { status: 400 },
+      );
+    }
+
+    // Don't allow changing the name as it could break references
+
+    await tag.save();
+
+    try {
+      const session = await getServerSession(authOptions);
+      await ModLog.create({
+        moderator: session?.user?.id,
+        action: "tag_type_change",
+        targetType: "tag",
+        targetId: tag._id,
+        reason: "Moderation - tag type/relations update",
+        metadata: { previousState, newState },
+      });
+    } catch (logError) {
+      console.warn("Tag update not logged:", logError);
+    }
+
+    revalidatePath("/sitemap_tags.xml");
+    revalidatePath(`/tag/${tag.name}`);
+
+    return NextResponse.json({
+      message: "Tag updated successfully",
+      tag,
+    });
+  } catch (error) {
+    console.error("Error updating tag:", error);
+    return NextResponse.json(
+      { error: "Failed to update tag" },
+      { status: 500 },
+    );
+  }
+}
+
+export async function DELETE(
+  request: NextRequest,
+  { params }: { params: Promise<{ id: string }> },
+) {
+  try {
+    const authError = await requireModeratorOrAdmin();
+    if (authError) return authError;
+
+    await dbConnect();
+
+    const tagId = (await params).id;
+
+    // Find the tag
+    const tag = await Tag.findOne({
+      $or: [{ id: tagId }, { name: tagId.toLowerCase() }],
+    });
+
+    if (!tag) {
+      return NextResponse.json({ error: "Tag not found" }, { status: 404 });
+    }
+
+    // Delete the tag
+    await Tag.deleteOne({ _id: tag._id });
+
+    revalidatePath("/sitemap_tags.xml");
+
+    return NextResponse.json({
+      message: "Tag deleted successfully",
+    });
+  } catch (error) {
+    console.error("Error deleting tag:", error);
+    return NextResponse.json(
+      { error: "Failed to delete tag" },
+      { status: 500 },
+    );
+  }
+}

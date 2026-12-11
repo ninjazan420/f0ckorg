@@ -1,0 +1,709 @@
+"use client";
+import { Footer } from "@/components/Footer";
+import { RandomLogo } from "@/components/RandomLogo";
+import { useState, useEffect } from 'react';
+import {
+  BadgeCheck,
+  Check,
+  ChevronRight,
+  CreditCard,
+  Crown,
+  EyeOff,
+  Image as ImageIcon,
+  Layers,
+  Palette,
+  Sparkles,
+  Upload,
+  User,
+  UserRound,
+  Zap,
+} from 'lucide-react';
+import { StripeCheckout } from './components/StripeCheckout';
+import { MoneroCheckout } from './components/MoneroCheckout';
+import { useSession } from 'next-auth/react';
+import { PremiumAvatar } from '@/components/PremiumAvatar';
+import { PremiumUsername } from '@/components/PremiumUsername';
+import {
+  getNicknameAnimClass,
+  getNicknameInlineStyle,
+  normalizeNicknameStyle,
+} from '@/lib/premiumStyles';
+
+const plans = [
+  { id: 'monthly' as const, label: 'Monthly', price: '2.99', per: '/mo', save: null },
+  { id: 'quarterly' as const, label: '3 Months', price: '7.99', per: '/3mo', save: '11%' },
+  { id: 'halfyearly' as const, label: '6 Months', price: '14.99', per: '/6mo', save: '17%' },
+  { id: 'yearly' as const, label: 'Yearly', price: '24.99', per: '/yr', save: '31%' },
+];
+
+const styleOptions = {
+  solid: [
+    { label: "Purple", value: "purple-500" },
+    { label: "Pink", value: "pink-500" },
+    { label: "Blue", value: "blue-500" },
+    { label: "Emerald", value: "emerald-500" },
+    { label: "Teal", value: "teal-500" },
+    { label: "Rose", value: "rose-500" },
+  ],
+  gradient: [
+    { label: "Purple → Pink", value: ["purple-400", "pink-600"] },
+    { label: "Blue → Purple", value: ["blue-400", "purple-600"] },
+    { label: "Amber → Rose", value: ["amber-400", "rose-600"] },
+    { label: "Emerald → Blue", value: ["emerald-400", "blue-600"] },
+  ],
+  animated: [
+    { label: "Pulse", value: "pulse" },
+    { label: "Sparkle", value: "sparkle" },
+    { label: "Rainbow", value: "rainbow" },
+    { label: "Shine", value: "shine" },
+  ],
+};
+
+const fontOptions = [
+  { label: "Space Grotesk", value: "font-[family-name:var(--font-space-grotesk)]" },
+  { label: "Mono", value: "font-[family-name:var(--font-jetbrains-mono)]" },
+  { label: "Sans", value: "font-sans" },
+  { label: "Serif", value: "font-serif" },
+];
+
+const frameOptions = [
+  { label: "Glow", value: "glow" },
+  { label: "Fire", value: "fire" },
+  { label: "Ice", value: "ice" },
+  { label: "Neon", value: "neon" },
+  { label: "Gold", value: "gold" },
+  { label: "Rainbow", value: "rainbow" },
+];
+
+/**
+ * Perks exactly as the code enforces them: nicknameStyle / avatarFrame / font
+ * in `premiumSettings`, the GIF + video limits from `premium-limits.ts`, the
+ * pool and tag-favourite caps from `pool-limit.ts` / `tag-limit.ts`, the ad
+ * switch in `viewerHidesAds` and the premium badge from `RoleBadge`.
+ */
+const benefits: {
+  icon: typeof Palette;
+  title: string;
+  desc: string;
+  accent: "purple" | "orange";
+}[] = [
+  {
+    icon: Palette,
+    title: "Nickname styles",
+    desc: "Solid colours, gradients and four animation styles, plus four fonts for your name.",
+    accent: "purple",
+  },
+  {
+    icon: ImageIcon,
+    title: "Avatar frames",
+    desc: "Glow, fire, ice, neon, gold or rainbow around your avatar — on posts and comments.",
+    accent: "purple",
+  },
+  {
+    icon: UserRound,
+    title: "Profile header",
+    desc: "Your name, font and frame follow you from the navbar to your profile.",
+    accent: "orange",
+  },
+  {
+    icon: EyeOff,
+    title: "Ad-free",
+    desc: "The sponsored footer banner disappears for your account.",
+    accent: "orange",
+  },
+  {
+    icon: Upload,
+    title: "Bigger uploads",
+    desc: "50 MB GIFs instead of 10 MB — and videos keep their original quality instead of 720p.",
+    accent: "purple",
+  },
+  {
+    icon: Layers,
+    title: "Unlimited pools",
+    desc: "No cap on pools or tag favourites, and private pools unlock. Free stops at 5 and 20.",
+    accent: "purple",
+  },
+  {
+    icon: Zap,
+    title: "Priority handling",
+    desc: "Support tickets and payment reviews from supporters are picked up first.",
+    accent: "orange",
+  },
+  {
+    icon: BadgeCheck,
+    title: "Supporter badge",
+    desc: "A Premium badge sits next to your name on comments and profiles.",
+    accent: "orange",
+  },
+];
+
+/** The four things that genuinely differ between a free and a premium account. */
+const comparison = [
+  { label: "Uploads", free: "10 MB GIFs · 720p video", premium: "50 MB GIFs · original video quality" },
+  { label: "Name & avatar", free: "Plain name, static avatar", premium: "Colours, gradients, fonts, frames" },
+  { label: "Pools & favourites", free: "5 pools · 20 tag favourites", premium: "Unlimited, plus private pools" },
+  { label: "Ads", free: "Sponsored footer banner", premium: "None" },
+];
+
+const faqs = [
+  { q: "Payment methods?", a: "Credit cards via Stripe or Monero (XMR) on-chain. Card data is never stored on our servers; Monero transfers are confirmed manually." },
+  { q: "Cancel anytime?", a: "Yes. Benefits stay active until end of billing period." },
+  { q: "Money-back?", a: "7-day money-back guarantee." },
+  { q: "Content after cancel?", a: "All uploads stay. New uploads follow free limits." },
+  { q: "Ratings without Premium?", a: "Any free account unlocks sketchy and unsafe content. Premium covers styling, upload limits and API keys." },
+];
+
+const accentChip: Record<"purple" | "orange", string> = {
+  purple:
+    "bg-purple-500/10 text-purple-600 dark:bg-purple-400/10 dark:text-purple-300",
+  orange:
+    "bg-orange-500/10 text-orange-600 dark:bg-orange-400/10 dark:text-orange-300",
+};
+
+function SectionHead({
+  eyebrow,
+  title,
+  children,
+}: {
+  eyebrow: string;
+  title: string;
+  children?: React.ReactNode;
+}) {
+  return (
+    <div className="mb-4">
+      <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-purple-600 dark:text-purple-300">
+        {eyebrow}
+      </p>
+      <h2 className="mt-1 text-xl font-bold text-gray-900 dark:text-zinc-50 sm:text-2xl">
+        {title}
+      </h2>
+      {children && (
+        <p className="mt-1 max-w-2xl text-sm text-gray-600 dark:text-zinc-400">
+          {children}
+        </p>
+      )}
+    </div>
+  );
+}
+
+export default function PremiumClient() {
+  const [selectedPlan, setSelectedPlan] = useState<'monthly' | 'quarterly' | 'halfyearly' | 'yearly'>('monthly');
+  const [isPremium, setIsPremium] = useState(false);
+  const [styleIdx, setStyleIdx] = useState(0);
+  const [styleType, setStyleType] = useState<'solid' | 'gradient' | 'animated'>('gradient');
+  const [fontIdx, setFontIdx] = useState(0);
+  const [frameIdx, setFrameIdx] = useState(0);
+  const [name, setName] = useState("PremiumUser");
+  const { data: session, update: updateSession } = useSession();
+
+  const allStyles = styleOptions[styleType];
+  const currentStyle = allStyles[styleIdx % allStyles.length];
+  const currentFrame = frameOptions[frameIdx];
+  const currentFont = fontOptions[fontIdx];
+  const plan = plans.find((p) => p.id === selectedPlan)!;
+
+  /** Normalize stored values ("a|b", "a,b", JSON, arrays) for option lookup. */
+  const normVal = (v: unknown): string => {
+    const arr = Array.isArray(v) ? v : [v];
+    return arr
+      .flatMap((p) => String(p ?? "").split(/[|,\s]+/))
+      .map((p) => p.trim())
+      .filter(Boolean)
+      .join("|")
+      .toLowerCase();
+  };
+
+  useEffect(() => {
+    if (!session?.user) return;
+    fetch('/api/user/premium').then((r) => r.ok ? r.json() : null).then((d) => {
+      if (d) setIsPremium(!!d.isPremium);
+    }).catch(() => {});
+    fetch('/api/user', { cache: 'no-store' }).then((r) => r.ok ? r.json() : null).then((data) => {
+      const s = data?.premiumSettings;
+      if (!s) return;
+      if (s.nicknameStyle) {
+        const normalized = normalizeNicknameStyle(s.nicknameStyle as any);
+        const t = normalized?.type === 'animated' ? 'animated'
+          : normalized?.type === 'gradient' ? 'gradient' : 'solid';
+        setStyleType(t);
+        const list = styleOptions[t];
+        const target = normVal((normalized as any)?.value ?? (s.nicknameStyle as any)?.value);
+        const idx = list.findIndex((o: any) => normVal(o.value) === target);
+        if (idx >= 0) setStyleIdx(idx);
+      }
+      if (s.avatarFrame) {
+        const idx = frameOptions.findIndex((f) => f.value === s.avatarFrame);
+        if (idx >= 0) setFrameIdx(idx);
+      }
+      if (s.font) {
+        const idx = fontOptions.findIndex((f) => f.value === s.font);
+        if (idx >= 0) setFontIdx(idx);
+      }
+    }).catch(() => {});
+  }, [session]);
+
+  const save = async (patch: Record<string, unknown>) => {
+    try {
+      await fetch('/api/user', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ premiumSettings: patch }),
+      });
+      await updateSession();
+    } catch { console.warn("Premium settings save failed"); }
+  };
+
+  const pickStyle = (i: number, t: 'solid' | 'gradient' | 'animated') => {
+    setStyleIdx(i); setStyleType(t);
+    if (isPremium) {
+      const o = styleOptions[t][i];
+      save({ nicknameStyle: { type: t, value: o.value } });
+    }
+  };
+  const pickFrame = (i: number) => { setFrameIdx(i); if (isPremium) save({ avatarFrame: frameOptions[i].value }); };
+  const pickFont = (i: number) => { setFontIdx(i); if (isPremium) save({ font: fontOptions[i].value }); };
+
+  const detailsSummary =
+    "flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-sm font-medium text-gray-800 transition-colors hover:text-purple-600 dark:text-zinc-200 dark:hover:text-purple-300";
+  const detailsCard =
+    "group overflow-hidden rounded-xl border border-gray-200 bg-white/70 backdrop-blur-sm dark:border-zinc-800 dark:bg-white/5";
+
+  return (
+    <div className="flex min-h-[calc(100vh-36.8px)] flex-col">
+      <div className="w-full flex justify-center pt-8 pb-4"><RandomLogo /></div>
+
+      <main className="flex-1">
+        <div className="container mx-auto max-w-5xl px-4 pb-12">
+
+          {/* 1. HERO — sells the plan before anything else */}
+          <section className="relative overflow-hidden rounded-3xl border border-gray-200/80 bg-gradient-to-br from-white via-purple-50/70 to-orange-50/60 px-5 py-8 shadow-sm backdrop-blur-md sm:px-8 md:py-12 dark:border-zinc-800 dark:from-zinc-900 dark:via-purple-950/30 dark:to-zinc-900">
+            {/* decorative accents — purely visual */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute -right-20 -top-24 h-64 w-64 rounded-full bg-gradient-to-br from-purple-500/25 to-orange-400/20 blur-3xl"
+            />
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute -bottom-28 -left-16 h-60 w-60 rounded-full bg-gradient-to-tr from-orange-400/20 to-purple-500/20 blur-3xl"
+            />
+
+            <div className="relative">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-purple-500/30 bg-purple-500/10 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-purple-700 dark:text-purple-300">
+                <Crown className="h-3.5 w-3.5" aria-hidden="true" />
+                f0ck Premium
+              </span>
+
+              <h1 className="mt-4 text-3xl font-bold leading-tight font-[family-name:var(--font-space-grotesk)] text-gray-900 sm:text-4xl md:text-5xl dark:text-zinc-50">
+                Make f0ck{" "}
+                <span className="bg-gradient-to-r from-purple-500 via-pink-500 to-orange-500 bg-clip-text text-transparent">
+                  yours
+                </span>
+                .
+              </h1>
+
+              <p className="mt-3 max-w-xl text-sm leading-relaxed text-gray-600 sm:text-base dark:text-zinc-300">
+                Custom colours, frames and fonts for your name, 50&nbsp;MB GIFs,
+                original video quality and no ads — from $2.99 a month, cancel
+                anytime.
+              </p>
+
+              <div className="mt-6 flex flex-wrap items-center gap-3">
+                <a
+                  href="#pricing"
+                  className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-purple-600 to-pink-600 px-5 py-2.5 text-sm font-bold text-white shadow-lg shadow-purple-500/25 transition-all hover:from-purple-500 hover:to-pink-500"
+                >
+                  Choose a plan
+                </a>
+                <a
+                  href="#benefits"
+                  className="inline-flex items-center gap-2 rounded-xl border border-gray-300 bg-white/70 px-5 py-2.5 text-sm font-semibold text-gray-800 transition-colors hover:border-purple-400 hover:text-purple-700 dark:border-zinc-700 dark:bg-zinc-900/60 dark:text-zinc-200 dark:hover:border-purple-600 dark:hover:text-purple-300"
+                >
+                  What you get
+                </a>
+              </div>
+
+              <dl className="mt-8 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                {[
+                  { value: "50 MB", label: "GIF uploads" },
+                  { value: "Original", label: "Video quality" },
+                  { value: "0", label: "Ads" },
+                  { value: "4", label: "Plans" },
+                ].map((fact) => (
+                  <div
+                    key={fact.label}
+                    className="rounded-xl border border-gray-200/80 bg-white/60 px-3 py-2 dark:border-white/10 dark:bg-white/5"
+                  >
+                    <dt className="text-[10px] font-medium uppercase tracking-[0.12em] text-gray-500 dark:text-zinc-400">
+                      {fact.label}
+                    </dt>
+                    <dd className="text-sm font-bold text-gray-900 dark:text-zinc-50">
+                      {fact.value}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+          </section>
+
+          {isPremium && (
+            <div className="mt-4 rounded-xl border border-emerald-500/25 bg-emerald-500/10 p-3 text-center text-sm text-emerald-700 dark:text-emerald-300">
+              <Check className="mr-1 inline h-4 w-4" aria-hidden="true" />
+              Premium active — your styles apply site-wide.
+            </div>
+          )}
+
+          {/* 2. BENEFITS — the reason to buy, as a scannable grid */}
+          <section id="benefits" className="mt-12 scroll-mt-6">
+            <SectionHead eyebrow="What you get" title="Eight things change">
+              Real settings and limits, not marketing bullets.
+            </SectionHead>
+
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              {benefits.map((benefit) => {
+                const Icon = benefit.icon;
+                return (
+                  <div
+                    key={benefit.title}
+                    className="rounded-2xl border border-gray-200/80 bg-white/70 p-4 backdrop-blur-sm transition-colors hover:border-purple-300 dark:border-zinc-800 dark:bg-zinc-900/50 dark:hover:border-purple-700/60"
+                  >
+                    <span
+                      className={`grid h-9 w-9 place-items-center rounded-xl ${accentChip[benefit.accent]}`}
+                    >
+                      <Icon className="h-4 w-4" aria-hidden="true" />
+                    </span>
+                    <h3 className="mt-3 text-sm font-semibold text-gray-900 dark:text-zinc-50">
+                      {benefit.title}
+                    </h3>
+                    <p className="mt-1 text-xs leading-relaxed text-gray-600 dark:text-zinc-400">
+                      {benefit.desc}
+                    </p>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* 3. COMPARISON — only the rows that actually differ */}
+          <section id="compare" className="mt-12 scroll-mt-6">
+            <SectionHead eyebrow="Free vs Premium" title="The difference in four lines" />
+
+            <div className="overflow-hidden rounded-2xl border border-gray-200/80 bg-white/70 backdrop-blur-md dark:border-zinc-800 dark:bg-zinc-900/50">
+              <div className="grid grid-cols-[1.2fr_1fr_1fr] gap-2 border-b border-gray-200/80 bg-gray-50/80 px-4 py-2.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-gray-500 dark:border-zinc-800 dark:bg-zinc-950/40 dark:text-zinc-400">
+                <span>Feature</span>
+                <span>Free</span>
+                <span className="text-purple-600 dark:text-purple-300">
+                  Premium
+                </span>
+              </div>
+              {comparison.map((row) => (
+                <div
+                  key={row.label}
+                  className="grid grid-cols-[1.2fr_1fr_1fr] items-start gap-2 border-b border-gray-100 px-4 py-3 text-xs last:border-b-0 dark:border-zinc-800/70"
+                >
+                  <span className="font-semibold text-gray-900 dark:text-zinc-100">
+                    {row.label}
+                  </span>
+                  <span className="text-gray-500 dark:text-zinc-400">
+                    {row.free}
+                  </span>
+                  <span className="font-medium text-purple-700 dark:text-purple-200">
+                    {row.premium}
+                  </span>
+                </div>
+              ))}
+            </div>
+
+            <p className="mt-2 text-[11px] text-gray-500 dark:text-zinc-400">
+              Content ratings are never sold: a free account already unlocks
+              sketchy and unsafe content.
+            </p>
+          </section>
+
+          {/* 4. LIVE PREVIEW — your own name and avatar, in real styles */}
+          <section id="preview" className="mt-12 scroll-mt-6">
+            <SectionHead eyebrow="Try it" title="Preview your look">
+              This is the same rendering the navbar, comments and your profile
+              use.
+            </SectionHead>
+
+            <div className="rounded-2xl border border-gray-200/80 bg-white/70 p-5 backdrop-blur-md sm:p-6 dark:border-zinc-800 dark:bg-zinc-900/50">
+              <div className="flex flex-col gap-6 sm:flex-row sm:items-start">
+                <div className="flex shrink-0 flex-col items-center gap-2">
+                  <PremiumAvatar
+                    src={session?.user?.avatar || "/images/defaultavatar.png"}
+                    alt="Preview"
+                    size={96}
+                    isPremium={true}
+                    frame={currentFrame.value as any}
+                  />
+                  <span className="text-[10px] text-gray-500 dark:text-zinc-400">
+                    Avatar + frame
+                  </span>
+                </div>
+
+                <div className="w-full min-w-0 flex-1 space-y-4">
+                  <div className="space-y-2">
+                    <div className="flex items-center gap-2">
+                      <User className="h-4 w-4 text-gray-500" aria-hidden="true" />
+                      <label
+                        htmlFor="preview-nickname"
+                        className="text-sm font-medium text-gray-700 dark:text-zinc-300"
+                      >
+                        Nickname
+                      </label>
+                    </div>
+                    <input
+                      id="preview-nickname"
+                      value={name}
+                      onChange={(e) => setName(e.target.value.slice(0, 20) || "PremiumUser")}
+                      className="w-full rounded-lg border border-gray-200 bg-white/60 p-3 text-gray-900 focus:border-purple-500 focus:outline-none dark:border-zinc-700 dark:bg-zinc-800/50 dark:text-zinc-100"
+                      placeholder="Type a name..."
+                    />
+                  </div>
+
+                  <div className="space-y-2">
+                    <div className="flex items-center gap-2">
+                      <Sparkles className="h-4 w-4 text-gray-500" aria-hidden="true" />
+                      <span className="text-sm font-medium text-gray-700 dark:text-zinc-300">
+                        How others see it
+                      </span>
+                    </div>
+                    <div className="flex min-h-[52px] items-center rounded-lg bg-gray-50 p-3 dark:bg-zinc-800/30">
+                      <PremiumUsername
+                        username={name}
+                        isPremium={true}
+                        nicknameStyle={{ type: styleType, value: currentStyle.value } as any}
+                        font={currentFont.value}
+                        className="text-xl font-bold"
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Pickers stay collapsed by default so the preview leads */}
+              <div className="mt-5 space-y-2">
+                <details className={detailsCard}>
+                  <summary className={detailsSummary}>
+                    <span className="inline-flex items-center gap-2">
+                      <Palette className="h-4 w-4 text-purple-500" aria-hidden="true" />
+                      Nickname colours
+                    </span>
+                    <span className="flex items-center gap-1.5 text-xs text-gray-500 dark:text-zinc-400">
+                      {currentStyle.label}
+                      <ChevronRight className="h-4 w-4 transition-transform group-open:rotate-90" aria-hidden="true" />
+                    </span>
+                  </summary>
+                  <div className="px-4 pb-4">
+                    <div className="mb-2 flex gap-1.5">
+                      {(["solid", "gradient", "animated"] as const).map((t) => (
+                        <button
+                          key={t}
+                          onClick={() => { setStyleType(t); setStyleIdx(0); }}
+                          className={`rounded-lg px-2.5 py-1 text-xs capitalize transition-colors ${
+                            styleType === t
+                              ? "bg-purple-500/20 text-purple-700 dark:text-purple-300"
+                              : "bg-black/5 text-gray-500 hover:bg-black/10 dark:bg-white/5 dark:text-zinc-400 dark:hover:bg-white/10"
+                          }`}
+                        >
+                          {t}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {allStyles.map((s, i) => {
+                        const inline = getNicknameInlineStyle({ type: styleType, value: s.value } as any);
+                        const anim = styleType === 'animated'
+                          ? getNicknameAnimClass({ type: styleType, value: s.value } as any)
+                          : '';
+                        return (
+                          <button
+                            key={s.label}
+                            onClick={() => pickStyle(i, styleType)}
+                            className={`rounded-lg p-2 text-xs transition-all ${
+                              styleIdx === i
+                                ? "bg-purple-500/15 text-gray-900 ring-1 ring-purple-500 dark:text-white"
+                                : "bg-black/5 text-gray-600 hover:bg-black/10 dark:bg-white/5 dark:text-zinc-400 dark:hover:bg-white/10"
+                            }`}
+                          >
+                            {/* Styled example text ("Aa") in the real gradient — never a bare block */}
+                            <span className={`block text-base font-bold leading-tight ${anim}`} style={inline} aria-hidden="true">Aa</span>
+                            <span className="mt-0.5 block text-[10px] text-gray-500 dark:text-zinc-400">{s.label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </details>
+
+                <details className={detailsCard}>
+                  <summary className={detailsSummary}>
+                    <span className="inline-flex items-center gap-2">
+                      <UserRound className="h-4 w-4 text-purple-500" aria-hidden="true" />
+                      Font
+                    </span>
+                    <span className="flex items-center gap-1.5 text-xs text-gray-500 dark:text-zinc-400">
+                      {currentFont.label}
+                      <ChevronRight className="h-4 w-4 transition-transform group-open:rotate-90" aria-hidden="true" />
+                    </span>
+                  </summary>
+                  <div className="grid grid-cols-2 gap-1.5 px-4 pb-4">
+                    {fontOptions.map((f, i) => (
+                      <button
+                        key={f.label}
+                        onClick={() => pickFont(i)}
+                        className={`rounded-lg p-2 text-sm transition-all ${
+                          fontIdx === i
+                            ? "bg-purple-500/15 text-gray-900 ring-1 ring-purple-500 dark:text-white"
+                            : "bg-black/5 text-gray-600 hover:bg-black/10 dark:bg-white/5 dark:text-zinc-400 dark:hover:bg-white/10"
+                        }`}
+                      >
+                        <span className={f.value}>{f.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                </details>
+
+                <details className={detailsCard}>
+                  <summary className={detailsSummary}>
+                    <span className="inline-flex items-center gap-2">
+                      <ImageIcon className="h-4 w-4 text-purple-500" aria-hidden="true" />
+                      Avatar frame
+                    </span>
+                    <span className="flex items-center gap-1.5 text-xs text-gray-500 dark:text-zinc-400">
+                      {currentFrame.label}
+                      <ChevronRight className="h-4 w-4 transition-transform group-open:rotate-90" aria-hidden="true" />
+                    </span>
+                  </summary>
+                  <div className="grid grid-cols-3 gap-1.5 px-4 pb-4">
+                    {frameOptions.map((f, i) => (
+                      <button
+                        key={f.label}
+                        onClick={() => pickFrame(i)}
+                        className={`rounded-lg p-2 text-center transition-all ${
+                          frameIdx === i
+                            ? "bg-purple-500/15 ring-1 ring-purple-500"
+                            : "bg-black/5 hover:bg-black/10 dark:bg-white/5 dark:hover:bg-white/10"
+                        }`}
+                      >
+                        <PremiumAvatar src="/images/defaultavatar.png" alt={f.label} size={32} isPremium={true} frame={f.value as any} />
+                        <span className="mt-1 block text-[10px] text-gray-500 dark:text-zinc-400">{f.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                </details>
+              </div>
+            </div>
+          </section>
+
+          {/* 5. PAYMENT — complete, but secondary to the benefits above */}
+          <section id="pricing" className="mt-12 scroll-mt-6">
+            <SectionHead eyebrow="Pricing" title="Pick a term, pay how you like">
+              Card via Stripe or Monero on-chain — the perks are identical either
+              way.
+            </SectionHead>
+
+            <div className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {plans.map((p) => (
+                <button
+                  key={p.id}
+                  onClick={() => setSelectedPlan(p.id)}
+                  aria-pressed={selectedPlan === p.id}
+                  className={`relative rounded-xl p-3 text-center transition-all ${
+                    selectedPlan === p.id
+                      ? "bg-gradient-to-br from-purple-600 to-pink-600 text-white shadow-lg shadow-purple-500/25"
+                      : "border border-gray-200 bg-white/70 text-gray-600 hover:border-purple-300 hover:text-purple-700 dark:border-white/10 dark:bg-white/5 dark:text-zinc-400 dark:hover:bg-white/10"
+                  }`}
+                >
+                  {p.save && (
+                    <span className="absolute -right-1 -top-2 rounded-full bg-emerald-500 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                      -{p.save}
+                    </span>
+                  )}
+                  <div className="text-xs opacity-70">{p.label}</div>
+                  <div className="text-xl font-bold">
+                    ${p.price}
+                    <span className="text-xs font-normal opacity-70">{p.per}</span>
+                  </div>
+                </button>
+              ))}
+            </div>
+
+            <div className="rounded-2xl border border-gray-200/80 bg-white/70 p-5 backdrop-blur-md dark:border-zinc-800 dark:bg-zinc-900/50">
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                <h3 className="inline-flex items-center gap-2 text-sm font-semibold text-gray-900 dark:text-zinc-50">
+                  <CreditCard className="h-4 w-4 text-purple-500" aria-hidden="true" />
+                  Card payment
+                </h3>
+                <span className="rounded-full border border-purple-500/25 bg-purple-500/10 px-2 py-0.5 text-[10px] font-medium text-purple-700 dark:text-purple-300">
+                  Activates immediately · {plan.label} ${plan.price}{plan.per}
+                </span>
+              </div>
+
+              {isPremium ? (
+                <div className="py-2 text-center text-sm text-emerald-600 dark:text-emerald-400">
+                  You already have Premium.
+                </div>
+              ) : (
+                <StripeCheckout selectedPlan={selectedPlan} />
+              )}
+
+              <p className="mt-3 text-center text-[11px] text-gray-500 dark:text-zinc-400">
+                Secured by{" "}
+                <a href="https://stripe.com" target="_blank" rel="noreferrer" className="underline hover:text-purple-600 dark:hover:text-purple-300">
+                  Stripe
+                </a>{" "}
+                · Cancel anytime · 7-day refund ·{" "}
+                <a href="/terms" className="underline hover:text-purple-600 dark:hover:text-purple-300">
+                  Terms
+                </a>
+              </p>
+            </div>
+
+            {!isPremium && (
+              <div className="mt-3 rounded-2xl border border-orange-500/25 bg-gradient-to-br from-orange-50/80 to-amber-50/60 p-5 dark:border-orange-500/20 dark:from-orange-950/25 dark:to-zinc-900/60">
+                <p className="mb-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-orange-700 dark:text-orange-300">
+                  Or pay privately
+                </p>
+                <p className="mb-4 text-xs leading-relaxed text-orange-900/70 dark:text-orange-100/70">
+                  No card, no name. Prices, the live rate and a QR code are
+                  public; the receive address appears in your ticket once you
+                  sign in.
+                </p>
+                <MoneroCheckout
+                  selectedPlan={selectedPlan as any}
+                  onSelectPlan={(p) => setSelectedPlan(p as any)}
+                  bare
+                />
+              </div>
+            )}
+          </section>
+
+          {/* 6. FAQ */}
+          <section id="faq" className="mt-12 scroll-mt-6">
+            <SectionHead eyebrow="FAQ" title="Before you pay" />
+
+            <div className="mx-auto max-w-2xl space-y-1.5">
+              {faqs.map((item) => (
+                <details
+                  key={item.q}
+                  className="group rounded-lg border border-gray-200 bg-white/60 text-sm dark:border-zinc-800 dark:bg-white/5"
+                >
+                  <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3 py-2 font-medium text-gray-800 dark:text-zinc-200">
+                    {item.q}
+                    <ChevronRight className="h-4 w-4 shrink-0 text-gray-400 transition-transform group-open:rotate-90" aria-hidden="true" />
+                  </summary>
+                  <div className="px-3 pb-2 text-xs text-gray-600 dark:text-zinc-400">
+                    {item.a}
+                  </div>
+                </details>
+              ))}
+            </div>
+          </section>
+
+        </div>
+      </main>
+      <Footer />
+    </div>
+  );
+}

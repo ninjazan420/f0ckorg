@@ -1,0 +1,22 @@
+{
+  "name": "f0ck.org — Anonymous Imageboard",
+  "short_name": "f0ck",
+  "description": "Anonymous Imageboard for sharing images, GIFs, videos and more",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#09090b",
+  "theme_color": "#8b5cf6",
+  "categories": ["entertainment", "social", "utilities"],
+  "icons": [
+    { "src": "/favicon.ico", "sizes": "any", "type": "image/x-icon" },
+    { "src": "/apple-touch-icon.png", "sizes": "180x180", "type": "image/png" }
+  ],
+  "shortcuts": [
+    { "name": "Upload", "short_name": "Upload", "url": "/upload", "description": "Upload images or videos" },
+    { "name": "Posts", "short_name": "Posts", "url": "/posts", "description": "Browse posts" },
+    { "name": "Pools", "short_name": "Pools", "url": "/pools", "description": "Content collections" },
+    { "name": "Premium", "short_name": "Premium", "url": "/premium", "description": "Premium subscription" }
+  ]
+}

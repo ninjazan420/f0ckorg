@@ -1,0 +1,263 @@
+/* Premium Effects — Real CSS animations for f0ck.org Premium
+   Single Source of Truth für Animationen. Klassennamen sind stabil,
+   damit alle Consumer (PremiumAvatar/PremiumUsername) weiter funktionieren. */
+
+/* ── Shared: dezenter Breathing-Glow (nur noch ice) ─────────────── */
+@keyframes premium-glow-breathe {
+  0%, 100% {
+    box-shadow:
+      0 0 8px rgba(168, 85, 247, 0.4),
+      0 0 20px rgba(168, 85, 247, 0.15);
+  }
+  50% {
+    box-shadow:
+      0 0 14px rgba(168, 85, 247, 0.7),
+      0 0 36px rgba(168, 85, 247, 0.3);
+  }
+}
+.premium-glow {
+  animation: premium-glow-breathe 3s ease-in-out infinite;
+}
+
+/* ── Shimmer text ──────────────────────────────────────── */
+@keyframes premium-shimmer-text {
+  0% { background-position: -200% center; }
+  100% { background-position: 200% center; }
+}
+.premium-shimmer {
+  background: linear-gradient(90deg, #8b5cf6, #ec4899, #8b5cf6);
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
+  animation: premium-shimmer-text 3s linear infinite;
+}
+
+/* ── Gradient text animation ───────────────────────────── */
+@keyframes premium-gradient-shift {
+  0%   { background-position: 0% 50%; }
+  50%  { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+.premium-gradient-text {
+  background-size: 200% 200%;
+  animation: premium-gradient-shift 4s ease infinite;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
+}
+
+/* ── Avatar frame: Variante 1 — static-glow (keine Animation) ────
+   glow + emerald: dezent, kein Breathing mehr. */
+.premium-avatar-frame {
+  border: 2px solid rgba(168, 85, 247, 0.7);
+  box-shadow:
+    0 0 8px rgba(168, 85, 247, 0.45),
+    0 0 20px rgba(168, 85, 247, 0.18);
+}
+.premium-frame-emerald {
+  border: 2px solid rgba(16, 185, 129, 0.7);
+  box-shadow:
+    0 0 8px rgba(16, 185, 129, 0.45),
+    0 0 20px rgba(16, 185, 129, 0.15);
+}
+
+/* ── Avatar frame: Variante 2 — shine-sweep (dezentes Lichtband) ─
+   fire + gold + neon: Overlay wandert über den Rahmen. */
+@keyframes premium-shine-sweep {
+  0%   { opacity: 0; transform: translateX(-60%); }
+  25%  { opacity: 1; }
+  60%  { opacity: 1; }
+  100% { opacity: 0; transform: translateX(60%); }
+}
+.premium-frame-fire,
+.premium-frame-gold,
+.premium-frame-neon {
+  position: relative;
+  overflow: visible;
+}
+.premium-frame-fire {
+  border: 2px solid rgba(249, 115, 22, 0.8);
+  box-shadow:
+    0 0 8px rgba(249, 115, 22, 0.45),
+    0 0 20px rgba(239, 68, 68, 0.18);
+}
+.premium-frame-fire::after,
+.premium-frame-gold::after,
+.premium-frame-neon::after {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  border-radius: inherit;
+  background: linear-gradient(
+    105deg,
+    transparent 30%,
+    rgba(255, 255, 255, 0.28) 50%,
+    transparent 70%
+  );
+  animation: premium-shine-sweep 4.5s ease-in-out infinite;
+  pointer-events: none;
+}
+.premium-frame-gold {
+  border: 2px solid rgba(234, 179, 8, 0.8);
+  box-shadow:
+    0 0 8px rgba(234, 179, 8, 0.45),
+    0 0 20px rgba(234, 179, 8, 0.15);
+}
+.premium-frame-gold::after {
+  animation-duration: 6s;
+}
+.premium-frame-neon {
+  border: 2px solid rgba(168, 85, 247, 0.9);
+  box-shadow:
+    0 0 8px rgba(168, 85, 247, 0.6),
+    0 0 18px rgba(236, 72, 153, 0.3);
+}
+.premium-frame-neon::after {
+  animation-duration: 3.5s;
+}
+
+/* ── Avatar frame: Variante 3 — conic-ring (rotierend, ice/rainbow) */
+@property --premium-ring-angle {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: false;
+}
+@keyframes premium-conic-spin {
+  to { --premium-ring-angle: 360deg; }
+}
+.premium-frame-ice {
+  border: 2px solid transparent;
+  background:
+    linear-gradient(var(--premium-bg, #fff), var(--premium-bg, #fff)) padding-box,
+    conic-gradient(
+      from var(--premium-ring-angle),
+      rgba(56, 189, 248, 0.9),
+      rgba(165, 243, 252, 0.5),
+      rgba(59, 130, 246, 0.9),
+      rgba(56, 189, 248, 0.9)
+    ) border-box;
+  animation: premium-conic-spin 8s linear infinite;
+}
+.premium-rainbow {
+  border: 2px solid transparent;
+  background:
+    linear-gradient(var(--premium-bg, #fff), var(--premium-bg, #fff)) padding-box,
+    conic-gradient(
+      from var(--premium-ring-angle),
+      #ef4444, #f97316, #eab308, #22c55e, #3b82f6, #a855f7, #ef4444
+    ) border-box;
+  animation: premium-conic-spin 6s linear infinite;
+}
+:root.dark .premium-frame-ice,
+.dark .premium-frame-ice,
+:root.dark .premium-rainbow,
+.dark .premium-rainbow {
+  --premium-bg: #18181b;
+}
+
+/* ── Shimmer overlay effect ────────────────────────────── */
+@keyframes premium-shimmer-slide {
+  0%   { transform: translateX(-100%); }
+  100% { transform: translateX(100%); }
+}
+.premium-shimmer-overlay {
+  position: relative;
+  overflow: hidden;
+}
+.premium-shimmer-overlay::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.08) 40%,
+    rgba(255, 255, 255, 0.18) 50%,
+    rgba(255, 255, 255, 0.08) 60%,
+    transparent 100%
+  );
+  animation: premium-shimmer-slide 3s ease-in-out infinite;
+  pointer-events: none;
+}
+
+/* ── Animated nicknames (je 1× definiert, keine Duplikate) ─────── */
+@keyframes premium-name-sparkle {
+  0%   { background-position: 0% 50%; }
+  50%  { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+.premium-name-sparkle {
+  background-size: 200% 200%;
+  animation: premium-name-sparkle 3s ease infinite;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
+}
+
+@keyframes premium-name-rainbow {
+  0%   { background-position: 0% 50%; }
+  100% { background-position: 200% 50%; }
+}
+.premium-name-rainbow {
+  background-size: 200% 200%;
+  animation: premium-name-rainbow 4s linear infinite;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
+}
+
+@keyframes premium-name-shine {
+  0%   { background-position: -200% 50%; }
+  100% { background-position: 200% 50%; }
+}
+.premium-name-shine {
+  background-size: 200% 200%;
+  animation: premium-name-shine 3s ease infinite;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
+}
+
+@keyframes premium-name-pulse {
+  0%, 100% { opacity: 1; }
+  50%      { opacity: 0.6; }
+}
+.premium-name-pulse {
+  background-size: 200% 200%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
+  animation: premium-name-pulse 2s ease-in-out infinite;
+}
+
+/* ── Reduced Motion: alle Premium-Animationen aus ──────────────── */
+@media (prefers-reduced-motion: reduce) {
+  .premium-glow,
+  .premium-shimmer,
+  .premium-gradient-text,
+  .premium-shimmer-overlay::after,
+  .premium-frame-fire::after,
+  .premium-frame-gold::after,
+  .premium-frame-neon::after,
+  .premium-name-sparkle,
+  .premium-name-rainbow,
+  .premium-name-shine,
+  .premium-name-pulse,
+  .premium-frame-ice,
+  .premium-rainbow {
+    animation: none !important;
+  }
+  .premium-frame-fire::after,
+  .premium-frame-gold::after,
+  .premium-frame-neon::after,
+  .premium-shimmer-overlay::after {
+    display: none;
+  }
+}

@@ -1,0 +1,52 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Lint, test and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.23.4"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Test
+        run: npm test
+
+      - name: Build
+        run: npm run build
+        env:
+          MONGODB_URI: mongodb://127.0.0.1:27017/f0ck
+          NEXTAUTH_SECRET: ci-only-placeholder
+          NEXTAUTH_URL: http://localhost:3000
+          NEXT_PUBLIC_SITE_URL: http://localhost:3000
+          PUBLIC_URL: http://localhost:3000
+          NEXT_PUBLIC_API_URL: /api/upload
+          NEXT_PUBLIC_HCAPTCHA_SITE_KEY: 00000000-0000-0000-0000-000000000000
+          HCAPTCHA_SECRET: 0x0000000000000000000000000000000000000000
+          NEXT_PUBLIC_GIPHY_API_KEY: ci-placeholder
+          STRIPE_SECRET_KEY: sk_test_ci_placeholder
+          STRIPE_PUBLIC_KEY: pk_test_ci_placeholder
+          STRIPE_WEBHOOK_SECRET: whsec_ci_placeholder
+          STRIPE_MONTHLY_PLAN_ID: price_ci_placeholder
+          STRIPE_QUARTERLY_PLAN_ID: price_ci_placeholder
+          STRIPE_HALFYEARLY_PLAN_ID: price_ci_placeholder
+          STRIPE_YEARLY_PLAN_ID: price_ci_placeholder

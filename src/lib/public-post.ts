@@ -1,0 +1,235 @@
+/**
+ * Public author projection for post endpoints and server-rendered post pages.
+ *
+ * Pure helpers (no mongoose / no I/O) so both route handlers and the SSR page
+ * can share ONE definition of "what an author looks like in a post response".
+ *
+ * The rule: post responses only ever expose display data. The raw `premium`
+ * subdocument (customerId, subscriptionId, invoices, plan/tier billing state),
+ * `email`, `lastSeen` and the social arrays (uploads/likes/favorites/...) must
+ * never be serialized. Premium styling is flattened to a real boolean plus the
+ * three display fields the UI needs (nicknameStyle / avatarFrame / font).
+ */
+
+export type PublicNicknameStyle = {
+  type: "solid" | "gradient" | "animated";
+  value: string | string[];
+};
+
+/**
+ * Declared frame type for public author payloads.
+ *
+ * Kept to the historical set because several page-level shapes (`post/[id]`,
+ * `PostDetails`, `Comment`, `PostPreview`, settings state) still declare this
+ * narrower union; widening it here alone would not compile. The *runtime*
+ * allow-list below already carries every frame from `@/lib/premiumStyles`
+ * (`aurora`, `toxic`, `ember`, `frost`, `plasma` included), so newer frames
+ * pass through untouched and `PremiumAvatar` renders them from `FRAME_STYLE`.
+ * If those page types are widened later, widen this union in the same commit.
+ */
+export type PublicAvatarFrame =
+  | "glow"
+  | "fire"
+  | "ice"
+  | "emerald"
+  | "neon"
+  | "gold"
+  | "rainbow"
+  | null;
+
+/** Exactly the fields a post response may expose about an author. */
+export interface PublicAuthor {
+  username: string;
+  avatar: string | null;
+  role: string;
+  isPremium: boolean;
+  nicknameStyle: PublicNicknameStyle | string | null;
+  avatarFrame: PublicAvatarFrame;
+  font: string | null;
+}
+
+/** Billing-safe subset of the `premium` subdocument. */
+export interface PremiumInfoLike {
+  isActive?: boolean | null;
+  endDate?: Date | string | number | null;
+  nicknameStyle?: PublicNicknameStyle | string | null;
+  avatarFrame?: string | null;
+  font?: string | null;
+}
+
+/** Loose on purpose: hydrated docs, lean objects and legacy flags all work. */
+export type PremiumLike = boolean | PremiumInfoLike | null | undefined;
+
+/** Loose author source accepted by {@link toPublicAuthor}. */
+export interface PublicAuthorSource {
+  username?: unknown;
+  avatar?: unknown;
+  role?: unknown;
+  premium?: PremiumLike;
+  /** Legacy boolean flag (only honoured when no billing subdocument exists). */
+  isPremium?: unknown;
+  nicknameStyle?: unknown;
+  avatarFrame?: unknown;
+  font?: unknown;
+}
+
+export const PREMIUM_ROLES = ["premium", "admin", "moderator"] as const;
+
+/**
+ * Allow-list of avatar frames that may be exposed on a post author.
+ * Kept in sync with `AvatarFrameType` in `@/lib/premiumStyles`; unknown values
+ * are dropped so a stored junk string never reaches the renderer.
+ */
+const AVATAR_FRAMES: readonly string[] = [
+  "glow",
+  "fire",
+  "ice",
+  "emerald",
+  "neon",
+  "gold",
+  "rainbow",
+  "aurora",
+  "toxic",
+  "ember",
+  "frost",
+  "plasma",
+];
+
+/** True for the premium-like roles (admin/moderator included). */
+export function isPremiumRole(role?: string | null): boolean {
+  return (
+    typeof role === "string" &&
+    (PREMIUM_ROLES as readonly string[]).includes(role)
+  );
+}
+
+function premiumInfo(
+  premium?: PremiumLike,
+): (PremiumInfoLike & { isActive?: boolean | null }) | null {
+  if (!premium || typeof premium !== "object") return null;
+  return premium;
+}
+
+function endTimestamp(endDate?: Date | string | number | null): {
+  present: boolean;
+  time: number | null;
+} {
+  if (endDate === null || endDate === undefined || endDate === "") {
+    return { present: false, time: null };
+  }
+  const time =
+    endDate instanceof Date ? endDate.getTime() : new Date(endDate).getTime();
+  return { present: true, time: Number.isFinite(time) ? time : null };
+}
+
+/**
+ * Effective premium state for an author, as a real boolean.
+ *
+ * - premium / admin / moderator roles are always premium (role grant);
+ * - otherwise the billing subdocument counts only while
+ *   `premium.isActive === true` AND the end date is missing or in the future;
+ * - an unparsable or past end date fails closed;
+ * - a legacy `premium === true` boolean keeps working.
+ *
+ * This never returns an object/subdocument, which is what previously made
+ * ordinary users render as premium (`premium: post.author.premium || roleCheck`).
+ */
+export function effectivePremium(
+  role?: string | null,
+  premium?: PremiumLike,
+  now: number = Date.now(),
+): boolean {
+  if (isPremiumRole(role)) return true;
+  if (premium === true) return true;
+  if (!premium || typeof premium !== "object") return false;
+  if (premium.isActive !== true) return false;
+
+  const { present, time } = endTimestamp(premium.endDate);
+  if (present && (time === null || time <= now)) return false;
+  return true;
+}
+
+function normalizeFrame(value: unknown): PublicAvatarFrame {
+  // Unknown values are dropped (never echoed back), known ones are returned
+  // as-is. The cast is deliberate: the declared type above still lists only the
+  // historical frames while this allow-list accepts the whole current set.
+  return typeof value === "string" && AVATAR_FRAMES.includes(value)
+    ? (value as PublicAvatarFrame)
+    : null;
+}
+
+function normalizeNicknameStyle(
+  value: unknown,
+): PublicNicknameStyle | string | null {
+  if (!value) return null;
+  if (typeof value === "string") return value.trim() ? value : null;
+  if (typeof value !== "object") return null;
+  const style = value as { type?: unknown; value?: unknown };
+  if (
+    style.type !== "solid" &&
+    style.type !== "gradient" &&
+    style.type !== "animated"
+  ) {
+    return null;
+  }
+  if (typeof style.value !== "string" && !Array.isArray(style.value)) {
+    return null;
+  }
+  // Rebuild instead of passing the stored object through: only the two
+  // display fields ever leave this module.
+  return {
+    type: style.type,
+    value: style.value as string | string[],
+  };
+}
+
+function normalizeString(value: unknown): string | null {
+  return typeof value === "string" && value.trim() ? value : null;
+}
+
+/** Anonymous fallback used when a post has no author. */
+export function anonymousPublicAuthor(): PublicAuthor {
+  return {
+    username: "anonymous",
+    avatar: null,
+    role: "user",
+    isPremium: false,
+    nicknameStyle: null,
+    avatarFrame: null,
+    font: null,
+  };
+}
+
+/**
+ * Project any author-ish object (hydrated user, `.lean()` result, populated
+ * ref or a legacy response payload) onto the public author shape.
+ *
+ * The returned object only contains:
+ * `username, avatar, role, isPremium, nicknameStyle, avatarFrame, font`.
+ * Billing identifiers, invoice metadata, email, lastSeen and social arrays are
+ * dropped, not merely hidden.
+ */
+export function toPublicAuthor(
+  user: PublicAuthorSource | null | undefined,
+): PublicAuthor {
+  if (!user || typeof user !== "object") return anonymousPublicAuthor();
+
+  const role = normalizeString(user.role) ?? "user";
+  const info = premiumInfo(user.premium);
+
+  // Legacy boolean grants only apply when no billing subdocument is on record
+  // (the subdocument then governs, so an expired one fails closed).
+  const legacyPremium = !info && user.isPremium === true;
+
+  return {
+    username: normalizeString(user.username) ?? "anonymous",
+    avatar: normalizeString(user.avatar),
+    role,
+    isPremium: effectivePremium(role, user.premium) || legacyPremium,
+    nicknameStyle: normalizeNicknameStyle(
+      info?.nicknameStyle ?? user.nicknameStyle,
+    ),
+    avatarFrame: normalizeFrame(info?.avatarFrame ?? user.avatarFrame),
+    font: normalizeString(info?.font ?? user.font),
+  };
+}

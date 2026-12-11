@@ -1,0 +1,172 @@
+import { Metadata } from "next";
+import { siteConfig, cleanPostTitle } from "@/app/metadata";
+import dbConnect from "@/lib/db/mongodb";
+import Post from "@/models/Post";
+import Tag from "@/models/Tag";
+import mongoose from "mongoose";
+import { EmbedContent } from "./EmbedContent";
+import { notFound } from "next/navigation";
+
+interface PostData {
+  id: string;
+  title: string;
+  description: string;
+  imageUrl: string;
+  thumbnailUrl: string;
+  contentRating: string;
+  isVideo: boolean;
+  isAnimated: boolean;
+  meta: {
+    width: number;
+    height: number;
+    format: string;
+  };
+  tags: Array<{ name: string; type: string }>;
+  author: {
+    username: string;
+  } | null;
+}
+
+async function getPostData(id: string): Promise<PostData | null> {
+  try {
+    await dbConnect();
+
+    const numericId = parseInt(id, 10);
+    const isObjectId = mongoose.Types.ObjectId.isValid(id);
+
+    let post = null;
+    if (isObjectId) {
+      post = await Post.findOne({ _id: id })
+        .populate("author", "username");
+    } else if (!isNaN(numericId)) {
+      post = await Post.findOne({ id: numericId })
+        .populate("author", "username");
+      if (!post) {
+        post = await Post.findOne({ numericId })
+          .populate("author", "username");
+      }
+    }
+
+    if (!post) return null;
+
+    let tagData: Array<{ name: string; type: string }> = [];
+    if (post.tags?.length) {
+      if (typeof post.tags[0] === "string") {
+        const tags = await Tag.find({ name: { $in: post.tags } });
+        tagData = tags.map((t) => ({ name: t.name, type: t.type || "general" }));
+      } else {
+        tagData = post.tags.map((t: any) => ({
+          name: t.name,
+          type: t.type || "general",
+        }));
+      }
+    }
+
+    const canonicalId = post.id ?? post.numericId;
+    if (canonicalId === null || canonicalId === undefined || canonicalId === "") {
+      return null;
+    }
+    return {
+      id: String(canonicalId),
+      title: post.title || "Untitled",
+      description: post.description || "",
+      imageUrl: post.imageUrl || "",
+      thumbnailUrl: post.thumbnailUrl || post.imageUrl || "",
+      contentRating: post.contentRating || "safe",
+      isVideo: post.mediaType === "video" || /\.(mp4|webm|mov)$/i.test(post.imageUrl),
+      isAnimated: post.isAnimated || /\.(gif)$/i.test(post.imageUrl),
+      meta: {
+        width: post.meta?.width || 0,
+        height: post.meta?.height || 0,
+        format: post.meta?.format || "unknown",
+      },
+      tags: tagData,
+      author: post.author
+        ? { username: post.author.username }
+        : null,
+    };
+  } catch (error) {
+    console.error("Error fetching post for embed:", error);
+    return null;
+  }
+}
+
+function getAbsoluteUrl(relativeUrl: string): string {
+  if (relativeUrl.startsWith("http")) return relativeUrl;
+  const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || siteConfig.url;
+  return `${baseUrl}${relativeUrl.startsWith("/") ? relativeUrl : `/${relativeUrl}`}`;
+}
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}): Promise<Metadata> {
+  const { id } = await params;
+  const post = await getPostData(id);
+
+  if (!post) {
+    return {
+      title: `Post not found | ${siteConfig.name}`,
+      robots: { index: false, follow: false },
+    };
+  }
+
+  const postId = post.id;
+  const postUrl = `${siteConfig.url}/post/${postId}`;
+  const imageUrl = getAbsoluteUrl(post.imageUrl);
+  const cleanTitle = cleanPostTitle({
+    title: post.title,
+    tags: post.tags?.map((t: { name: string }) => t.name),
+    authorName: post.author?.username,
+    postId,
+    isVideo: post.isVideo,
+  });
+  const description = post.description || `View "${cleanTitle}" on ${siteConfig.name}`;
+
+  return {
+    title: { absolute: `${cleanTitle} | ${siteConfig.name}` },
+    description,
+    openGraph: {
+      title: cleanTitle,
+      description,
+      type: "website",
+      siteName: siteConfig.name,
+      url: postUrl,
+      images: [
+        {
+          url: imageUrl,
+          width: post.meta.width || 1200,
+          height: post.meta.height || 800,
+          alt: cleanTitle,
+          type: post.isVideo ? "video/*" : "image/jpeg",
+        },
+      ],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: cleanTitle,
+      description,
+      images: [imageUrl],
+    },
+    alternates: {
+      // Embed is a duplicate of the canonical post URL — point crawlers at /post/
+      canonical: postUrl,
+    },
+  };
+}
+
+export default async function EmbedPage({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  const { id } = await params;
+  const post = await getPostData(id);
+
+  if (!post) {
+    notFound();
+  }
+
+  return <EmbedContent post={post} />;
+}

@@ -1,0 +1,398 @@
+@import "tailwindcss";
+@plugin "@tailwindcss/forms";
+
+/* Tailwind v4: class-based dark mode (`.dark` on <html>) */
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  color-scheme: light;
+  --background: #ffffff;
+  --foreground: #18181b;
+  --card-bg: #ffffff;
+  --card-border: #e4e4e7;
+  --text-primary: #18181b;
+  --text-secondary: #3f3f46;
+  --text-tertiary: #52525b;
+  --hover-bg: #f4f4f5;
+  --font-jetbrains-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+}
+
+html {
+  background: #ffffff;
+}
+
+html.dark {
+  color-scheme: dark;
+  background: #09090b;
+}
+
+.dark {
+  --background: #09090b;
+  --foreground: #fafaf9;
+  --card-bg: #18181b;
+  --card-border: #27272a;
+  --text-primary: #fafaf9;
+  --text-secondary: #a1a1aa;
+  --text-tertiary: #8a8a93;
+  --hover-bg: #27272a;
+  --accent: #8b5cf6;
+  --success: #00ff88;
+  --danger: #ff4d4f;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #3f3f46 transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background-color: #3f3f46;
+  border-radius: 3px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background-color: #52525b;
+}
+
+body {
+  color: var(--foreground);
+  background: var(--background);
+  font-family: var(--font-space-grotesk), system-ui, sans-serif;
+}
+
+.dark body {
+  background: #09090b;
+  background-image: radial-gradient(ellipse at 50% 0%, rgba(139, 92, 246, 0.06) 0%, transparent 60%);
+}
+
+@layer base {
+  /* Never hide the focus ring: some spots use `focus:outline-hidden`, so a
+     visible focus-visible fallback is applied globally. */
+  :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+    outline: 2px solid var(--accent, #8b5cf6);
+    outline-offset: 2px;
+  }
+}
+
+.glass {
+  background: color-mix(in srgb, #ffffff 82%, transparent);
+  backdrop-filter: blur(12px);
+  border: 1px solid #e4e4e7;
+}
+
+.dark .glass {
+  background: color-mix(in srgb, #18181b 82%, transparent);
+  border-color: #27272a;
+}
+
+@keyframes fade-in-out {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -20px, 0);
+  }
+  15% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+  85% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, 20px, 0);
+  }
+}
+
+.animate-fade-in-out {
+  animation: fade-in-out 2s ease-in-out forwards;
+}
+
+@keyframes gradient-x {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+.animate-gradient-x {
+  background-size: 200% 200%;
+  animation: gradient-x 3s ease infinite;
+}
+
+.bg-size-200 {
+  background-size: 200% 200%;
+}
+
+.animate-gpu {
+  will-change: transform;
+  backface-visibility: hidden;
+  transform: translateZ(0);
+}
+
+@layer components {
+  .stat-card {
+    @apply p-5 rounded-2xl
+           backdrop-blur-sm
+           text-center
+           transition-all duration-300
+           hover:scale-[1.02] hover:shadow-sm;
+    background: var(--card-bg);
+    border: 1px solid var(--card-border);
+  }
+
+  .stat-card > div:first-child {
+    @apply text-2xl font-light tracking-tight;
+  }
+
+  .stat-card > div:last-child {
+    @apply text-[13px] font-medium tracking-wide;
+    color: var(--text-tertiary);
+  }
+
+  .logo-container {
+    @apply transition-all duration-500
+           hover:scale-[1.02];
+  }
+
+  .toggle-switch {
+    @apply relative inline-block w-12 h-6 cursor-pointer;
+  }
+
+  .toggle-switch input[type="checkbox"] {
+    @apply hidden;
+  }
+
+  .toggle-switch-background {
+    @apply absolute inset-0
+           rounded-full shadow-inner
+           transition-colors duration-300;
+    background: #e5e7eb;
+  }
+
+  .dark .toggle-switch-background {
+    background: #3f3f46;
+  }
+
+  .toggle-switch-handle {
+    @apply absolute top-[2px] left-[2px] w-5 h-5
+           rounded-full shadow-md
+           transition-transform duration-300
+           transform;
+    background: #ffffff;
+  }
+
+  .dark .toggle-switch-handle {
+    background: #d4d4d8;
+  }
+
+  .toggle-switch input[type="checkbox"]:checked + .toggle-switch-background {
+    background: #00ff88;
+  }
+
+  .toggle-switch
+    input[type="checkbox"]:checked
+    + .toggle-switch-background
+    .toggle-switch-handle {
+    @apply translate-x-6;
+  }
+
+  .settings-card {
+    @apply p-4 rounded-lg
+           backdrop-blur-xs
+           transition-all duration-300
+           space-y-3;
+    background: var(--card-bg);
+    border: 1px solid var(--card-border);
+  }
+
+  .settings-card h2 {
+    @apply font-semibold;
+    color: var(--text-primary);
+  }
+
+  .settings-row {
+    @apply flex items-center justify-between
+           py-2
+           last:border-0
+           text-sm;
+    border-bottom: 1px solid var(--card-border);
+  }
+}
+
+.mention {
+  color: #8b5cf6;
+  font-weight: 500;
+  background-color: rgba(139, 92, 246, 0.1);
+  padding: 0.125rem 0.25rem;
+  border-radius: 0.25rem;
+}
+
+.mention-selector-container {
+  filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.1));
+}
+
+@keyframes rainbow-flow {
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+
+.animate-rainbow-flow {
+  background-size: 200% 200%;
+  animation: rainbow-flow 4s ease infinite;
+}
+
+/* ---------- Modern button system (Uiverse-inspired, Tailwind-native) ---------- */
+@layer components {
+  .btn-primary {
+    @apply relative inline-flex items-center justify-center gap-2 overflow-hidden rounded-xl bg-gradient-to-r from-fuchsia-600 to-violet-600 px-6 py-3 font-semibold text-white shadow-lg shadow-fuchsia-500/25 transition-all duration-300 hover:-translate-y-0.5 hover:shadow-xl hover:brightness-110 active:translate-y-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fuchsia-400;
+  }
+  .btn-primary::after {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    left: -60%;
+    width: 45%;
+    background: rgba(255, 255, 255, 0.28);
+    transform: skewX(-20deg);
+    transition: transform 0.7s ease;
+    pointer-events: none;
+  }
+  .btn-primary:hover::after {
+    transform: translateX(380%) skewX(-20deg);
+  }
+  .btn-ghost {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl border px-6 py-3 font-medium backdrop-blur transition-all duration-300 hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2;
+    border-color: color-mix(in srgb, var(--text-primary) 15%, transparent);
+    background: color-mix(in srgb, var(--card-bg) 60%, transparent);
+    color: var(--text-primary);
+  }
+  .btn-ghost:hover {
+    background: var(--hover-bg);
+  }
+  .btn-icon {
+    @apply grid size-10 shrink-0 place-items-center rounded-full border transition-all duration-300 hover:scale-105 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2;
+    border-color: color-mix(in srgb, var(--text-primary) 12%, transparent);
+    background: color-mix(in srgb, var(--card-bg) 60%, transparent);
+    color: var(--text-primary);
+  }
+  .btn-danger {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl border border-red-500/30 bg-red-500/10 px-5 py-2.5 font-medium text-red-600 transition-all duration-300 hover:-translate-y-0.5 hover:bg-red-500/20 dark:text-red-300;
+  }
+}
+
+/* ---------- Hero background: grid + aurora blobs + grain (CSS-only) ---------- */
+.bg-grid-fade {
+  background-image:
+    linear-gradient(to right, rgb(139 92 246 / 0.07) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(139 92 246 / 0.07) 1px, transparent 1px);
+  background-size: 44px 44px;
+  mask-image: radial-gradient(ellipse 80% 65% at 50% 35%, black 30%, transparent 75%);
+}
+
+@keyframes aurora-drift {
+  0%, 100% { transform: translate(0, 0) scale(1); }
+  50% { transform: translate(4rem, -2rem) scale(1.15); }
+}
+
+.animate-aurora-slow {
+  animation: aurora-drift 22s ease-in-out infinite alternate;
+  will-change: transform;
+}
+
+.hero-grain {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)' opacity='0.5'/%3E%3C/svg%3E");
+  opacity: 0.05;
+}
+
+/* ---------- React-Bits-inspired text effects (dependency-free) ---------- */
+@keyframes rise-in {
+  from { opacity: 0; transform: translateY(14px); filter: blur(6px); }
+  to { opacity: 1; transform: translateY(0); filter: blur(0); }
+}
+
+.blur-text-lines > * {
+  opacity: 0;
+  animation: rise-in 0.6s ease forwards;
+}
+.blur-text-lines > *:nth-child(2) { animation-delay: 0.12s; }
+.blur-text-lines > *:nth-child(3) { animation-delay: 0.24s; }
+.blur-text-lines > *:nth-child(4) { animation-delay: 0.36s; }
+
+@keyframes shine-sweep-text {
+  0% { background-position: -200% center; }
+  100% { background-position: 200% center; }
+}
+
+.shiny-text {
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: shine-sweep-text 4s linear infinite;
+}
+
+/* Rotating conic ring for avatar frames / badges */
+@property --angle {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: false;
+}
+
+@keyframes conic-spin {
+  to { --angle: 360deg; }
+}
+
+.conic-ring {
+  border: 2px solid transparent;
+  background:
+    linear-gradient(var(--card-bg), var(--card-bg)) padding-box,
+    conic-gradient(from var(--angle), #8b5cf6, #ec4899, #8b5cf6) border-box;
+  animation: conic-spin 6s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* Custom keyframe animations defined in this file. */
+  .animate-aurora-slow,
+  .animate-rainbow-flow,
+  .animate-gradient-x,
+  .blur-text-lines > *,
+  .shiny-text,
+  .conic-ring,
+  .btn-primary::after,
+  .animate-fade-in-out {
+    animation: none !important;
+    transition: none !important;
+  }
+  .blur-text-lines > * {
+    opacity: 1;
+  }
+
+  /* Tailwind's bundled animation utilities (animate-pulse, animate-spin,
+     animate-ping, animate-bounce) and every transition-star/duration-star utility.
+     A blanket rule is required because utility classes are composed ad hoc in
+     JSX and cannot be enumerated reliably in CSS. */
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

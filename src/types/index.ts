@@ -1,0 +1,1 @@
+// Entferne die ContentRating-bezogenen Definitionen, da sie jetzt in upload.ts sind

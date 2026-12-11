@@ -1,0 +1,296 @@
+/* Temporary Advent decoration — homepage only, removed after the first Advent. */
+
+.snow {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.flake {
+  position: absolute;
+  top: -6vh;
+  display: block;
+  border-radius: 9999px;
+  background: radial-gradient(circle at 30% 30%, #ffffff 0%, #f8fafc 55%, #dbeafe 100%);
+  box-shadow: 0 0 6px rgba(255, 255, 255, 0.55);
+  animation-name: xmas-fall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  will-change: transform, opacity;
+}
+
+/* A few of the falling things are hearts instead of snow. */
+.heart {
+  position: absolute;
+  top: -6vh;
+  display: block;
+  line-height: 1;
+  color: #ef4444;
+  text-shadow:
+    0 0 6px rgba(248, 113, 113, 0.65),
+    0 0 14px rgba(239, 68, 68, 0.35);
+  animation-name: xmas-fall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  will-change: transform, opacity;
+}
+
+:global(.dark) .heart {
+  color: #fb7185;
+  text-shadow:
+    0 0 8px rgba(251, 113, 133, 0.7),
+    0 0 16px rgba(244, 63, 94, 0.4);
+}
+
+@keyframes xmas-fall {
+  0% {
+    transform: translate3d(0, -10vh, 0);
+    opacity: 0;
+  }
+  10% {
+    opacity: 1;
+  }
+  90% {
+    opacity: 0.85;
+  }
+  100% {
+    transform: translate3d(var(--drift, 12px), 110vh, 0);
+    opacity: 0;
+  }
+}
+
+/* --- light string around the logo --------------------------------------- */
+
+.wire {
+  position: absolute;
+  inset: -14px -10px auto -10px;
+  height: 40px;
+  pointer-events: none;
+}
+
+.wireLine {
+  position: absolute;
+  top: 4px;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(148, 163, 184, 0.45) 12%,
+    rgba(148, 163, 184, 0.55) 50%,
+    rgba(148, 163, 184, 0.45) 88%,
+    transparent
+  );
+}
+
+.bulb {
+  position: absolute;
+  width: 7px;
+  height: 9px;
+  margin-left: -3.5px;
+  border-radius: 9999px;
+  background: linear-gradient(180deg, #fff7d6 0%, #fbbf24 55%, #f97316 100%);
+  box-shadow:
+    0 0 6px rgba(251, 191, 36, 0.85),
+    0 0 14px rgba(249, 115, 22, 0.45);
+  animation: xmas-twinkle 3.2s ease-in-out infinite;
+}
+
+.bulb:nth-child(3n + 2) {
+  background: linear-gradient(180deg, #ffffff 0%, #fecaca 55%, #ef4444 100%);
+  box-shadow:
+    0 0 6px rgba(248, 113, 113, 0.8),
+    0 0 14px rgba(239, 68, 68, 0.4);
+}
+
+.bulb:nth-child(3n + 3) {
+  background: linear-gradient(180deg, #ffffff 0%, #bbf7d0 55%, #22c55e 100%);
+  box-shadow:
+    0 0 6px rgba(74, 222, 128, 0.75),
+    0 0 14px rgba(34, 197, 94, 0.38);
+}
+
+@keyframes xmas-twinkle {
+  0%,
+  100% {
+    opacity: 0.65;
+    transform: scale(0.92);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.08);
+  }
+}
+
+/* --- greeting + candle --------------------------------------------------- */
+
+.greetingWrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  margin-top: 0.35rem;
+}
+
+.greeting {
+  font-family: var(--font-space-grotesk), ui-sans-serif, system-ui, sans-serif;
+  font-size: 0.95rem;
+  letter-spacing: 0.02em;
+  line-height: 1.2;
+  text-align: center;
+}
+
+.greetingText {
+  color: #b91c1c;
+  text-shadow: 0 0 12px rgba(248, 113, 113, 0.25);
+}
+
+:global(.dark) .greetingText {
+  color: #fca5a5;
+  text-shadow: 0 0 14px rgba(239, 68, 68, 0.35);
+}
+
+.greetingBrand {
+  font-weight: 600;
+  background-image: linear-gradient(90deg, #dc2626 0%, #ffffff 45%, #f87171 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 0 6px rgba(248, 113, 113, 0.35));
+}
+
+:global(.dark) .greetingBrand {
+  background-image: linear-gradient(90deg, #f87171 0%, #ffffff 45%, #ef4444 100%);
+}
+
+.candle {
+  position: relative;
+  display: inline-block;
+  width: 8px;
+  height: 18px;
+  flex: 0 0 auto;
+}
+
+/* The second candle sits to the right of the wordmark. */
+.candleRight {
+  transform: translateY(-1px) scale(0.94);
+}
+
+.flame {
+  position: absolute;
+  top: -7px;
+  left: 50%;
+  width: 6px;
+  height: 9px;
+  margin-left: -3px;
+  border-radius: 50% 50% 45% 45%;
+  background: radial-gradient(circle at 50% 70%, #fff7d6 0%, #fbbf24 55%, #f97316 100%);
+  box-shadow: 0 0 10px rgba(251, 191, 36, 0.65);
+  animation: xmas-flicker 1.6s ease-in-out infinite;
+}
+
+.wax {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 13px;
+  border-radius: 3px 3px 2px 2px;
+  background: linear-gradient(180deg, #fef3c7 0%, #fde68a 60%, #fcd34d 100%);
+  box-shadow: inset 0 -2px 0 rgba(180, 83, 9, 0.15);
+}
+
+.wax::before,
+.wax::after {
+  content: "";
+  position: absolute;
+  top: -3px;
+  width: 3px;
+  border-radius: 0 0 3px 3px;
+  background: linear-gradient(180deg, #fef9c3 0%, #fde68a 100%);
+}
+
+.wax::before {
+  left: 1px;
+  height: 6px;
+}
+
+.wax::after {
+  right: 1px;
+  height: 9px;
+}
+
+@keyframes xmas-flicker {
+  0%,
+  100% {
+    transform: scale(1) translateY(0);
+    opacity: 0.95;
+  }
+  40% {
+    transform: scale(0.9) translateY(0.5px);
+    opacity: 0.8;
+  }
+  70% {
+    transform: scale(1.06) translateY(-0.5px);
+    opacity: 1;
+  }
+}
+
+/* --- featured post preview ---------------------------------------------- */
+
+.featuredCard {
+  position: relative;
+  box-shadow:
+    0 0 0 1px rgba(248, 113, 113, 0.18),
+    0 10px 30px -18px rgba(220, 38, 38, 0.45);
+}
+
+.featuredCard::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  background: radial-gradient(
+    120% 80% at 50% 0%,
+    rgba(255, 255, 255, 0.14) 0%,
+    rgba(255, 255, 255, 0) 55%
+  );
+  mix-blend-mode: screen;
+}
+
+.featuredBadge {
+  position: absolute;
+  right: 0.6rem;
+  top: 0.6rem;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.15rem 0.45rem;
+  border-radius: 9999px;
+  font-size: 0.65rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #fef2f2;
+  background: rgba(153, 27, 27, 0.72);
+  border: 1px solid rgba(254, 202, 202, 0.45);
+  backdrop-filter: blur(4px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .flake,
+  .heart,
+  .bulb,
+  .flame {
+    animation: none;
+  }
+  .flake,
+  .heart {
+    display: none;
+  }
+}

@@ -1,0 +1,613 @@
+"use client";
+import { useState, useEffect, useRef } from "react";
+import { Footer } from "@/components/Footer";
+import { PostFilter } from "./PostFilter";
+import { PostGrid, POSTS_PER_PAGE } from "./PostGrid";
+import { useSearchParams } from "next/navigation";
+import { useTagBlacklist } from "@/hooks/useTagBlacklist";
+import { filterHidden } from "@/lib/tag-blacklist";
+import { useContentRatingFilter } from "@/hooks/useContentRatingFilter";
+import { DEFAULT_CONTENT_FILTER, normalizeRatings } from "@/lib/content-filter";
+
+export type ContentRating = "safe" | "sketchy" | "unsafe";
+
+const dedupeTags = (tags: string[]) => [...new Set(tags.filter(Boolean))];
+
+/** A post as prepared by the server component in `app/posts/page.tsx`. */
+export interface InitialPost {
+  id: string;
+  title: string;
+  thumbnail: string;
+  imageUrl: string;
+  contentRating: ContentRating;
+  likes: number;
+  comments: number;
+  favorites: number;
+  mediaType: "image" | "gif" | "video";
+  isPinned?: boolean;
+  /** Sponsored tile: links through `adUrl` and shows an AD badge. */
+  isAd?: boolean;
+  adUrl?: string;
+  tags: string[];
+}
+
+/**
+ * Plain-HTML grid for the server-rendered first page of `/posts`.
+ *
+ * It is rendered on the server (both as real HTML and as the Suspense
+ * fallback of the interactive list), which means crawlers and visitors get the
+ * exact same markup: a real `<h1>`-anchored page with `<a href="/post/{id}">`
+ * tiles and `<img>` thumbnails. No user-agent branching and no hidden text.
+ */
+export function InitialPostsGrid({ posts }: { posts: InitialPost[] }) {
+  if (!posts || posts.length === 0) return null;
+
+  return (
+    <div
+      className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-7 auto-rows-fr gap-2"
+      data-posts-grid="initial"
+    >
+      {posts.map((post) => {
+        const thumbnailSrc = post.thumbnail || post.imageUrl;
+        const postHref = post.isAd && post.adUrl ? post.adUrl : `/post/${post.id}`;
+        return (
+          <div key={post.id} data-post-id={post.id}>
+            <a
+              href={postHref}
+              className="group relative aspect-square rounded-xl overflow-hidden bg-gray-100 dark:bg-gray-800 block focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-500"
+            >
+              <span className="relative w-full h-full flex items-center justify-center">
+                {thumbnailSrc ? (
+                  // Plain <img> on purpose: the server-rendered grid must ship a
+                  // crawlable, lazy-loaded thumbnail without next/image markup.
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={thumbnailSrc}
+                    alt={post.title}
+                    loading="lazy"
+                    decoding="async"
+                    width={200}
+                    height={200}
+                    className="object-contain w-full h-full group-hover:opacity-75 transition-opacity"
+                  />
+                ) : (
+                  <span className="px-2 text-center text-xs text-gray-600 dark:text-gray-400">
+                    {post.title}
+                  </span>
+                )}
+                <span className="sr-only">{`Open post: ${post.title}`}</span>
+              </span>
+
+              {/* Top badge row: pinned flag + content rating */}
+              <span className="absolute top-1 sm:top-2 left-1 sm:left-2 right-1 sm:right-2 flex justify-between items-start">
+                <span className="flex flex-col gap-0.5 sm:gap-1">
+                  {post.isPinned && (
+                    <span className="px-1 sm:px-1.5 py-0.5 rounded text-[8px] sm:text-[10px] leading-3 sm:leading-4 font-medium bg-amber-500/40 text-white border border-amber-500/50">
+                      📌 PINNED
+                    </span>
+                  )}
+                </span>
+                {post.isAd ? (
+                  <span className="px-1 sm:px-1.5 py-0.5 rounded text-[8px] sm:text-[10px] leading-3 sm:leading-4 font-medium bg-blue-400 text-white border border-purple-500/50">
+                    AD
+                  </span>
+                ) : (
+                  <span
+                    className={`px-1 sm:px-1.5 py-0.5 rounded text-[8px] sm:text-[10px] leading-3 sm:leading-4 font-medium ${
+                      post.contentRating === "safe"
+                        ? "bg-green-500/40 text-white border border-green-500/50"
+                        : post.contentRating === "sketchy"
+                          ? "bg-yellow-500/40 text-white border border-yellow-500/50"
+                          : "bg-red-500/40 text-white border border-red-500/50"
+                    }`}
+                  >
+                    {post.contentRating.toUpperCase()}
+                  </span>
+                )}
+              </span>
+
+              {/* Bottom info bar: tags, stats, media kind */}
+              <span className="absolute bottom-0 left-0 right-0 p-1 sm:p-2 bg-gradient-to-t from-black/80 via-black/40 to-transparent">
+                <span className="block space-y-0.5 sm:space-y-1">
+                  {post.tags.length > 0 && (
+                    <span className="flex flex-wrap gap-0.5">
+                      {post.tags.slice(0, 3).map((tag) => (
+                        <span
+                          key={tag}
+                          className="px-1 py-0.5 rounded text-[6px] sm:text-[8px] leading-2 sm:leading-3 bg-purple-500/40 text-purple-200 border border-purple-500/30 truncate max-w-[60px] sm:max-w-[80px]"
+                        >
+                          {tag}
+                        </span>
+                      ))}
+                      {post.tags.length > 3 && (
+                        <span className="px-1 py-0.5 rounded text-[6px] sm:text-[8px] leading-2 sm:leading-3 bg-gray-500/40 text-gray-300">
+                          +{post.tags.length - 3}
+                        </span>
+                      )}
+                    </span>
+                  )}
+                  <span className="flex items-center justify-between text-gray-300 text-[8px] sm:text-[10px]">
+                    <span className="flex items-center gap-1 sm:gap-2">
+                      <span className="flex items-center gap-0.5">
+                        <span className="opacity-60">👍</span>
+                        <span data-like-count={post.id}>{post.likes}</span>
+                      </span>
+                      <span className="flex items-center gap-0.5">
+                        <span className="opacity-60">❤️</span>
+                        <span data-favorite-count={post.id}>
+                          {post.favorites}
+                        </span>
+                      </span>
+                      <span className="flex items-center gap-0.5">
+                        <span className="opacity-60">💬</span>
+                        <span data-comment-count={post.id}>
+                          {post.comments}
+                        </span>
+                      </span>
+                    </span>
+                    <span className="px-1 sm:px-1.5 py-0.5 rounded text-[8px] sm:text-[10px] leading-3 sm:leading-4 font-medium bg-gray-500/40 text-white border border-gray-500/50">
+                      {post.mediaType === "gif"
+                        ? "🎞️ GIF"
+                        : post.mediaType === "video"
+                          ? "🎬 VID"
+                          : "🖼️ PIC"}
+                    </span>
+                  </span>
+                </span>
+              </span>
+            </a>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+interface PostsPageProps {
+  /**
+   * Posts for the page the server rendered. Page 1 for `/posts`, page N for
+   * `/posts?page=N`.
+   */
+  initialPosts?: InitialPost[];
+  /** Page number the server-rendered posts belong to (defaults to 1). */
+  initialPage?: number;
+  /** Total page count for the unfiltered list (server-side count). */
+  initialTotalPages?: number;
+}
+
+export function PostsPage({
+  initialPosts = [],
+  initialPage = 1,
+  initialTotalPages = 1,
+}: PostsPageProps = {}) {
+  const searchParams = useSearchParams();
+  // The ONE site-wide content-rating filter (shared with the pools page).
+  // Local rating storage is gone: this hook owns the value, the toggles and
+  // the cross-tab sync.
+  const {
+    ratings: contentRatings,
+    ready: contentRatingsReady,
+    setRatings: setContentRatings,
+  } = useContentRatingFilter();
+  // Personal tag blacklist (localStorage on the client, account when signed in).
+  const { hiddenTags } = useTagBlacklist();
+  // The blacklist is only known on the client. Keep the first client render
+  // identical to the server HTML, then filter the static grid.
+  const [blacklistReady, setBlacklistReady] = useState(false);
+  useEffect(() => {
+    setBlacklistReady(true);
+  }, []);
+  const [infiniteScroll, setInfiniteScroll] = useState(false);
+  const [loading] = useState(false);
+  const [totalPages, setTotalPages] = useState(
+    Math.max(1, initialTotalPages),
+  );
+
+  /**
+   * True while the server-rendered page is still an accurate view of what the
+   * visitor should see (the page the server rendered, no filters, "safe"
+   * ratings). Hydration starts on `true`, which keeps the SSR grid identical to
+   * the server HTML; every interaction that invalidates it switches to the
+   * fetching `PostGrid` instead of blanking the list.
+   */
+  const [initialViewActive, setInitialViewActive] = useState(true);
+  const [showFeedback, setShowFeedback] = useState<{
+    message: string;
+    type: "success" | "info";
+  } | null>(null);
+
+  // Derive initial page from URL once on mount (`?page=N`, legacy `?offset=N`)
+  const [currentPage, setCurrentPage] = useState(() => {
+    const pageParam = searchParams.get("page");
+    if (pageParam) {
+      const parsedPage = Number.parseInt(pageParam, 10);
+      if (Number.isFinite(parsedPage) && parsedPage >= 1) return parsedPage;
+    }
+
+    const offsetParam = searchParams.get("offset");
+    if (offsetParam) {
+      return Math.floor(parseInt(offsetParam || "0", 10) / POSTS_PER_PAGE) + 1;
+    }
+
+    return Math.max(1, initialPage);
+  });
+
+  const [filters, setFilters] = useState({
+    searchText: "",
+    tags: [] as string[],
+    uploader: "",
+    commenter: "",
+    minLikes: 0,
+    dateFrom: "",
+    dateTo: "",
+    sortBy: "newest" as "newest" | "oldest" | "most_liked" | "most_commented",
+    author: "",
+    likedBy: "",
+    favoritedBy: "",
+    dislikedBy: "",
+  });
+
+  // Track whether initial URL params have been consumed
+  const initialUrlParamsConsumed = useRef(false);
+  // Track whether a filter change was user-initiated (to reset page)
+  const userFilterChange = useRef(false);
+  // Track the last URL offset we synced to, to prevent loops
+  const lastSyncedOffset = useRef<number | null>(null);
+  // Signature of the ratings the current view was built for. It starts at the
+  // anonymous default (= what the server rendered), so the first `ready` pass
+  // with the default selection keeps the static grid; any other selection
+  // (stored, toggled here or on the pools page) drops it.
+  const appliedRatingsRef = useRef(DEFAULT_CONTENT_FILTER.join(","));
+
+  useEffect(() => {
+    if (!contentRatingsReady) return;
+    const signature = contentRatings.join(",");
+    if (appliedRatingsRef.current === signature) return;
+    appliedRatingsRef.current = signature;
+    // The server-rendered page no longer matches the filter, and results shift
+    // between pages, so restart at page 1 and let the fetching grid answer.
+    setInitialViewActive(false);
+    setCurrentPage(1);
+    lastSyncedOffset.current = 0;
+  }, [contentRatings, contentRatingsReady]);
+
+  // Legacy deep links may still carry `?contentRating=...`. Apply them to the
+  // shared filter exactly once, then strip the parameter (it must never stay
+  // in the URL - the filter lives in the shared storage, not the address).
+  const legacyRatingUrlConsumed = useRef(false);
+  useEffect(() => {
+    if (!contentRatingsReady || legacyRatingUrlConsumed.current) return;
+    legacyRatingUrlConsumed.current = true;
+
+    const params = new URLSearchParams(window.location.search);
+    const requested = params.getAll("contentRating");
+    if (requested.length === 0) return;
+
+    params.delete("contentRating");
+    const cleanUrl = `${window.location.pathname}${params.toString() ? "?" + params.toString() : ""}`;
+    window.history.replaceState({ path: cleanUrl }, "", cleanUrl);
+
+    const validRatings = normalizeRatings(requested);
+    if (
+      validRatings.length > 0 &&
+      validRatings.join(",") !== contentRatings.join(",")
+    ) {
+      setContentRatings(validRatings);
+    }
+  }, [contentRatings, contentRatingsReady, setContentRatings]);
+
+  // Consume URL query parameters once on mount
+  useEffect(() => {
+    if (initialUrlParamsConsumed.current) return;
+    initialUrlParamsConsumed.current = true;
+
+    const authorParam = searchParams.get("author") || "";
+    const likedByParam =
+      searchParams.get("liked_by") || searchParams.get("liked") || "";
+    const favoritedByParam =
+      searchParams.get("favorited_by") || searchParams.get("favorited") || "";
+    const dislikedByParam =
+      searchParams.get("disliked_by") || searchParams.get("disliked") || "";
+    const tagParam = searchParams.get("tag");
+
+    setFilters((prev) => ({
+      ...prev,
+      author: authorParam,
+      likedBy: likedByParam,
+      favoritedBy: favoritedByParam,
+      dislikedBy: dislikedByParam,
+      tags: tagParam ? dedupeTags([...prev.tags, tagParam]) : prev.tags,
+    }));
+
+    // A URL that already carries a filter no longer matches the unfiltered
+    // first page from the server.
+    if (
+      authorParam ||
+      likedByParam ||
+      favoritedByParam ||
+      dislikedByParam ||
+      tagParam
+    ) {
+      setInitialViewActive(false);
+    }
+  }, [searchParams]);
+
+  // Update URL when page changes (pagination without infinite scroll)
+  useEffect(() => {
+    if (typeof window === "undefined" || infiniteScroll) return;
+
+    const newOffset = (currentPage - 1) * POSTS_PER_PAGE;
+
+    // Skip if we already synced this exact offset
+    if (lastSyncedOffset.current === newOffset) return;
+    lastSyncedOffset.current = newOffset;
+
+    const params = new URLSearchParams(window.location.search);
+
+    // `/posts?page=N` is the canonical pagination URL the metadata advertises,
+    // so pagination writes it (and drops the legacy `offset`, which the initial
+    // page state still reads for old links). Otherwise an offset URL would
+    // canonicalise back to `/posts` and stay unindexable.
+    if (currentPage <= 1) {
+      params.delete("page");
+    } else {
+      params.set("page", currentPage.toString());
+    }
+    params.delete("offset");
+
+    const newUrl = `${window.location.pathname}${params.toString() ? "?" + params.toString() : ""}`;
+    window.history.replaceState({ path: newUrl }, "", newUrl);
+  }, [currentPage, infiniteScroll]);
+
+  // Handle browser back/forward navigation
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+
+    const handlePopState = () => {
+      const params = new URLSearchParams(window.location.search);
+      const pageParam = params.get("page");
+      const offsetParam = params.get("offset");
+      const parsedPage = pageParam ? Number.parseInt(pageParam, 10) : NaN;
+      const newPage =
+        Number.isFinite(parsedPage) && parsedPage >= 1
+          ? parsedPage
+          : offsetParam
+            ? Math.floor(parseInt(offsetParam || "0", 10) / POSTS_PER_PAGE) + 1
+            : 1;
+
+      lastSyncedOffset.current = (newPage - 1) * POSTS_PER_PAGE;
+      setCurrentPage(newPage);
+      // Back/forward can change tags and page: drop the static server-rendered
+      // page and let the fetching grid answer.
+      setInitialViewActive(false);
+
+      const tagParam = params.get("tag");
+      setFilters((prev) => {
+        if (tagParam) {
+          if (!prev.tags.includes(tagParam)) {
+            return { ...prev, tags: dedupeTags([...prev.tags, tagParam]) };
+          }
+        } else {
+          if (prev.tags.length > 0) {
+            return { ...prev, tags: [] };
+          }
+        }
+        return prev;
+      });
+    };
+
+    window.addEventListener("popstate", handlePopState);
+    return () => window.removeEventListener("popstate", handlePopState);
+  }, []);
+
+  // Load saved preferences on mount
+  useEffect(() => {
+    try {
+      if (typeof window !== "undefined") {
+        const savedInfiniteScroll = localStorage.getItem(
+          "infiniteScrollPreference",
+        );
+        if (savedInfiniteScroll !== null) {
+          setInfiniteScroll(savedInfiniteScroll === "true");
+        }
+      }
+    } catch (error) {
+      console.error("Error loading stored settings:", error);
+    }
+  }, []);
+
+  const handleFilterChange = (newFilters: typeof filters) => {
+    const filtersChanged =
+      JSON.stringify(newFilters) !== JSON.stringify(filters);
+
+    setFilters({
+      ...newFilters,
+      tags: dedupeTags(newFilters.tags),
+    });
+
+    if (filtersChanged) {
+      userFilterChange.current = true;
+      setCurrentPage(1);
+      lastSyncedOffset.current = 0;
+      // Any filter interaction invalidates the server-rendered first page.
+      setInitialViewActive(false);
+    }
+  };
+
+  const handleInfiniteScrollToggle = (value: boolean) => {
+    setInfiniteScroll(value);
+
+    setShowFeedback({
+      message: value
+        ? "Infinite scroll activated"
+        : "Infinite scroll deactivated",
+      type: value ? "success" : "info",
+    });
+
+    setTimeout(() => {
+      setShowFeedback(null);
+    }, 2000);
+
+    if (typeof window !== "undefined") {
+      try {
+        localStorage.setItem("infiniteScrollPreference", value.toString());
+      } catch (error) {
+        console.error("Error saving infinite scroll setting:", error);
+      }
+    }
+  };
+
+  // The server-rendered posts are shown as-is until something invalidates them
+  // (filter, page change, infinite scroll, restricted ratings, URL filters).
+  const showsInitialPosts =
+    initialViewActive &&
+    initialPosts.length > 0 &&
+    currentPage === Math.max(1, initialPage) &&
+    !infiniteScroll;
+
+  // Render-time mute filter for the server-rendered grid. Counts and the
+  // decision whether to show the grid stay untouched.
+  const visibleInitialPosts = blacklistReady
+    ? filterHidden(initialPosts, (post) => post.tags, hiddenTags)
+    : initialPosts;
+
+  return (
+    <div className="min-h-screen flex flex-col">
+      {showFeedback && (
+        <div
+          className={`
+            fixed inset-x-0 top-16 pointer-events-none z-50
+            flex items-center justify-center
+          `}
+        >
+          <div
+            role="status"
+            aria-live="polite"
+            className={`
+            px-4 py-2 rounded-lg text-sm font-medium
+            shadow-lg backdrop-blur-sm
+            animate-fade-in-out
+            ${
+              showFeedback.type === "success"
+                ? "bg-green-100/95 text-green-800 dark:bg-green-900/95 dark:text-green-200"
+                : "bg-blue-100/95 text-blue-800 dark:bg-blue-900/95 dark:text-blue-200"
+            }
+          `}
+          >
+            {showFeedback.message}
+          </div>
+        </div>
+      )}
+
+      <div className="container mx-auto px-4 flex-grow space-y-4 pb-4">
+        <PostFilter
+          filters={filters}
+          onFilterChange={handleFilterChange}
+          infiniteScroll={infiniteScroll}
+          onToggleInfiniteScroll={handleInfiniteScrollToggle}
+        />
+
+        {showsInitialPosts ? (
+          <InitialPostsGrid posts={visibleInitialPosts} />
+        ) : (
+          <PostGrid
+            loading={loading}
+            filters={filters}
+            infiniteScroll={infiniteScroll}
+            page={currentPage}
+            onTotalPagesChange={setTotalPages}
+          />
+        )}
+
+        {!infiniteScroll && (
+          <div className="flex justify-center items-center gap-2 pt-4">
+            <button
+              onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+              disabled={currentPage === 1}
+              aria-label="Go to previous page"
+              className="px-3 py-1 rounded-lg bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 disabled:opacity-50 text-sm"
+            >
+              ← Previous
+            </button>
+
+            <nav className="flex items-center gap-1" aria-label="Pagination">
+              {currentPage > 3 && (
+                <>
+                  <button
+                    onClick={() => setCurrentPage(1)}
+                    aria-label="Go to page 1"
+                    className="w-8 h-8 rounded-lg text-sm bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:bg-purple-100 dark:hover:bg-purple-900/30"
+                  >
+                    1
+                  </button>
+                  {currentPage > 4 && (
+                    <span className="text-gray-500" aria-hidden="true">...</span>
+                  )}
+                </>
+              )}
+
+              {Array.from(
+                { length: Math.max(1, Math.min(5, totalPages)) },
+                (_, i) => {
+                  let pageNum;
+                  const safeTotalPages = Math.max(1, totalPages);
+                  if (safeTotalPages <= 5 || currentPage <= 3) {
+                    pageNum = i + 1;
+                  } else if (currentPage >= safeTotalPages - 2) {
+                    pageNum = safeTotalPages - 4 + i;
+                  } else {
+                    pageNum = currentPage - 2 + i;
+                  }
+
+                  if (pageNum < 1 || pageNum > safeTotalPages) return null;
+
+                  return (
+                    <button
+                      key={pageNum}
+                      onClick={() => setCurrentPage(pageNum)}
+                      aria-label={`Go to page ${pageNum}`}
+                      aria-current={currentPage === pageNum ? "page" : undefined}
+                      className={`w-8 h-8 rounded-lg text-sm ${
+                        currentPage === pageNum
+                          ? "bg-purple-600 text-white"
+                          : "bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:bg-purple-100 dark:hover:bg-purple-900/30"
+                      }`}
+                    >
+                      {pageNum}
+                    </button>
+                  );
+                },
+              ).filter(Boolean)}
+
+              {currentPage < totalPages - 2 && (
+                <>
+                  {currentPage < totalPages - 3 && (
+                    <span className="text-gray-500" aria-hidden="true">...</span>
+                  )}
+                  <button
+                    onClick={() => setCurrentPage(totalPages)}
+                    aria-label={`Go to page ${totalPages}`}
+                    className="w-8 h-8 rounded-lg text-sm bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:bg-purple-100 dark:hover:bg-purple-900/30"
+                  >
+                    {totalPages}
+                  </button>
+                </>
+              )}
+            </nav>
+
+            <button
+              onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+              disabled={currentPage === totalPages}
+              aria-label="Go to next page"
+              className="px-3 py-1 rounded-lg bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 disabled:opacity-50 text-sm"
+            >
+              Next →
+            </button>
+          </div>
+        )}
+      </div>
+
+      <Footer />
+    </div>
+  );
+}
