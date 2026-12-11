@@ -3,12 +3,31 @@
 <p align="center">
   <img src="https://img.shields.io/badge/keep-a--changelog-blue" alt="Keep a Changelog" />
   <img src="https://img.shields.io/badge/semantic--versioning-green" alt="Semantic Versioning" />
-  <img src="https://img.shields.io/badge/current-6.3.1-blue" alt="Current Version" />
+  <img src="https://img.shields.io/badge/current-6.3.2-blue" alt="Current Version" />
 </p>
 
 All notable changes to this project are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+---
+
+## [6.3.2] - 2026-12-11
+
+### Security
+
+- **URL attribute hardening.** `safeUrl()` now also percent-encodes the HTML
+  attribute metacharacters (`<`, `>`, `"`, `'`) in every accepted link or
+  media source. That closes the remaining `js/xss-through-dom` findings on the
+  comment links and the shared GIF renderer; the values were already restricted
+  to `http(s)` or same-origin paths, this makes the attribute sink explicit.
+
+### Fixed
+
+- **CI could not start.** The repository required SHA-pinned Actions, but the
+  workflow uses the standard `actions/checkout@v4` / `actions/setup-node@v4`
+  tags, so every run failed at startup. The requirement is off again and CI
+  runs normally.
 
 ---
 

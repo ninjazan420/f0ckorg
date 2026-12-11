@@ -14,19 +14,31 @@ export function cn(...inputs: ClassValue[]) {
  *
  * Accepts absolute http(s) URLs and same-origin absolute paths. Everything
  * else is rejected: protocol-relative URLs (`//evil`), `javascript:`,
- * `data:`, `vbscript:` and any other scheme. Returns the normalized URL or
- * `null` when the value must not be used as an href/src.
+ * `data:`, `vbscript:` and any other scheme. The returned value is
+ * additionally percent-encoded for HTML attribute characters, so it can be
+ * used as an href/src without any chance of breaking out of the attribute.
  */
+const URL_ATTRIBUTE_ESCAPES: Record<string, string> = {
+  "<": "%3C",
+  ">": "%3E",
+  '"': "%22",
+  "'": "%27",
+};
+
+function escapeUrlAttribute(value: string): string {
+  return value.replace(/[<>"']/g, (ch) => URL_ATTRIBUTE_ESCAPES[ch]);
+}
+
 export function safeUrl(value: string | null | undefined): string | null {
   if (typeof value !== "string") return null;
   const trimmed = value.trim();
   if (!trimmed || trimmed.startsWith("//")) return null;
   // Same-origin path ("/uploads/x.jpg"). Never a scheme-relative URL.
-  if (trimmed.startsWith("/")) return trimmed;
+  if (trimmed.startsWith("/")) return escapeUrlAttribute(trimmed);
   try {
     const parsed = new URL(trimmed);
     return parsed.protocol === "http:" || parsed.protocol === "https:"
-      ? parsed.href
+      ? escapeUrlAttribute(parsed.href)
       : null;
   } catch {
     return null;

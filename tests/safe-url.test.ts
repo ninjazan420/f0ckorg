@@ -28,6 +28,11 @@ describe("safeUrl", () => {
     expect(safeUrl(null)).toBeNull();
     expect(safeUrl(undefined)).toBeNull();
   });
+
+  it("percent-encodes attribute metacharacters", () => {
+    expect(safeUrl('/uploads/x" onerror="alert(1)')).not.toContain('"');
+    expect(safeUrl("/post/1'><script>")).toBe("/post/1%27%3E%3Cscript%3E");
+  });
 });
 
 describe("isGiphyUrl", () => {
