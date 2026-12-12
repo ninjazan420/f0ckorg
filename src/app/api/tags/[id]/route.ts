@@ -7,6 +7,10 @@ import { authOptions } from "@/lib/auth";
 import { revalidatePath } from "next/cache";
 import { healTagFollowersCount } from "@/lib/tag-counts";
 import { validateRelations } from "@/lib/tag-relations";
+import {
+  normalizeTagDescription,
+  tagDescriptionErrorMessage,
+} from "@/lib/tag-description";
 
 const TAG_TYPES = ["character", "copyright", "artist", "meta"] as const;
 
@@ -124,6 +128,25 @@ export async function PUT(
       newState.implies = validation.implies;
     }
 
+    // Tag wiki text: plain text only (markup is stripped, never stored as
+    // HTML), trimmed, length-capped. An empty string clears the description.
+    if (body.description !== undefined) {
+      const description = normalizeTagDescription(body.description);
+      if (!description.ok) {
+        return NextResponse.json(
+          {
+            error: tagDescriptionErrorMessage(description.error),
+            code: description.error,
+          },
+          { status: 400 },
+        );
+      }
+      previousState.description =
+        typeof tag.description === "string" ? tag.description : "";
+      tag.description = description.value;
+      newState.description = description.value;
+    }
+
     if (Object.keys(newState).length === 0) {
       return NextResponse.json(
         { error: "No valid fields to update" },
@@ -137,12 +160,16 @@ export async function PUT(
 
     try {
       const session = await getServerSession(authOptions);
+      const changedFields = Object.keys(newState);
       await ModLog.create({
         moderator: session?.user?.id,
         action: "tag_type_change",
         targetType: "tag",
         targetId: tag._id,
-        reason: "Moderation - tag type/relations update",
+        reason:
+          changedFields.length === 1 && changedFields[0] === "description"
+            ? "Moderation - tag description update"
+            : "Moderation - tag type/relations/description update",
         metadata: { previousState, newState },
       });
     } catch (logError) {

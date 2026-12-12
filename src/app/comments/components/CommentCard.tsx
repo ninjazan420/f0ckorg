@@ -29,6 +29,8 @@ export interface CommentCardProps {
   onModDelete?: (id: string) => Promise<void>;
   /** Edit handler (staff may edit every comment, authors only their own). */
   onEdit?: (id: string, content: string) => Promise<void> | void;
+  /** Deep-linked comment (`/comments?comment=<id>`): render highlighted. */
+  highlight?: boolean;
 }
 
 export function CommentCard({
@@ -42,6 +44,7 @@ export function CommentCard({
   onReply,
   onModDelete,
   onEdit,
+  highlight = false,
 }: CommentCardProps) {
   const uniqueId = `${comment.id || "comment"}-${index}`;
 
@@ -116,6 +119,7 @@ export function CommentCard({
       onModDelete={onModDelete}
       onEdit={onEdit}
       showPostPreview={showPostPreview}
+      highlight={highlight}
     />
   );
 }

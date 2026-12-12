@@ -123,7 +123,12 @@ export async function getModLogsForUserTarget(
 export interface ExtendedModLogParams {
   moderator: string;
   action: string;
-  targetType: "comment" | "post" | "user" | "tag";
+  /**
+   * `imageHash` covers the perceptual-hash blocklist
+   * (`/api/moderation/image-hashes`), which is newer than the closed enum on
+   * the model — those entries are written through the collection driver.
+   */
+  targetType: "comment" | "post" | "user" | "tag" | "imageHash";
   targetId: string | mongoose.Types.ObjectId;
   reason: string;
   metadata?: Record<string, unknown>;

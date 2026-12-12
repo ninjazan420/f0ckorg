@@ -1,142 +1,168 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useSession } from 'next-auth/react';
 import Link from 'next/link';
-import { Loader2, Download, Calendar, CreditCard, AlertTriangle, CheckCircle, XCircle, Crown } from 'lucide-react';
+import {
+  Loader2,
+  Download,
+  Calendar,
+  CreditCard,
+  AlertTriangle,
+  CheckCircle,
+  XCircle,
+  Crown,
+  Shield,
+  Wallet,
+} from 'lucide-react';
 import { format } from 'date-fns';
 import { enUS } from 'date-fns/locale';
 import { toast } from 'sonner';
 import PremiumButton from '@/components/PremiumButton';
-import { isPremiumRole } from '@/lib/premium-limits';
+import {
+  formatHistoryAmount,
+  type NormalizedHistoryEntry,
+  type NormalizedSubscription,
+} from '@/lib/premium-subscription';
 
-interface PremiumInfo {
-  isActive: boolean;
-  subscriptionId?: string;
-  customerId?: string;
-  plan?: 'monthly' | 'yearly';
-  startDate?: string;
-  endDate?: string;
-  cancelAtPeriodEnd?: boolean;
-  invoices?: Array<{
-    id: string;
-    amount: number;
-    currency: string;
-    status: string;
-    created: string;
-    invoiceUrl?: string;
-    receiptUrl?: string;
-  }>;
+/** Response of `GET /api/user/premium` (7.0.0 shape). */
+interface SubscriptionResponse {
+  isPremium: boolean;
+  subscription: NormalizedSubscription;
+  history: NormalizedHistoryEntry[];
+}
+
+const PROVIDER_LABEL: Record<
+  NonNullable<NormalizedSubscription['provider']>,
+  string
+> = {
+  stripe: 'Card · Stripe',
+  monero: 'Monero (XMR)',
+  staff: 'Staff access',
+};
+
+const STATUS_LABEL: Record<NormalizedSubscription['status'], string> = {
+  active: 'Active Subscription',
+  cancelling: 'Ends at period close',
+  expired: 'Subscription expired',
+  none: 'No active subscription',
+};
+
+function formatDate(value: string | null): string {
+  if (!value) return 'Unknown';
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return 'Unknown';
+  return format(date, 'PPP', { locale: enUS });
 }
 
 export function PremiumPanel() {
   const { data: session } = useSession();
-  const [premiumInfo, setPremiumInfo] = useState<PremiumInfo | null>(null);
+  const [data, setData] = useState<SubscriptionResponse | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
   const [isCancelling, setIsCancelling] = useState(false);
   const [isReactivating, setIsReactivating] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    const response = await fetch('/api/user/premium', { cache: 'no-store' });
+    if (!response.ok) {
+      throw new Error('Failed to fetch premium status');
+    }
+    const payload = (await response.json()) as SubscriptionResponse;
+    setData(payload);
+    return payload;
+  }, []);
 
   useEffect(() => {
-    const fetchPremiumInfo = async () => {
-      if (!session?.user) return;
+    if (!session?.user) return;
 
+    let cancelled = false;
+    (async () => {
       try {
-        setIsLoading(true);
+        const payload = await load();
+        if (cancelled) return;
+        setData(payload);
         setLoadError(false);
-        // Staff (mod/admin) are premium-equivalent without a Stripe subscription.
-        if (isPremiumRole(session?.user?.role) && session?.user?.role !== "premium") {
-          setPremiumInfo({
-            isActive: true,
-            plan: "yearly",
-            startDate: new Date().toISOString(),
-            cancelAtPeriodEnd: false,
-            invoices: [],
-          });
-          return;
-        }
-        const response = await fetch('/api/user/premium');
-
-        if (!response.ok) {
-          throw new Error('Failed to fetch premium status');
-        }
-        const data = await response.json();
-        setPremiumInfo(data.premium);
       } catch (error) {
         console.error('Error fetching premium info:', error);
-        setLoadError(true);
+        if (!cancelled) setLoadError(true);
       } finally {
-        setIsLoading(false);
+        if (!cancelled) setIsLoading(false);
       }
+    })();
+
+    return () => {
+      cancelled = true;
     };
+  }, [session, retryCount, load]);
 
-    fetchPremiumInfo();
-  }, [session, retryCount]);
-
-  const handleCancelSubscription = async () => {
-    if (!confirm('Are you sure you want to cancel your premium subscription? You will still have access until the end of your current billing period.')) {
-      return;
-    }
-
+  const runAction = async (action: 'cancel' | 'reactivate') => {
+    setActionError(null);
     try {
-      setIsCancelling(true);
       const response = await fetch('/api/user/premium', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ action: 'cancel' }),
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action }),
       });
+      const payload = await response.json().catch(() => null);
 
-      const data = await response.json();
-
-      if (response.ok) {
-        toast.success('Subscription canceled successfully');
-        setPremiumInfo(prev => prev ? {
-          ...prev,
-          cancelAtPeriodEnd: true
-        } : null);
-      } else {
-        throw new Error(data.error || 'Failed to cancel subscription');
+      if (!response.ok) {
+        const message =
+          payload?.error || `Failed to ${action} subscription.`;
+        setActionError(message);
+        toast.error(message);
+        return;
       }
+
+      if (payload?.noActionRequired) {
+        // Monero/manual/staff: nothing was cancelled, and nothing pretends to be.
+        toast.message(payload.message || 'No action was required.');
+      } else {
+        toast.success(
+          payload?.message ||
+            (action === 'cancel'
+              ? 'Subscription cancelled.'
+              : 'Subscription reactivated.'),
+        );
+      }
+
+      await load();
     } catch (error) {
-      console.error('Error cancelling subscription:', error);
-      toast.error('Failed to cancel subscription');
+      console.error(`Error during ${action}:`, error);
+      const message = `Failed to ${action} subscription. Check your connection and retry.`;
+      setActionError(message);
+      toast.error(message);
+    }
+  };
+
+  const handleCancelSubscription = async () => {
+    if (
+      !confirm(
+        'Cancel your premium subscription? You keep access until the end of the current period and it will not renew.',
+      )
+    ) {
+      return;
+    }
+    setIsCancelling(true);
+    try {
+      await runAction('cancel');
     } finally {
       setIsCancelling(false);
     }
   };
 
   const handleReactivateSubscription = async () => {
+    setIsReactivating(true);
     try {
-      setIsReactivating(true);
-      const response = await fetch('/api/user/premium', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ action: 'reactivate' }),
-      });
-
-      const data = await response.json();
-
-      if (response.ok) {
-        toast.success('Subscription reactivated successfully');
-        setPremiumInfo(prev => prev ? {
-          ...prev,
-          cancelAtPeriodEnd: false
-        } : null);
-      } else {
-        throw new Error(data.error || 'Failed to reactivate subscription');
-      }
-    } catch (error) {
-      console.error('Error reactivating subscription:', error);
-      toast.error('Failed to reactivate subscription');
+      await runAction('reactivate');
     } finally {
       setIsReactivating(false);
     }
   };
+
+  if (!session?.user) return null;
 
   if (isLoading) {
     return (
@@ -151,12 +177,12 @@ export function PremiumPanel() {
     );
   }
 
-  if (loadError && !premiumInfo) {
+  if (loadError && !data) {
     return (
       <div className="p-6 rounded-2xl backdrop-blur-sm bg-gradient-to-br from-purple-500/10 via-pink-500/5 to-violet-500/10 border border-purple-500/20">
         <div className="flex items-center justify-between gap-2 text-sm text-red-500 bg-red-500/10 border border-red-500/20 rounded-lg p-3" role="alert">
           <span>Could not load your subscription. Check your connection and retry.</span>
-          <button onClick={() => setRetryCount((c) => c + 1)} className="shrink-0 underline hover:no-underline">
+          <button onClick={() => { setIsLoading(true); setLoadError(false); setRetryCount((c) => c + 1); }} className="shrink-0 underline hover:no-underline">
             Retry
           </button>
         </div>
@@ -164,7 +190,14 @@ export function PremiumPanel() {
     );
   }
 
-  if (!premiumInfo?.isActive) {
+  const subscription = data?.subscription;
+  const history = data?.history ?? [];
+  const hasAccess = !!data?.isPremium;
+  const status = subscription?.status ?? 'none';
+  const isPaying = status === 'active' || status === 'cancelling';
+
+  // No billing on record and no entitlement: the upgrade card.
+  if (!subscription || (!isPaying && !hasAccess && status !== 'expired')) {
     return (
       <div className="p-6 rounded-2xl backdrop-blur-sm bg-gradient-to-br from-purple-500/10 via-pink-500/5 to-violet-500/10 border border-purple-500/20">
         <div className="text-center py-6 space-y-4">
@@ -180,118 +213,179 @@ export function PremiumPanel() {
     );
   }
 
+  const providerLabel = subscription.provider
+    ? PROVIDER_LABEL[subscription.provider]
+    : 'Manual grant';
+  const planLabel = subscription.planLabel || 'Premium';
+  const expiryLabel =
+    status === 'cancelling'
+      ? 'Access ends'
+      : subscription.provider === 'monero'
+        ? 'Expires'
+        : status === 'expired'
+          ? 'Expired'
+          : subscription.provider === 'stripe'
+            ? 'Next billing'
+            : 'Expires';
+
   return (
     <div className="p-6 rounded-2xl backdrop-blur-sm bg-gradient-to-br from-purple-500/10 via-pink-500/5 to-violet-500/10 border border-purple-500/20">
       <div className="flex items-center gap-3 mb-4">
         <div className="w-10 h-10 rounded-xl bg-purple-500/20 flex items-center justify-center">
-          <Crown className="w-5 h-5 text-purple-600 dark:text-purple-400" aria-hidden="true" />
+          {subscription.provider === 'staff' ? (
+            <Shield className="w-5 h-5 text-purple-600 dark:text-purple-400" aria-hidden="true" />
+          ) : (
+            <Crown className="w-5 h-5 text-purple-600 dark:text-purple-400" aria-hidden="true" />
+          )}
         </div>
         <div>
           <h3 className="text-xl font-[family-name:var(--font-space-grotesk)] text-gray-900 dark:text-white">
             Premium Membership
           </h3>
           <p className="text-xs text-purple-700/60 dark:text-purple-300/60">
-            {premiumInfo.plan === 'yearly' ? 'Yearly Plan' : premiumInfo.plan === 'monthly' ? 'Monthly Plan' : 'One-time Plan'}
+            {planLabel} · {providerLabel}
           </p>
         </div>
       </div>
 
       {/* Status */}
-      <div className="mb-6 flex items-center">
-        <div className="flex-shrink-0 mr-3">
-          {premiumInfo.cancelAtPeriodEnd ? (
-            <AlertTriangle className="w-6 h-6 text-yellow-500" />
+      <div className="mb-6 flex items-start">
+        <div className="flex-shrink-0 mr-3 mt-0.5">
+          {status === 'active' ? (
+            <CheckCircle className="w-6 h-6 text-green-500" aria-hidden="true" />
+          ) : status === 'cancelling' ? (
+            <AlertTriangle className="w-6 h-6 text-yellow-500" aria-hidden="true" />
           ) : (
-            <CheckCircle className="w-6 h-6 text-green-500" />
+            <XCircle className="w-6 h-6 text-red-500" aria-hidden="true" />
           )}
         </div>
         <div>
           <div className="font-medium text-gray-900 dark:text-white">
-            {premiumInfo.cancelAtPeriodEnd
-              ? 'Subscription will end soon'
-              : 'Active Subscription'}
+            {STATUS_LABEL[status]}
           </div>
           <div className="text-sm text-purple-700/80 dark:text-purple-300/80">
-            {premiumInfo.cancelAtPeriodEnd
-              ? `Access until ${premiumInfo.endDate ? format(new Date(premiumInfo.endDate), 'PPP', { locale: enUS }) : 'unknown'}`
-              : 'Your premium membership is active'}
+            {status === 'active' &&
+              (subscription.provider === 'monero'
+                ? `Paid in Monero, no auto-renew. Access until ${formatDate(subscription.currentPeriodEnd)}.`
+                : subscription.provider === 'staff'
+                  ? 'Premium features are enabled by your staff role.'
+                  : subscription.provider === null
+                    ? 'Granted manually. There is no billing subscription to manage.'
+                    : `Your membership is active and renews on ${formatDate(subscription.currentPeriodEnd)}.`)}
+            {status === 'cancelling' &&
+              `Cancelled. Access ends on ${formatDate(subscription.currentPeriodEnd)} and will not renew.`}
+            {status === 'expired' &&
+              `This subscription ended on ${formatDate(subscription.currentPeriodEnd)}. Renew to restore your perks.`}
+            {status === 'none' && 'No billing record was found for this account.'}
           </div>
         </div>
       </div>
 
-      {/* Subscription Details */}
+      {/* Subscription details */}
       <div className="space-y-4 mb-6">
         <div className="flex items-start">
-          <CreditCard className="w-5 h-5 mr-3 text-purple-600 mt-0.5" />
+          <CreditCard className="w-5 h-5 mr-3 text-purple-600 mt-0.5" aria-hidden="true" />
           <div>
             <div className="font-medium text-gray-900 dark:text-white">Subscription Plan</div>
             <div className="text-sm text-purple-700/80 dark:text-purple-300/80">
-              {premiumInfo.plan === 'yearly' ? 'Yearly Premium' : premiumInfo.plan === 'monthly' ? 'Monthly Premium' : 'One-time Premium'}
+              {planLabel}
+              {subscription.priceUsd !== null && (
+                <> · ${subscription.priceUsd.toFixed(2)}</>
+              )}
             </div>
           </div>
         </div>
 
         <div className="flex items-start">
-          <Calendar className="w-5 h-5 mr-3 text-purple-600 mt-0.5" />
+          <Wallet className="w-5 h-5 mr-3 text-purple-600 mt-0.5" aria-hidden="true" />
           <div>
-            <div className="font-medium text-gray-900 dark:text-white">Start Date</div>
+            <div className="font-medium text-gray-900 dark:text-white">Provider</div>
             <div className="text-sm text-purple-700/80 dark:text-purple-300/80">
-              {premiumInfo.startDate
-                ? format(new Date(premiumInfo.startDate), 'PPP', { locale: enUS })
-                : 'Unknown'}
+              {providerLabel}
             </div>
           </div>
         </div>
 
         <div className="flex items-start">
-          <Calendar className="w-5 h-5 mr-3 text-purple-600 mt-0.5" />
+          <Calendar className="w-5 h-5 mr-3 text-purple-600 mt-0.5" aria-hidden="true" />
           <div>
-            <div className="font-medium text-gray-900 dark:text-white">Next Billing Date</div>
+            <div className="font-medium text-gray-900 dark:text-white">Started</div>
             <div className="text-sm text-purple-700/80 dark:text-purple-300/80">
-              {premiumInfo.endDate
-                ? format(new Date(premiumInfo.endDate), 'PPP', { locale: enUS })
-                : 'Unknown'}
+              {formatDate(subscription.startedAt)}
+            </div>
+          </div>
+        </div>
+
+        <div className="flex items-start">
+          <Calendar className="w-5 h-5 mr-3 text-purple-600 mt-0.5" aria-hidden="true" />
+          <div>
+            <div className="font-medium text-gray-900 dark:text-white">{expiryLabel}</div>
+            <div className="text-sm text-purple-700/80 dark:text-purple-300/80">
+              {formatDate(subscription.currentPeriodEnd)}
             </div>
           </div>
         </div>
       </div>
 
-      {/* Invoices */}
-      {premiumInfo.invoices && premiumInfo.invoices.length > 0 && (
+      {actionError && (
+        <div
+          className="mb-4 text-sm text-red-500 bg-red-500/10 border border-red-500/20 rounded-lg p-3"
+          role="alert"
+        >
+          {actionError}
+        </div>
+      )}
+
+      {/* Payment history */}
+      {history.length > 0 && (
         <div className="mb-6">
           <h4 className="font-medium mb-3 text-gray-900 dark:text-white">Payment History</h4>
           <div className="space-y-2">
-            {premiumInfo.invoices.map(invoice => (
-              <div key={invoice.id} className="flex items-center justify-between p-3 bg-white/5 rounded-lg">
-                <div>
+            {history.map((entry) => (
+              <div key={entry.id} className="flex items-center justify-between gap-3 p-3 bg-white/5 rounded-lg">
+                <div className="min-w-0">
                   <div className="font-medium text-gray-900 dark:text-white">
-                    {format(new Date(invoice.created), 'PPP', { locale: enUS })}
+                    {formatDate(entry.date)}
+                    {entry.planLabel ? (
+                      <span className="ml-2 text-xs font-normal text-purple-700/70 dark:text-purple-300/70">
+                        {entry.planLabel}
+                      </span>
+                    ) : null}
                   </div>
                   <div className="text-sm text-purple-700/80 dark:text-purple-300/80">
-                    {(invoice.amount / 100).toFixed(2)} {invoice.currency.toUpperCase()}
+                    {formatHistoryAmount(entry)}
+                    <span className="mx-1.5 opacity-50">·</span>
+                    <span className="capitalize">{entry.status}</span>
+                    <span className="mx-1.5 opacity-50">·</span>
+                    {entry.provider === 'monero' ? 'Monero' : 'Stripe'}
                   </div>
+                  {entry.txHash && (
+                    <div className="mt-0.5 font-mono text-[10px] text-purple-700/60 dark:text-purple-300/60 truncate">
+                      {entry.txHash}
+                    </div>
+                  )}
                 </div>
-                <div className="flex space-x-2">
-                  {invoice.receiptUrl && (
+                <div className="flex shrink-0 space-x-2">
+                  {entry.receiptUrl && (
                     <a
-                      href={invoice.receiptUrl}
+                      href={entry.receiptUrl}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="p-2 text-purple-600 hover:text-purple-700 transition-colors"
                       title="Download Receipt"
                     >
-                      <Download className="w-5 h-5" />
+                      <Download className="w-5 h-5" aria-hidden="true" />
                     </a>
                   )}
-                  {invoice.invoiceUrl && (
+                  {entry.invoiceUrl && (
                     <a
-                      href={invoice.invoiceUrl}
+                      href={entry.invoiceUrl}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="p-2 text-purple-600 hover:text-purple-700 transition-colors"
                       title="View Invoice"
                     >
-                      <CreditCard className="w-5 h-5" />
+                      <CreditCard className="w-5 h-5" aria-hidden="true" />
                     </a>
                   )}
                 </div>
@@ -301,28 +395,9 @@ export function PremiumPanel() {
         </div>
       )}
 
-      {/* Actions (staff have no Stripe subscription to manage) */}
-      {session?.user?.role === "premium" && (
+      {/* Actions */}
       <div className="flex flex-wrap gap-3">
-        {premiumInfo.cancelAtPeriodEnd ? (
-          <button
-            onClick={handleReactivateSubscription}
-            disabled={isReactivating}
-            className="px-4 py-2 rounded-lg bg-green-600 hover:bg-green-700 text-white font-medium transition-all disabled:opacity-70 disabled:cursor-not-allowed flex items-center"
-          >
-            {isReactivating ? (
-              <>
-                <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                Reactivating...
-              </>
-            ) : (
-              <>
-                <CheckCircle className="w-4 h-4 mr-2" />
-                Reactivate Subscription
-              </>
-            )}
-          </button>
-        ) : (
+        {subscription.canCancel && (
           <button
             onClick={handleCancelSubscription}
             disabled={isCancelling}
@@ -330,13 +405,33 @@ export function PremiumPanel() {
           >
             {isCancelling ? (
               <>
-                <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                <Loader2 className="w-4 h-4 mr-2 animate-spin" aria-hidden="true" />
                 Cancelling...
               </>
             ) : (
               <>
-                <XCircle className="w-4 h-4 mr-2" />
+                <XCircle className="w-4 h-4 mr-2" aria-hidden="true" />
                 Cancel Subscription
+              </>
+            )}
+          </button>
+        )}
+
+        {subscription.canReactivate && (
+          <button
+            onClick={handleReactivateSubscription}
+            disabled={isReactivating}
+            className="px-4 py-2 rounded-lg bg-green-600 hover:bg-green-700 text-white font-medium transition-all disabled:opacity-70 disabled:cursor-not-allowed flex items-center"
+          >
+            {isReactivating ? (
+              <>
+                <Loader2 className="w-4 h-4 mr-2 animate-spin" aria-hidden="true" />
+                Reactivating...
+              </>
+            ) : (
+              <>
+                <CheckCircle className="w-4 h-4 mr-2" aria-hidden="true" />
+                Reactivate Subscription
               </>
             )}
           </button>
@@ -346,10 +441,9 @@ export function PremiumPanel() {
           href="/premium"
           className="px-4 py-2 rounded-lg bg-gray-200 hover:bg-gray-300 dark:bg-gray-700 dark:hover:bg-gray-600 text-gray-800 dark:text-gray-200 font-medium transition-all"
         >
-          Manage Plan
+          {status === 'expired' ? 'Renew Premium' : 'Manage Plan'}
         </Link>
       </div>
-      )}
     </div>
   );
 }

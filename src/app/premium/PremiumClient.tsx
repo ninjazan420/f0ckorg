@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { StripeCheckout } from './components/StripeCheckout';
 import { MoneroCheckout } from './components/MoneroCheckout';
+import { PremiumPanel } from '@/app/account/components/PremiumPanel';
 import { useSession } from 'next-auth/react';
 import { PremiumAvatar } from '@/components/PremiumAvatar';
 import { PremiumUsername } from '@/components/PremiumUsername';
@@ -114,7 +115,13 @@ const benefits: {
   {
     icon: Upload,
     title: "Bigger uploads",
-    desc: "50 MB GIFs instead of 10 MB — and videos keep their original quality instead of 720p.",
+    desc: "50 MB GIFs instead of 10 MB - and videos keep their original quality instead of 720p.",
+    accent: "purple",
+  },
+  {
+    icon: Sparkles,
+    title: "Automatic tags",
+    desc: "Upload first, tag later: Premium fills in 7-8 tags from the image itself. The 3-tag minimum does not apply.",
     accent: "purple",
   },
   {
@@ -137,9 +144,10 @@ const benefits: {
   },
 ];
 
-/** The four things that genuinely differ between a free and a premium account. */
+/** The five things that genuinely differ between a free and a premium account. */
 const comparison = [
   { label: "Uploads", free: "10 MB GIFs · 720p video", premium: "50 MB GIFs · original video quality" },
+  { label: "Tagging", free: "At least 3 tags, typed by hand", premium: "Automatic tags on upload" },
   { label: "Name & avatar", free: "Plain name, static avatar", premium: "Colours, gradients, fonts, frames" },
   { label: "Pools & favourites", free: "5 pools · 20 tag favourites", premium: "Unlimited, plus private pools" },
   { label: "Ads", free: "Sponsored footer banner", premium: "None" },
@@ -150,7 +158,8 @@ const faqs = [
   { q: "Cancel anytime?", a: "Yes. Benefits stay active until end of billing period." },
   { q: "Money-back?", a: "7-day money-back guarantee." },
   { q: "Content after cancel?", a: "All uploads stay. New uploads follow free limits." },
-  { q: "Ratings without Premium?", a: "Any free account unlocks sketchy and unsafe content. Premium covers styling, upload limits and API keys." },
+  { q: "What are automatic tags?", a: "Premium uploads get 7-8 tags generated from the image itself. The 3-tag minimum no longer applies - you can still edit or remove every tag afterwards." },
+  { q: "Ratings without Premium?", a: "Any free account unlocks sketchy and unsafe content. Premium covers styling, auto-tags, upload limits and API keys." },
 ];
 
 const accentChip: Record<"purple" | "orange", string> = {
@@ -188,6 +197,7 @@ function SectionHead({
 
 export default function PremiumClient() {
   const [selectedPlan, setSelectedPlan] = useState<'monthly' | 'quarterly' | 'halfyearly' | 'yearly'>('monthly');
+  const [tab, setTab] = useState<'plans' | 'subscription'>('plans');
   const [isPremium, setIsPremium] = useState(false);
   const [styleIdx, setStyleIdx] = useState(0);
   const [styleType, setStyleType] = useState<'solid' | 'gradient' | 'animated'>('gradient');
@@ -195,6 +205,10 @@ export default function PremiumClient() {
   const [frameIdx, setFrameIdx] = useState(0);
   const [name, setName] = useState("PremiumUser");
   const { data: session, update: updateSession } = useSession();
+
+  const isSignedIn = !!session?.user;
+  // Signing out while on the subscription tab falls back to the plans.
+  const activeTab = isSignedIn ? tab : 'plans';
 
   const allStyles = styleOptions[styleType];
   const currentStyle = allStyles[styleIdx % allStyles.length];
@@ -275,6 +289,35 @@ export default function PremiumClient() {
       <main className="flex-1">
         <div className="container mx-auto max-w-5xl px-4 pb-12">
 
+          {isSignedIn && (
+            <div
+              role="tablist"
+              aria-label="Premium sections"
+              className="mb-4 inline-flex rounded-xl border border-gray-200 bg-white/70 p-1 text-sm dark:border-zinc-800 dark:bg-white/5"
+            >
+              {([
+                { id: 'plans', label: 'Plans' },
+                { id: 'subscription', label: 'My subscription' },
+              ] as const).map((item) => (
+                <button
+                  key={item.id}
+                  role="tab"
+                  aria-selected={activeTab === item.id}
+                  onClick={() => setTab(item.id)}
+                  className={`rounded-lg px-3 py-1.5 font-medium transition-colors ${
+                    activeTab === item.id
+                      ? 'bg-purple-500/15 text-purple-700 dark:text-purple-300'
+                      : 'text-gray-500 hover:text-gray-800 dark:text-zinc-400 dark:hover:text-zinc-200'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+          )}
+
+          <div className={activeTab === 'plans' ? '' : 'hidden'}>
+
           {/* 1. HERO — sells the plan before anything else */}
           <section className="relative overflow-hidden rounded-3xl border border-gray-200/80 bg-gradient-to-br from-white via-purple-50/70 to-orange-50/60 px-5 py-8 shadow-sm backdrop-blur-md sm:px-8 md:py-12 dark:border-zinc-800 dark:from-zinc-900 dark:via-purple-950/30 dark:to-zinc-900">
             {/* decorative accents — purely visual */}
@@ -302,9 +345,9 @@ export default function PremiumClient() {
               </h1>
 
               <p className="mt-3 max-w-xl text-sm leading-relaxed text-gray-600 sm:text-base dark:text-zinc-300">
-                Custom colours, frames and fonts for your name, 50&nbsp;MB GIFs,
-                original video quality and no ads — from $2.99 a month, cancel
-                anytime.
+                Custom colours, frames and fonts for your name, automatic tags,
+                50&nbsp;MB GIFs, original video quality and no ads - from $2.99 a
+                month, cancel anytime.
               </p>
 
               <div className="mt-6 flex flex-wrap items-center gap-3">
@@ -327,7 +370,7 @@ export default function PremiumClient() {
                   { value: "50 MB", label: "GIF uploads" },
                   { value: "Original", label: "Video quality" },
                   { value: "0", label: "Ads" },
-                  { value: "4", label: "Plans" },
+                  { value: "7-8", label: "Auto tags" },
                 ].map((fact) => (
                   <div
                     key={fact.label}
@@ -700,6 +743,22 @@ export default function PremiumClient() {
               ))}
             </div>
           </section>
+
+          </div>
+
+          {activeTab === 'subscription' && (
+            <section className="mt-2 space-y-4">
+              <SectionHead eyebrow="Your account" title="My subscription">
+                Live status, provider and payment history for this account. Nothing
+                here is a placeholder.
+              </SectionHead>
+              <PremiumPanel />
+              <p className="text-[11px] text-gray-500 dark:text-zinc-400">
+                Card payments are managed through Stripe; Monero payments are
+                confirmed manually and never auto-renew.
+              </p>
+            </section>
+          )}
 
         </div>
       </main>

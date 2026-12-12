@@ -7,7 +7,14 @@ import { useSearchParams } from "next/navigation";
 import { useTagBlacklist } from "@/hooks/useTagBlacklist";
 import { filterHidden } from "@/lib/tag-blacklist";
 import { useContentRatingFilter } from "@/hooks/useContentRatingFilter";
+import { useShuffleMode } from "@/hooks/useShuffleMode";
 import { DEFAULT_CONTENT_FILTER, normalizeRatings } from "@/lib/content-filter";
+import {
+  isSearchModeActive,
+  parsePostsSearchParams,
+  serializePostsSearchParams,
+  type PostsMediaType,
+} from "@/lib/posts-search-ui";
 
 export type ContentRating = "safe" | "sketchy" | "unsafe";
 
@@ -191,6 +198,14 @@ export function PostsPage({
   } = useContentRatingFilter();
   // Personal tag blacklist (localStorage on the client, account when signed in).
   const { hiddenTags } = useTagBlacklist();
+  // Site-wide shuffle mode. Persisted in localStorage only - deliberately no
+  // URL parameter, so the canonical for /posts stays /posts.
+  const {
+    shuffle,
+    ready: shuffleReady,
+    seed: shuffleSeed,
+    toggle: toggleShuffle,
+  } = useShuffleMode();
   // The blacklist is only known on the client. Keep the first client render
   // identical to the server HTML, then filter the static grid.
   const [blacklistReady, setBlacklistReady] = useState(false);
@@ -245,10 +260,18 @@ export function PostsPage({
     likedBy: "",
     favoritedBy: "",
     dislikedBy: "",
+    // Media-type + semantic filter. Both are part of the search-mode switch:
+    // as soon as one is set, the grid reads `/api/search` instead of `/api/feed`.
+    mediaType: "all" as PostsMediaType,
+    semantic: false,
   });
 
   // Track whether initial URL params have been consumed
   const initialUrlParamsConsumed = useRef(false);
+  // False until the URL has been read into `filters`. Child effects (e.g. the
+  // filter bar's `?uploader=` sync) run before this component's effects, so any
+  // URL write before this flips would strip a deep-linked `?search=...`.
+  const urlHydrated = useRef(false);
   // Track whether a filter change was user-initiated (to reset page)
   const userFilterChange = useRef(false);
   // Track the last URL offset we synced to, to prevent loops
@@ -270,6 +293,36 @@ export function PostsPage({
     setCurrentPage(1);
     lastSyncedOffset.current = 0;
   }, [contentRatings, contentRatingsReady]);
+
+  /**
+   * Shuffle mode lives in localStorage, so it only becomes known after mount.
+   * The server-rendered grid is never shuffled: a restored or newly toggled
+   * shuffle drops it and lets the fetching grid answer with the seeded order.
+   * Enabling starts at page 1 (the shuffled order has no relation to the
+   * current page position), disabling keeps the page the visitor is on and
+   * shows that page of the normal order again.
+   */
+  const appliedShuffleRef = useRef<boolean | null>(null);
+  useEffect(() => {
+    if (!shuffleReady) return;
+
+    if (appliedShuffleRef.current === null) {
+      // First read of the stored value: no page reset, only drop the static
+      // grid when shuffle was already on.
+      appliedShuffleRef.current = shuffle;
+      if (shuffle) setInitialViewActive(false);
+      return;
+    }
+
+    if (appliedShuffleRef.current === shuffle) return;
+    appliedShuffleRef.current = shuffle;
+    setInitialViewActive(false);
+
+    if (shuffle) {
+      setCurrentPage(1);
+      lastSyncedOffset.current = 0;
+    }
+  }, [shuffle, shuffleReady]);
 
   // Legacy deep links may still carry `?contentRating=...`. Apply them to the
   // shared filter exactly once, then strip the parameter (it must never stay
@@ -308,7 +361,10 @@ export function PostsPage({
       searchParams.get("favorited_by") || searchParams.get("favorited") || "";
     const dislikedByParam =
       searchParams.get("disliked_by") || searchParams.get("disliked") || "";
-    const tagParam = searchParams.get("tag");
+    // `?search=`, `?type=`, `?semantic=1` and repeated `?tag=` are the search
+    // contract; the same parser is used for back/forward and for writing the
+    // URL back, so all three paths agree.
+    const urlSearch = parsePostsSearchParams(searchParams);
 
     setFilters((prev) => ({
       ...prev,
@@ -316,7 +372,10 @@ export function PostsPage({
       likedBy: likedByParam,
       favoritedBy: favoritedByParam,
       dislikedBy: dislikedByParam,
-      tags: tagParam ? dedupeTags([...prev.tags, tagParam]) : prev.tags,
+      searchText: urlSearch.searchText,
+      mediaType: urlSearch.mediaType,
+      semantic: urlSearch.semantic,
+      tags: urlSearch.tags.length > 0 ? urlSearch.tags : prev.tags,
     }));
 
     // A URL that already carries a filter no longer matches the unfiltered
@@ -326,10 +385,14 @@ export function PostsPage({
       likedByParam ||
       favoritedByParam ||
       dislikedByParam ||
-      tagParam
+      urlSearch.tags.length > 0 ||
+      isSearchModeActive(urlSearch)
     ) {
       setInitialViewActive(false);
     }
+
+    // From here on the controls may write the URL back.
+    urlHydrated.current = true;
   }, [searchParams]);
 
   // Update URL when page changes (pagination without infinite scroll)
@@ -377,23 +440,18 @@ export function PostsPage({
 
       lastSyncedOffset.current = (newPage - 1) * POSTS_PER_PAGE;
       setCurrentPage(newPage);
-      // Back/forward can change tags and page: drop the static server-rendered
-      // page and let the fetching grid answer.
+      // Back/forward can change tags, the search controls and the page: drop
+      // the static server-rendered page and let the fetching grid answer.
       setInitialViewActive(false);
 
-      const tagParam = params.get("tag");
-      setFilters((prev) => {
-        if (tagParam) {
-          if (!prev.tags.includes(tagParam)) {
-            return { ...prev, tags: dedupeTags([...prev.tags, tagParam]) };
-          }
-        } else {
-          if (prev.tags.length > 0) {
-            return { ...prev, tags: [] };
-          }
-        }
-        return prev;
-      });
+      const urlSearch = parsePostsSearchParams(params);
+      setFilters((prev) => ({
+        ...prev,
+        searchText: urlSearch.searchText,
+        mediaType: urlSearch.mediaType,
+        semantic: urlSearch.semantic,
+        tags: urlSearch.tags,
+      }));
     };
 
     window.addEventListener("popstate", handlePopState);
@@ -416,14 +474,53 @@ export function PostsPage({
     }
   }, []);
 
+  /**
+   * Writes the search controls back into the address bar (replace, no history
+   * entries). Called from the change handlers only, never on mount, so the
+   * first render can never strip a deep-linked `?search=...`.
+   */
+  const syncSearchUrl = (next: {
+    searchText: string;
+    mediaType: PostsMediaType;
+    semantic: boolean;
+    tags: string[];
+  }) => {
+    if (typeof window === "undefined") return;
+    // Never write before the initial URL has been read into `filters`.
+    if (!urlHydrated.current) return;
+
+    const currentQuery = window.location.search.replace(/^\?/, "");
+    const base = new URLSearchParams(currentQuery);
+    // Every filter change restarts at page 1, so the page (and the legacy
+    // offset) must not survive as a stale parameter in the shared URL.
+    base.delete("page");
+    base.delete("offset");
+
+    const nextQuery = serializePostsSearchParams(next, base).replace(
+      /^\?/,
+      "",
+    );
+
+    if (nextQuery === currentQuery) return;
+
+    const nextUrl = `${window.location.pathname}${nextQuery ? `?${nextQuery}` : ""}`;
+    window.history.replaceState(
+      { path: nextUrl },
+      "",
+      nextUrl,
+    );
+  };
+
   const handleFilterChange = (newFilters: typeof filters) => {
     const filtersChanged =
       JSON.stringify(newFilters) !== JSON.stringify(filters);
 
-    setFilters({
+    const nextFilters = {
       ...newFilters,
       tags: dedupeTags(newFilters.tags),
-    });
+    };
+
+    setFilters(nextFilters);
 
     if (filtersChanged) {
       userFilterChange.current = true;
@@ -431,6 +528,7 @@ export function PostsPage({
       lastSyncedOffset.current = 0;
       // Any filter interaction invalidates the server-rendered first page.
       setInitialViewActive(false);
+      syncSearchUrl(nextFilters);
     }
   };
 
@@ -457,13 +555,36 @@ export function PostsPage({
     }
   };
 
+  const handleShuffleToggle = () => {
+    const next = !shuffle;
+    toggleShuffle();
+
+    setShowFeedback({
+      message: next
+        ? "Shuffle mode on - pages keep one random order"
+        : "Shuffle mode off - normal order restored",
+      type: next ? "success" : "info",
+    });
+
+    setTimeout(() => {
+      setShowFeedback(null);
+    }, 2000);
+  };
+
+  // TRUE as soon as the visitor searches instead of browsing. It switches the
+  // grid to `/api/search`, locks the shuffle button and invalidates the
+  // server-rendered feed (which is never a search result page).
+  const searchModeActive = isSearchModeActive(filters);
+
   // The server-rendered posts are shown as-is until something invalidates them
   // (filter, page change, infinite scroll, restricted ratings, URL filters).
   const showsInitialPosts =
     initialViewActive &&
     initialPosts.length > 0 &&
     currentPage === Math.max(1, initialPage) &&
-    !infiniteScroll;
+    !infiniteScroll &&
+    !shuffle &&
+    !searchModeActive;
 
   // Render-time mute filter for the server-rendered grid. Counts and the
   // decision whether to show the grid stay untouched.
@@ -505,6 +626,10 @@ export function PostsPage({
           onFilterChange={handleFilterChange}
           infiniteScroll={infiniteScroll}
           onToggleInfiniteScroll={handleInfiniteScrollToggle}
+          shuffle={shuffle}
+          shuffleReady={shuffleReady}
+          onToggleShuffle={handleShuffleToggle}
+          searchModeActive={searchModeActive}
         />
 
         {showsInitialPosts ? (
@@ -516,6 +641,8 @@ export function PostsPage({
             infiniteScroll={infiniteScroll}
             page={currentPage}
             onTotalPagesChange={setTotalPages}
+            shuffle={shuffle}
+            shuffleSeed={shuffleSeed}
           />
         )}
 

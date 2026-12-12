@@ -20,6 +20,7 @@ import {
 } from "@/lib/storage-quota";
 import { fileTypeFromStream } from "file-type";
 import { Readable } from "stream";
+import { ApplicationError } from "@/lib/error-handling";
 import {
   CONTENT_RATINGS,
   DEFAULT_CONTENT_RATING,
@@ -100,7 +101,14 @@ export async function POST(request: NextRequest) {
 
     // Extract body data
     const data = await request.json();
-    const { fileId, fileName, tags: requestTags, contentRating: requestContentRating } = data;
+    const {
+      fileId,
+      fileName,
+      tags: requestTags,
+      contentRating: requestContentRating,
+      autoTag: requestAutoTag,
+    } = data;
+    const autoTag = requestAutoTag === true;
 
     if (!fileId || !fileName) {
       return NextResponse.json(
@@ -333,7 +341,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (normalizedChunkTags.length < TAG_MIN_COUNT) {
+    if (!autoTag && normalizedChunkTags.length < TAG_MIN_COUNT) {
       return NextResponse.json(
         {
           error: `At least ${TAG_MIN_COUNT} tags are required (got ${normalizedChunkTags.length})`,
@@ -383,6 +391,9 @@ export async function POST(request: NextRequest) {
       userId,
       chunkContentRating as "safe" | "sketchy" | "unsafe",
       chunkTags,
+      undefined,
+      undefined,
+      autoTag,
     );
 
     // Account for the difference between what we reserved (input bytes) and
@@ -421,10 +432,22 @@ export async function POST(request: NextRequest) {
         uploadDate: processedUpload.uploadDate.toISOString(),
         tags: processedUpload.tags,
         uploader: userId,
+        // 7.0.0 (WS-G): near-duplicate warning + advisory spam score.
+        duplicateOf: processedUpload.duplicateOf ?? null,
+        spamScore: processedUpload.spamScore ?? 0,
       },
     });
   } catch (error) {
     console.error("Error assembling chunks:", error);
+    // Keep the processUpload contract: client errors (blocklisted hash = 403,
+    // validation = 400) must reach the client with their own status instead of
+    // a generic 500.
+    if (error instanceof ApplicationError && error.statusCode < 500) {
+      return NextResponse.json(
+        { error: error.message },
+        { status: error.statusCode },
+      );
+    }
     return NextResponse.json(
       { error: "Failed to assemble chunks" },
       { status: 500 },

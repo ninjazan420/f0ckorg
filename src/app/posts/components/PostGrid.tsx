@@ -11,31 +11,19 @@ import { useTagBlacklist } from "@/hooks/useTagBlacklist";
 import { filterHidden } from "@/lib/tag-blacklist";
 import { viewerHidesAds } from "@/lib/premium-limits";
 import { useContentRatingFilter } from "@/hooks/useContentRatingFilter";
+import {
+  buildPostsSearchParams,
+  isSearchModeActive,
+  mapPostsPayload,
+  readPostsTotal,
+  type GridPost,
+} from "@/lib/posts-search-ui";
 
-interface Post {
-  id: string;
-  title: string;
-  thumbnail: string;
-  url: string;
-  likes: number;
-  comments: number;
-  favorites: number;
-  contentRating: "safe" | "sketchy" | "unsafe";
-  mediaType: "image" | "gif" | "video";
-  hasAudio: boolean;
-  isPinned?: boolean;
-  isAd?: boolean;
-  adUrl?: string;
-  author: {
-    username: string;
-    avatar: string | null;
-    premium?: boolean;
-    member?: boolean;
-    admin?: boolean;
-    moderator?: boolean;
-  };
-  tags?: string[];
-}
+/**
+ * The rendered post. Both `/api/feed` and `/api/search` are mapped onto this
+ * one shape by `mapPostsPayload`.
+ */
+type Post = GridPost;
 
 interface PostGridProps {
   loading?: boolean;
@@ -52,11 +40,18 @@ interface PostGridProps {
     likedBy?: string;
     favoritedBy?: string;
     dislikedBy?: string;
+    /** Media-type filter (search mode). */
+    mediaType?: string;
+    /** Semantic ranking toggle (search mode). */
+    semantic?: boolean;
   };
   infiniteScroll?: boolean;
   page?: number;
   poolId?: string;
   onTotalPagesChange?: (totalPages: number) => void;
+  /** Deterministic shuffle mode: same seed on every page of the session. */
+  shuffle?: boolean;
+  shuffleSeed?: number;
 }
 
 // Number of posts per page
@@ -69,6 +64,8 @@ export function PostGrid({
   infiniteScroll = false,
   poolId,
   onTotalPagesChange,
+  shuffle = false,
+  shuffleSeed,
 }: PostGridProps) {
   // Get settings to check if NSFW blur is enabled
   const { settings } = useSettings();
@@ -96,6 +93,18 @@ export function PostGrid({
   const sentinelRef = useRef<HTMLDivElement>(null);
   const loadingMoreRef = useRef(false);
 
+  /**
+   * Search mode: a text query, a media-type filter or the semantic toggle.
+   * It switches the data source from `/api/feed` (browse order, ads, shuffle)
+   * to `/api/search` (relevance/recentness, no ads, no shuffle seed).
+   * Pool listings never use the search API.
+   */
+  const searchModeActive = isSearchModeActive({
+    searchText: filters.searchText,
+    mediaType: filters.mediaType,
+    semantic: filters.semantic,
+  });
+
   // Calculate total pages based on total posts
   const totalPages = Math.max(1, Math.ceil(totalPosts / POSTS_PER_PAGE));
 
@@ -112,70 +121,103 @@ export function PostGrid({
       try {
         console.log(`fetchPage called for page ${pageNum}`);
 
-        // Build query parameters
+        // Three data sources: pool listing, search, browse feed. Search wins
+        // over the feed as soon as the visitor filters by text/media/semantic.
+        const useSearchApi = !poolId && searchModeActive;
         const queryParams = new URLSearchParams();
         const offset = (pageNum - 1) * POSTS_PER_PAGE;
-        queryParams.append("offset", offset.toString());
-        queryParams.append("limit", POSTS_PER_PAGE.toString());
 
-        console.log(
-          `API request will use offset=${offset}, limit=${POSTS_PER_PAGE}`,
-        );
-
-        // Add filters to query parameters
-        if (filters.searchText)
-          queryParams.append("search", filters.searchText);
-        if (filters.uploader) queryParams.append("uploader", filters.uploader);
-        if (filters.commenter)
-          queryParams.append("commenter", filters.commenter);
-        if (filters.minLikes)
-          queryParams.append("minLikes", filters.minLikes.toString());
-        if (filters.dateFrom) queryParams.append("dateFrom", filters.dateFrom);
-        if (filters.dateTo) queryParams.append("dateTo", filters.dateTo);
-        if (filters.sortBy) queryParams.append("sortBy", filters.sortBy);
-        if (filters.author) queryParams.append("author", filters.author);
-        if (filters.likedBy) queryParams.append("liked_by", filters.likedBy);
-        if (filters.favoritedBy)
-          queryParams.append("favorited_by", filters.favoritedBy);
-        if (filters.dislikedBy)
-          queryParams.append("disliked_by", filters.dislikedBy);
-
-        // Improved tag filter: Save current tag in sessionStorage
-        if (filters.tags?.length) {
-          console.log("Adding tags to API request:", filters.tags);
-          filters.tags.forEach((tag) => {
-            queryParams.append("tag", tag);
+        if (useSearchApi) {
+          // q, type, tag*, rating*, sort, dateFrom, dateTo, page, limit=28.
+          // No shuffleSeed and no ads: search results are content.
+          const searchQuery = buildPostsSearchParams({
+            searchText: filters.searchText,
+            mediaType: filters.mediaType,
+            tags: filters.tags,
+            sortBy: filters.sortBy,
+            ratings,
+            dateFrom: filters.dateFrom,
+            dateTo: filters.dateTo,
+            page: pageNum,
+            limit: POSTS_PER_PAGE,
           });
-
-          // Save in case of accidental reset
-          if (typeof window !== "undefined" && filters.tags.length === 1) {
-            sessionStorage.setItem("active_tag_filter", filters.tags[0]);
-          }
+          searchQuery.forEach((value, key) => queryParams.append(key, value));
         } else {
-          // Check if a tag in session storage should be applied
-          if (typeof window !== "undefined") {
-            const savedTag = sessionStorage.getItem("active_tag_filter");
-            if (savedTag && window.location.href.includes("tag=")) {
-              console.log("Restoring tag from sessionStorage:", savedTag);
-              queryParams.append("tag", savedTag);
+          // Build query parameters
+          queryParams.append("offset", offset.toString());
+          queryParams.append("limit", POSTS_PER_PAGE.toString());
+
+          console.log(
+            `API request will use offset=${offset}, limit=${POSTS_PER_PAGE}`,
+          );
+
+          // Add filters to query parameters
+          if (filters.searchText)
+            queryParams.append("search", filters.searchText);
+          if (filters.uploader) queryParams.append("uploader", filters.uploader);
+          if (filters.commenter)
+            queryParams.append("commenter", filters.commenter);
+          if (filters.minLikes)
+            queryParams.append("minLikes", filters.minLikes.toString());
+          if (filters.dateFrom) queryParams.append("dateFrom", filters.dateFrom);
+          if (filters.dateTo) queryParams.append("dateTo", filters.dateTo);
+          if (filters.sortBy) queryParams.append("sortBy", filters.sortBy);
+          if (filters.author) queryParams.append("author", filters.author);
+          if (filters.likedBy) queryParams.append("liked_by", filters.likedBy);
+          if (filters.favoritedBy)
+            queryParams.append("favorited_by", filters.favoritedBy);
+          if (filters.dislikedBy)
+            queryParams.append("disliked_by", filters.dislikedBy);
+
+          // Improved tag filter: Save current tag in sessionStorage
+          if (filters.tags?.length) {
+            console.log("Adding tags to API request:", filters.tags);
+            filters.tags.forEach((tag) => {
+              queryParams.append("tag", tag);
+            });
+
+            // Save in case of accidental reset
+            if (typeof window !== "undefined" && filters.tags.length === 1) {
+              sessionStorage.setItem("active_tag_filter", filters.tags[0]);
+            }
+          } else {
+            // Check if a tag in session storage should be applied
+            if (typeof window !== "undefined") {
+              const savedTag = sessionStorage.getItem("active_tag_filter");
+              if (savedTag && window.location.href.includes("tag=")) {
+                console.log("Restoring tag from sessionStorage:", savedTag);
+                queryParams.append("tag", savedTag);
+              }
             }
           }
+
+          // Site-wide content-rating filter (shared with the pools page).
+          ratings.forEach((rating) => {
+            queryParams.append("contentRating", rating);
+          });
+
+          // Deterministic shuffle: the seed rides along on every page request,
+          // so page N is always page N of the SAME random order. That is what
+          // keeps infinite scroll append-only instead of dropping posts. Pool
+          // endpoints have no shuffled feed, so they never get the parameter.
+          if (shuffle && !poolId && shuffleSeed !== undefined) {
+            queryParams.append("shuffleSeed", shuffleSeed.toString());
+          }
+
+          // Add a cache buster to ensure we get fresh data
+          queryParams.append("_ts", Date.now().toString());
         }
-
-        // Site-wide content-rating filter (shared with the pools page).
-        ratings.forEach((rating) => {
-          queryParams.append("contentRating", rating);
-        });
-
-        // Add a cache buster to ensure we get fresh data
-        queryParams.append("_ts", Date.now().toString());
 
         console.log(
           `Fetching page ${pageNum} with params:`,
           queryParams.toString(),
         );
 
-        const endpoint = poolId ? `/api/pools/${poolId}/posts` : "/api/feed";
+        const endpoint = poolId
+          ? `/api/pools/${poolId}/posts`
+          : useSearchApi
+            ? "/api/search"
+            : "/api/feed";
         const response = await fetch(`${endpoint}?${queryParams.toString()}`);
         if (!response.ok) {
           console.error(
@@ -188,8 +230,6 @@ export function PostGrid({
 
         const data = await response.json();
 
-        console.log("API response for posts:", data); // Debugging log
-
         // Check if response has expected structure
         if (!data || !Array.isArray(data.posts)) {
           console.error("Invalid API response format:", data);
@@ -197,60 +237,35 @@ export function PostGrid({
         }
 
         // Update total posts count if available in response
-        const reportedTotal = data.totalPosts ?? data.pagination?.total;
-        if (reportedTotal !== undefined) {
+        // (`totalPosts` on /api/feed, `total` on /api/search).
+        const reportedTotal = readPostsTotal(data);
+        if (reportedTotal !== null) {
           setTotalPosts(reportedTotal);
           setHasMore(pageNum * POSTS_PER_PAGE < reportedTotal);
         } else {
           // If server doesn't return total, estimate based on whether we got a full page
-          setHasMore(data.posts?.length === POSTS_PER_PAGE);
+          setHasMore(data.posts.length === POSTS_PER_PAGE);
         }
 
-        const formattedPosts = data.posts
-          .map((post: any) => {
-            // Check if post has required fields
-            if (!post || !post.id) {
-              console.warn("Invalid post data:", post);
-              return null;
-            }
-
-            console.log("Processing post:", post); // Log each post
-            return {
-              id: post.id,
-              title: post.title || "Untitled",
-              thumbnail:
-                post.thumbnailUrl || post.thumbnail || "/placeholder.jpg",
-              url: post.imageUrl || "",
-              likes: post.stats?.likes || 0,
-              comments: post.stats?.comments || 0,
-              favorites: post.stats?.favorites || 0,
-              contentRating: post.contentRating || "safe",
-              mediaType: post.mediaType || "image",
-              hasAudio: post.hasAudio || false,
-              isPinned: post.isPinned || false,
-              isAd: post.isAd || false,
-              adUrl: post.adUrl || undefined,
-              author: post.author || { username: "unknown", role: "user" },
-              tags: post.tags || [],
-            };
-          })
-          // Remove null values + hide ad posts for premium hide-ads viewers
-          // (Lightbox renders from this same list, so it stays ad-free too).
-          .filter(
-            (p: { isAd?: boolean } | null) =>
-              !!p && !(hideAdsForViewer && p.isAd),
-          );
-
-        console.log("Formatted posts:", formattedPosts); // Check result
-
-        return formattedPosts;
+        // One mapper for both endpoints: normalises ids/tags/rating/media type,
+        // drops unusable entries and applies the premium hide-ads backstop
+        // (the lightbox renders from this same list, so it stays ad-free too).
+        return mapPostsPayload(data, { hideAds: hideAdsForViewer });
       } catch (error) {
         console.error("Error fetching posts:", error);
         // Return empty array instead of forwarding error
         return [];
       }
     },
-    [filters, poolId, hideAdsForViewer, ratings],
+    [
+      filters,
+      poolId,
+      hideAdsForViewer,
+      ratings,
+      shuffle,
+      shuffleSeed,
+      searchModeActive,
+    ],
   );
 
   // Fetch initial page or when filters change - simplified and with debounce
@@ -291,7 +306,7 @@ export function PostGrid({
         } finally {
           setIsLoading(false);
         }
-      }, 100); // Short delay to avoid multiple requests
+      }, searchModeActive ? 300 : 100); // Short delay to avoid multiple requests
     };
 
     // Call function
@@ -303,7 +318,7 @@ export function PostGrid({
         clearTimeout(timerRef.current);
       }
     };
-  }, [page, filters, poolId, fetchPage, ratingFilterReady]);
+  }, [page, filters, poolId, fetchPage, ratingFilterReady, searchModeActive]);
 
   // Handle infinite scroll using IntersectionObserver
   useEffect(() => {
@@ -672,6 +687,18 @@ export function PostGrid({
           );
           })}
         </div>
+      )}
+
+      {/* Search mode can legitimately return nothing: say so instead of
+          leaving an empty page under the filter bar. */}
+      {searchModeActive && !isLoading && visiblePosts.length === 0 && (
+        <p
+          role="status"
+          className="py-10 text-center text-sm text-gray-600 dark:text-gray-400"
+        >
+          No posts match this search. Try a different term or clear the media
+          filter.
+        </p>
       )}
 
       {/* Loading indicator and sentinel for infinite scroll */}

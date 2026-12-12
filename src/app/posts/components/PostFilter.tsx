@@ -1,9 +1,12 @@
 "use client";
 import { useState, useEffect, useRef } from "react";
+import { Dices } from "lucide-react";
 import { ContentRating } from "./PostsPage";
 import { useSearchParams } from "next/navigation";
 import { ModernSearchInput } from "@/components/ui/ModernSearchInput";
 import { useContentRatingFilter } from "@/hooks/useContentRatingFilter";
+import { useSemanticSearchAvailability } from "@/hooks/useSemanticSearchAvailability";
+import type { PostsMediaType } from "@/lib/posts-search-ui";
 
 const SORT_OPTIONS = {
   newest: "🆕 Newest First",
@@ -11,6 +14,18 @@ const SORT_OPTIONS = {
   most_liked: "❤️ Most Liked",
   most_commented: "💬 Most Commented",
 } as const;
+
+/** Media-type segmented control (uiverse-style pills, site palette). */
+const MEDIA_TYPE_OPTIONS: ReadonlyArray<{
+  value: PostsMediaType;
+  label: string;
+  title: string;
+}> = [
+  { value: "all", label: "All", title: "Every media type" },
+  { value: "image", label: "Images", title: "Still images only" },
+  { value: "gif", label: "GIFs", title: "Animated GIFs only" },
+  { value: "video", label: "Videos", title: "Video posts only" },
+];
 
 interface FilterState {
   searchText: string;
@@ -25,6 +40,10 @@ interface FilterState {
   likedBy: string;
   favoritedBy: string;
   dislikedBy: string;
+  /** Media-type filter; part of the search-mode switch. */
+  mediaType: PostsMediaType;
+  /** Semantic (CLIP + Qdrant) ranking; only offered when the API reports it. */
+  semantic: boolean;
 }
 
 interface PostFilterProps {
@@ -32,6 +51,17 @@ interface PostFilterProps {
   onFilterChange: (filters: FilterState) => void;
   infiniteScroll: boolean;
   onToggleInfiniteScroll: (enabled: boolean) => void;
+  /** Site-wide shuffle mode (persisted in localStorage, not in the URL). */
+  shuffle: boolean;
+  /** False until the stored shuffle state has been read on the client. */
+  shuffleReady: boolean;
+  onToggleShuffle: () => void;
+  /**
+   * TRUE while a text/media-type/semantic filter is active. Shuffle is a
+   * browsing mode, so the button locks (with an explanation) instead of
+   * silently seeding an order the search results do not use.
+   */
+  searchModeActive: boolean;
 }
 
 export function PostFilter({
@@ -39,10 +69,17 @@ export function PostFilter({
   onFilterChange,
   infiniteScroll,
   onToggleInfiniteScroll,
+  shuffle,
+  shuffleReady,
+  onToggleShuffle,
+  searchModeActive,
 }: PostFilterProps) {
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [showDatePicker, setShowDatePicker] = useState(false);
   const searchParams = useSearchParams();
+  // Probes `/api/search` once per session; hidden when the deployment has no
+  // semantic backend, so this never promises something the server cannot do.
+  const { available: semanticAvailable } = useSemanticSearchAvailability();
   // Content ratings are the site-wide filter, shared with the pools page.
   // This component only consumes and toggles it, never stores it locally.
   const { ratings: contentRatings, toggle: toggleContentRating } =
@@ -132,8 +169,59 @@ export function PostFilter({
         </button>
       </div>
 
-      {/* Content Rating Row */}
+      {/* Media type + content rating row */}
       <div className="flex flex-wrap gap-2 items-center mb-3 pb-3 border-b border-gray-200/50 dark:border-gray-600/50">
+        {/* Media type: compact segmented control */}
+        <div
+          role="group"
+          aria-label="Filter by media type"
+          className="inline-flex items-center gap-0.5 p-0.5 rounded-xl bg-gray-100/80 dark:bg-gray-700/60"
+        >
+          {MEDIA_TYPE_OPTIONS.map((option) => {
+            const isActive = filters.mediaType === option.value;
+            return (
+              <button
+                key={option.value}
+                type="button"
+                aria-pressed={isActive}
+                title={option.title}
+                onClick={() =>
+                  onFilterChange({ ...filters, mediaType: option.value })
+                }
+                className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium cursor-pointer transition-all whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-500 ${
+                  isActive
+                    ? "bg-white dark:bg-gray-900 text-purple-700 dark:text-purple-300 shadow-sm"
+                    : "text-gray-600 dark:text-gray-300 hover:text-purple-700 dark:hover:text-purple-300"
+                }`}
+              >
+                {option.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {semanticAvailable && (
+          <button
+            type="button"
+            aria-pressed={filters.semantic}
+            title={
+              filters.semantic
+                ? "Semantic search is on: results are ranked by meaning, not just keywords. Click to turn it off."
+                : "Rank results by meaning (CLIP embeddings) instead of keywords alone."
+            }
+            onClick={() =>
+              onFilterChange({ ...filters, semantic: !filters.semantic })
+            }
+            className={`px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium cursor-pointer transition-all whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-500 ${
+              filters.semantic
+                ? "bg-purple-100 dark:bg-purple-900/30 text-purple-700 dark:text-purple-300"
+                : "bg-gray-100/80 dark:bg-gray-700/80 text-gray-600 dark:text-gray-300 hover:bg-gray-200/80 dark:hover:bg-gray-700"
+            }`}
+          >
+            ✨ Semantic
+          </button>
+        )}
+
         {(["safe", "sketchy", "unsafe"] as ContentRating[]).map((rating) => {
           const colors = ratingColors[rating];
           const isActive = contentRatings.includes(rating);
@@ -170,6 +258,38 @@ export function PostFilter({
         >
           ♾️ Infinite Scroll
         </button>
+
+        <button
+          onClick={() => {
+            // Locked while searching: browsing order only. The click is
+            // ignored instead of the button being natively disabled so the
+            // explanation in `title` stays reachable (a disabled button
+            // swallows pointer events in some browsers).
+            if (searchModeActive) return;
+            onToggleShuffle();
+          }}
+          type="button"
+          aria-pressed={shuffle && !searchModeActive}
+          aria-disabled={searchModeActive || undefined}
+          title={
+            searchModeActive
+              ? "Shuffle is for browsing, not search. Clear the search text and the media/semantic filters to shuffle again."
+              : shuffle
+                ? "Shuffle is active: every page keeps the same random order. Click to go back to the normal order."
+                : "Shuffle the listing. While it is active, pages stay in one fixed random order."
+          }
+          disabled={!shuffleReady}
+          className={`inline-flex items-center gap-1.5 px-4 py-2 text-sm font-normal rounded-lg transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-500 disabled:opacity-50 disabled:cursor-not-allowed ${
+            searchModeActive
+              ? "bg-gray-100 dark:bg-gray-800 text-gray-400 dark:text-gray-500 cursor-not-allowed"
+              : shuffle
+                ? "bg-purple-100 dark:bg-purple-900/30 text-purple-700 dark:text-purple-300"
+                : "bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700"
+          }`}
+        >
+          <Dices className="w-4 h-4" aria-hidden="true" />
+          {shuffle && !searchModeActive ? "Unshuffle" : "Shuffle"}
+        </button>
       </div>
 
       {/* Advanced Filters */}
@@ -179,6 +299,12 @@ export function PostFilter({
         inert={!showAdvanced}
         aria-hidden={!showAdvanced}
       >
+        {searchModeActive && (
+          <p className="pt-3 text-[11px] leading-snug text-amber-600 dark:text-amber-400">
+            Uploader, commenter and vote filters only apply in browse mode.
+            Search supports text, media type, rating, tags, date and sort.
+          </p>
+        )}
         <div className="grid grid-cols-[repeat(auto-fit,minmax(180px,1fr))] gap-2 pt-3 border-t border-gray-200/50 dark:border-gray-600/50">
           <input
             type="text"
@@ -358,7 +484,10 @@ export function PostFilter({
                   params.delete("tag");
                   newTags.forEach((t) => params.append("tag", t));
 
-                  window.history.pushState(
+                  // Replace, never push: toggling a filter must not create
+                  // history entries (the parent keeps `?search/type/semantic`
+                  // in sync the same way).
+                  window.history.replaceState(
                     {},
                     "",
                     `${url.pathname}?${params.toString()}`,

@@ -14,6 +14,7 @@ import {
   Upload,
 } from "lucide-react";
 import { getImageUrlWithCacheBuster } from "@/lib/utils";
+import { postCommentPath } from "@/lib/comment-permalink";
 import { PremiumAvatar } from "@/components/PremiumAvatar";
 import { PremiumUsername } from "@/components/PremiumUsername";
 import { ProfileHeaderBackdrop } from "@/app/account/components/ProfileHeaderBackdrop";
@@ -1181,7 +1182,16 @@ export function UserProfile({
                       const accent = activityRatingAccent(
                         activity.post?.contentRating,
                       );
-                      const postHref = `/post/${activity.post.id || activity.post.numericId}`;
+                      const postHref =
+                        // Comment entries deep-link to the anchor, so the
+                        // profile timeline lands on the exact comment instead
+                        // of the top of the post page.
+                        postCommentPath({
+                          postId: activity.post.id || activity.post.numericId,
+                          commentId:
+                            activity.type === "comment" ? activity.id : null,
+                        }) ??
+                        `/post/${activity.post.id || activity.post.numericId}`;
                       const postTitle =
                         activity.post.title || "Untitled post";
                       const excerpt =

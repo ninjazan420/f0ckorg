@@ -23,6 +23,14 @@ interface IPost extends mongoose.Document {
     isVideo: boolean;
     /** Animierter Upload (GIF/APNG/animiertes WebP). Persistiert in processUpload. */
     isAnimated?: boolean;
+    /** 64-bit difference hash (16 hex chars) for duplicate detection. */
+    imageHash?: string;
+    /** 16-bit bands of `imageHash`, indexed for candidate lookup. */
+    imageHashBands?: string[];
+    /** 0..100 heuristic upload spam score (see src/lib/upload-spam.ts). */
+    spamScore?: number;
+    /** Human-readable reasons behind `spamScore`. */
+    spamReasons?: string[];
   };
   /**
    * Top-level Spiegel von meta.isAnimated für das Frontend
@@ -102,6 +110,10 @@ const postSchema = new mongoose.Schema(
       source: { type: String, default: null },
       isVideo: { type: Boolean, default: false },
       isAnimated: { type: Boolean, default: false },
+      imageHash: { type: String, default: null },
+      imageHashBands: { type: [String], default: [], index: true },
+      spamScore: { type: Number, default: 0, min: 0, max: 100 },
+      spamReasons: { type: [String], default: [] },
     },
     isAnimated: { type: Boolean, default: false },
     stats: {
@@ -158,9 +170,6 @@ const postSchema = new mongoose.Schema(
     timestamps: true,
   },
 );
-
-// Index for numericId
-postSchema.index({ numericId: 1 });
 
 // Pre-save middleware for automatic ID generation.
 // KANONISCHE REGEL: `id` ist die URL-ID, `numericId` ist ein Legacy-Spiegel

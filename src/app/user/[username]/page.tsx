@@ -130,8 +130,10 @@ async function getUser(username: string): Promise<ProfileUser | null> {
       username: user.username,
       bio: user.bio || "",
       avatar: user.avatar || null,
-      premium: ["premium", "admin", "moderator"].includes(user.role || ""),
-      role: (user.role || "user") as UserRole,
+      premium: premiumAccess,
+      role: (!premiumAccess && user.role === "premium"
+        ? "user"
+        : user.role || "user") as UserRole,
       allowSearchIndexing: user.privacySettings?.allowSearchIndexing !== false,
       isProfilePrivate: user.privacySettings?.isProfilePrivate === true,
       showBio: user.privacySettings?.showBio !== false,
@@ -143,9 +145,9 @@ async function getUser(username: string): Promise<ProfileUser | null> {
       showPools: user.privacySettings?.showPools !== false,
       createdAt: new Date(user.createdAt ?? Date.now()).toISOString(),
       lastSeen: new Date(user.lastSeen ?? user.createdAt ?? Date.now()).toISOString(),
-      nicknameStyle,
-      avatarFrame: user.premium?.avatarFrame || null,
-      font: user.premium?.font || null,
+      nicknameStyle: premiumAccess ? nicknameStyle : null,
+      avatarFrame: premiumAccess ? user.premium?.avatarFrame || null : null,
+      font: premiumAccess ? user.premium?.font || null : null,
       uploadIds: toObjectIdList(user.uploads),
       premiumAccess,
       profileTheme: premiumAccess

@@ -1,15 +1,31 @@
 "use client";
-import { useState, useEffect, KeyboardEvent } from "react";
+import { useState, useEffect, useMemo, KeyboardEvent } from "react";
 import { useSession } from "next-auth/react";
 import { StatusBanner } from "@/components/StatusBanner";
 import { toast } from "react-hot-toast";
+import { Sparkles } from "lucide-react";
+import {
+  autoTagErrorDisposition,
+  autoTagErrorMessage,
+  canOfferAutoTag,
+  mergeTagSuggestions,
+} from "@/lib/auto-tag-ui";
 
 interface PostTagEditorProps {
   postId: string;
   initialTags: string[];
+  /**
+   * Username of the post's uploader. The uploader may use auto-tagging on their
+   * own post even without premium; everyone else needs premium/staff.
+   */
+  authorUsername?: string;
 }
 
-export function PostTagEditor({ postId, initialTags }: PostTagEditorProps) {
+export function PostTagEditor({
+  postId,
+  initialTags,
+  authorUsername,
+}: PostTagEditorProps) {
   const { data: session } = useSession();
   const [tags, setTags] = useState<string[]>(initialTags || []);
   const [inputValue, setInputValue] = useState("");
@@ -19,6 +35,38 @@ export function PostTagEditor({ postId, initialTags }: PostTagEditorProps) {
   const [statusMessage, setStatusMessage] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [isAddingTag, setIsAddingTag] = useState(false);
+
+  // --- Premium "Suggest tags" (POST /api/ai/auto-tag, suggestions only) ------
+  const [rawSuggestions, setRawSuggestions] = useState<unknown[]>([]);
+  const [acceptedSuggestions, setAcceptedSuggestions] = useState<string[]>([]);
+  const [isSuggesting, setIsSuggesting] = useState(false);
+  /** 401/403: the button disappears (not signed in / not entitled). */
+  const [autoTagHidden, setAutoTagHidden] = useState(false);
+  /** 502/503: the sidecar is down; keep the button but explain why. */
+  const [autoTagUnavailable, setAutoTagUnavailable] = useState(false);
+  const [autoTagNotice, setAutoTagNotice] = useState<string | null>(null);
+
+  const isUploader =
+    !!authorUsername &&
+    !!session?.user?.username &&
+    authorUsername.trim().toLowerCase() ===
+      session.user.username.trim().toLowerCase();
+
+  const canShowAutoTag =
+    !autoTagHidden &&
+    canOfferAutoTag({
+      authenticated: !!session?.user,
+      role: session?.user?.role,
+      isUploader,
+    });
+
+  // Chips: suggestions minus everything already on the post or already picked
+  // into the input. Purely presentational - nothing is written until the user
+  // presses Enter in the tag input.
+  const suggestions = useMemo(
+    () => mergeTagSuggestions([...tags, ...acceptedSuggestions], rawSuggestions),
+    [tags, acceptedSuggestions, rawSuggestions],
+  );
 
   const checkTagExists = async (tag: string): Promise<boolean> => {
     const res = await fetch(`/api/tags?name=${encodeURIComponent(tag)}`);
@@ -127,13 +175,79 @@ export function PostTagEditor({ postId, initialTags }: PostTagEditorProps) {
     }
   };
 
+  /**
+   * Premium auto-tagging. Suggestions only: the endpoint never writes a tag,
+   * and neither do we - a chip only pre-fills the tag input.
+   *
+   * Error policy (see `autoTagErrorDisposition`):
+   *   401/403 → hide the button (not signed in / not entitled),
+   *   429     → toast, keep the button,
+   *   502/503 → keep the button but disable it with an explanation,
+   *   rest    → toast, keep the button.
+   */
+  const handleSuggestTags = async () => {
+    const numericPostId = Number(postId);
+    if (!Number.isInteger(numericPostId) || numericPostId <= 0) {
+      toast.error("Tag suggestions need a valid post id");
+      return;
+    }
+
+    setIsSuggesting(true);
+    setAutoTagNotice(null);
+
+    try {
+      const res = await fetch("/api/ai/auto-tag", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ postId: numericPostId }),
+      });
+
+      if (!res.ok) {
+        const action = autoTagErrorDisposition(res.status);
+        const message = autoTagErrorMessage(res.status);
+        if (action === "hide") {
+          setAutoTagHidden(true);
+        } else if (action === "disable") {
+          setAutoTagUnavailable(true);
+          setAutoTagNotice(message);
+        }
+        toast.error(message);
+        return;
+      }
+
+      const data = await res.json().catch(() => null);
+      const tagsFromApi = Array.isArray((data as { tags?: unknown })?.tags)
+        ? ((data as { tags: unknown[] }).tags as unknown[])
+        : [];
+
+      setRawSuggestions(tagsFromApi);
+      if (tagsFromApi.length === 0) {
+        toast("No tag suggestions for this post");
+      }
+    } catch (suggestError) {
+      console.error("Error loading tag suggestions:", suggestError);
+      toast.error("Could not load tag suggestions");
+    } finally {
+      setIsSuggesting(false);
+    }
+  };
+
+  /** A clicked chip pre-fills the tag input; the user still has to commit it. */
+  const handleAcceptSuggestion = (label: string) => {
+    setIsEditing(true);
+    setInputValue(label);
+    setAcceptedSuggestions((prev) =>
+      prev.includes(label) ? prev : [...prev, label],
+    );
+  };
+
   const handleSaveTags = async () => {
     setIsLoading(true);
     setError(null);
 
     try {
-      const response = await fetch(`/api/posts/${postId}/tags`, {
-        method: "PUT",
+      const response = await fetch(`/api/posts/${postId}/tags`, {        method: "PUT",
         headers: {
           "Content-Type": "application/json",
         },
@@ -270,6 +384,59 @@ export function PostTagEditor({ postId, initialTags }: PostTagEditorProps) {
             </>
           )}
         </div>
+
+        {/* Premium auto-tagging: suggestions only, nothing is written here. */}
+        {canShowAutoTag && (
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleSuggestTags}
+              disabled={isSuggesting || autoTagUnavailable || tags.length >= 30}
+              aria-busy={isSuggesting}
+              title={
+                autoTagUnavailable
+                  ? "Auto-tagging is unavailable right now."
+                  : "Get AI tag suggestions for this post (premium). Suggestions are not saved automatically."
+              }
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-lg bg-gradient-to-r from-indigo-600 to-purple-700 text-white shadow-sm hover:shadow-md transition-all disabled:opacity-60 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-300"
+            >
+              <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+              {isSuggesting ? "Suggesting…" : "Suggest tags"}
+            </button>
+            <span className="text-[11px] text-gray-500 dark:text-gray-400">
+              AI suggestions — you still choose what to keep
+            </span>
+          </div>
+        )}
+
+        {autoTagNotice && (
+          <p
+            role="status"
+            className="mt-1 text-[11px] text-amber-600 dark:text-amber-400"
+          >
+            {autoTagNotice}
+          </p>
+        )}
+
+        {canShowAutoTag && suggestions.length > 0 && (
+          <div
+            role="group"
+            aria-label="Suggested tags"
+            className="mt-2 flex flex-wrap items-center gap-1.5"
+          >
+            {suggestions.map((label) => (
+              <button
+                key={label}
+                type="button"
+                onClick={() => handleAcceptSuggestion(label)}
+                title={`Put "${label}" into the tag input`}
+                className="px-2 py-0.5 rounded-full border border-dashed border-purple-400/70 text-purple-700 dark:text-purple-300 text-xs hover:bg-purple-50 dark:hover:bg-purple-900/20 transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-purple-500"
+              >
+                + {label}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
     </>
   );

@@ -101,6 +101,12 @@ export function RecentActivity() {
         return "🔄";
       case "warn":
         return "⚠️";
+      case "hash_block":
+        return "🧱";
+      case "hash_update":
+        return "✏️";
+      case "hash_delete":
+        return "🗑️";
       default:
         return "📝";
     }
@@ -199,6 +205,12 @@ export function RecentActivity() {
         return "Unban";
       case "warn":
         return "Warn";
+      case "hash_block":
+        return "Blocked image hash";
+      case "hash_update":
+        return "Updated image hash";
+      case "hash_delete":
+        return "Deleted image hash";
       default:
         return action;
     }

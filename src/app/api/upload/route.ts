@@ -65,9 +65,14 @@ function isStrictlyContained(baseDir: string, targetPath: string): boolean {
 // layer (trim → lowercase → inner whitespace to "_", single charset regex,
 // 30-char limit). Invalid entries are NEVER silently dropped: they fail the
 // item with an explicit message naming each rejected tag and why.
-function extractTags(formData: FormData): string[] {
+function extractTags(
+  formData: FormData,
+  options: { autoTag?: boolean } = {},
+): string[] {
+  const autoTag = options.autoTag === true;
   const tagsData = formData.get("tags");
   if (!tagsData || typeof tagsData !== "string" || !tagsData.trim()) {
+    if (autoTag) return [];
     throw new Error("Tags are required");
   }
 
@@ -95,7 +100,7 @@ function extractTags(formData: FormData): string[] {
     throw new Error(`Max ${TAG_MAX_COUNT} tags allowed`);
   }
 
-  if (unique.length < TAG_MIN_COUNT) {
+  if (!autoTag && unique.length < TAG_MIN_COUNT) {
     throw new Error(
       `At least ${TAG_MIN_COUNT} tags are required (got ${unique.length})`,
     );
@@ -240,6 +245,7 @@ export async function POST(request: NextRequest) {
     const rawRating = formData.get("rating") as string | null;
     const uploadId = formData.get("uploadId") as string | null;
     const uploadAnonymously = formData.get("uploadAnonymously") === "true";
+    const autoTag = formData.get("autoTag") === "true";
     if (uploadAnonymously) {
       userId = null;
     }
@@ -274,7 +280,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Get tags if provided
-    const tags = extractTags(formData);
+    const tags = extractTags(formData, { autoTag });
 
     // Tier drives every size limit (GIF: 10/50 MB, everything else: 100 MB).
     // The exact same helper is used by the URL import and the chunked upload.
@@ -442,6 +448,8 @@ export async function POST(request: NextRequest) {
           rating,
           tags,
           uploadId || undefined,
+          imageUrl || undefined,
+          autoTag,
         );
 
         // Count the bytes actually stored (not the upload size).
@@ -463,6 +471,9 @@ export async function POST(request: NextRequest) {
           tags: processedUpload.tags,
           tagErrors: (processedUpload as { tagErrors?: { tag: string; reason: string }[] }).tagErrors ?? [],
           uploader: userId ? "User" : "Anonymous",
+          // 7.0.0 (WS-G): near-duplicate warning + advisory spam score.
+          duplicateOf: processedUpload.duplicateOf ?? null,
+          spamScore: processedUpload.spamScore ?? 0,
         });
       } catch (err) {
         console.error(`Error processing file ${file.name}:`, err);
@@ -636,6 +647,8 @@ export async function POST(request: NextRequest) {
             rating,
             tags,
             uploadId || undefined,
+            imageUrl || undefined,
+            autoTag,
           );
         } catch (processError) {
           await releaseStorageQuota(userId ?? "", reservedBytes);
@@ -654,6 +667,9 @@ export async function POST(request: NextRequest) {
           tags: processedUpload.tags,
           tagErrors: (processedUpload as { tagErrors?: { tag: string; reason: string }[] }).tagErrors ?? [],
           uploader: userId ? "User" : "Anonymous",
+          // 7.0.0 (WS-G): near-duplicate warning + advisory spam score.
+          duplicateOf: processedUpload.duplicateOf ?? null,
+          spamScore: processedUpload.spamScore ?? 0,
         });
       } catch (error) {
         console.error("Error processing image URL:", error);

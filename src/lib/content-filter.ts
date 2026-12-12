@@ -129,6 +129,34 @@ export function isRatingBlurred(
   return !isRatingVisible(rating, ratings);
 }
 
+/**
+ * The ONE "may this media be shown sharp?" decision.
+ *
+ * Every surface that renders rated media in place (posts grid, related-post
+ * tiles, the post page, activity thumbnails) used to answer this for itself,
+ * and three of them answered it wrong: they only checked
+ * `isRatingBlurred()` (= "hidden by the filter") and ignored the stored
+ * `blurNsfw` behaviour setting, so `sketchy`/`unsafe` media the visitor still
+ * has selected rendered sharp even with "Blur NSFW content" enabled.
+ *
+ * Rule (identical to `PostGrid.shouldBlur`):
+ *   1. `safe` is never blurred;
+ *   2. a rating the visitor filtered out is *hidden*, and a caller that renders
+ *      it anyway (server-rendered card, offline cache, race) must treat it as
+ *      covered - fail closed, never sharp;
+ *   3. otherwise the stored `blurNsfw` setting decides.
+ */
+export function shouldBlurMedia(
+  rating: string | null | undefined,
+  ratings: readonly ContentRating[],
+  blurNsfw: boolean,
+): boolean {
+  const value: ContentRating = isContentRatingValue(rating) ? rating : "safe";
+  if (value === "safe") return false;
+  if (!isRatingVisible(value, ratings)) return true;
+  return blurNsfw;
+}
+
 /** Toggles one rating, never allowing an empty selection. */
 export function toggleRating(
   ratings: readonly ContentRating[],

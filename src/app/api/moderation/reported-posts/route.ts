@@ -3,6 +3,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import dbConnect from "@/lib/db/mongodb";
 import Post from "@/models/Post";
+import { summarizeReportSla } from "@/lib/report-sla";
 
 export async function GET(request: NextRequest) {
   try {
@@ -37,19 +38,32 @@ export async function GET(request: NextRequest) {
       Post.countDocuments({ "reports.0": { $exists: true } }),
     ]);
 
+    const now = Date.now();
+
     return NextResponse.json({
-      posts: reportedPosts.map((post) => ({
-        id: post.id || post._id.toString(),
-        mongoId: post._id.toString(),
-        title: post.title,
-        thumbnailUrl: post.thumbnailUrl,
-        imageUrl: post.imageUrl,
-        author: post.author,
-        contentRating: post.contentRating,
-        reports: post.reports,
-        createdAt: post.createdAt,
-        meta: post.meta,
-      })),
+      posts: reportedPosts.map((post) => {
+        const reports = post.reports ?? [];
+        return {
+          id: post.id || post._id.toString(),
+          mongoId: post._id.toString(),
+          title: post.title,
+          thumbnailUrl: post.thumbnailUrl,
+          imageUrl: post.imageUrl,
+          author: post.author,
+          contentRating: post.contentRating,
+          reports,
+          createdAt: post.createdAt,
+          meta: post.meta,
+          // Report aging (oldest report in this post's queue) and the upload
+          // spam score, so the queue can flag stale and suspicious entries.
+          ageHours: summarizeReportSla(
+            reports.map((report: { createdAt?: Date }) => report.createdAt),
+            now,
+          ).oldestAgeHours,
+          spamScore: post.meta?.spamScore ?? 0,
+          spamReasons: post.meta?.spamReasons ?? [],
+        };
+      }),
       pagination: {
         page,
         limit,

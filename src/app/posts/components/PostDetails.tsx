@@ -22,6 +22,9 @@ import { PremiumUsername } from "@/components/PremiumUsername";
 import { RoleBadge } from "@/components/RoleBadge";
 import { ReportModal } from "@/components/ReportModal";
 import { PostLightbox } from "@/components/PostLightbox";
+import { GifImage } from "@/components/GifImage";
+import { ReactionBar } from "@/components/ReactionBar";
+import { useContentRatingFilter } from "@/hooks/useContentRatingFilter";
 import { effectivePremium, type PremiumLike, type PublicAuthor } from "@/lib/public-post";
 
 export interface PostData {
@@ -311,6 +314,19 @@ export function PostDetails({
   const { settings } = useSettings();
   const { data: session } = useSession();
   const premiumSettings = usePremiumSettings();
+  // Rating gate for the inline media — exactly the lightbox rule: the rating is
+  // hidden by the visitor's filter, or it is `sketchy`/`unsafe` while "Blur NSFW
+  // content" is enabled. Stored settings used to be ignored here, so restricted
+  // inline media rendered sharp.
+  const {
+    ready: ratingsReady,
+    isHidden: isRatingFilteredOut,
+    isBlurred: isRatingBlurredBySetting,
+    blurRestricted,
+  } = useContentRatingFilter();
+  // Explicit reveal for THIS post only — keyed instead of reset in an effect,
+  // so a post change or filter/blur change can never show a revealed state.
+  const [mediaRevealKey, setMediaRevealKey] = useState<string | null>(null);
   const [post, setPost] = useState<PostData | null>(initialPost ?? null);
   const [loading, setLoading] = useState(!initialPost);
   // Hydration guard: `useSettings` reads localStorage in its state initializer,
@@ -323,9 +339,9 @@ export function PostDetails({
   const muteAutoplay = mounted
     ? settings.muteAutoplay
     : DEFAULT_SETTINGS.muteAutoplay;
-  const autoplayGifs = mounted
-    ? settings.autoplayGifs
-    : DEFAULT_SETTINGS.autoplayGifs;
+  // The animated renderer (`GifImage`) reads `autoplayGifs` itself; the old
+  // `gif-paused` class here did not exist in any stylesheet, so the setting was
+  // saved and silently ignored on this page.
   const [userVote, setUserVote] = useState<"like" | "dislike" | null>(null);
   const [isFavorited, setIsFavorited] = useState(false);
 
@@ -743,6 +759,16 @@ export function PostDetails({
   const mediaHeight =
     post.meta?.height && post.meta.height > 0 ? post.meta.height : 800;
 
+  // Same cover rule as the lightbox: hidden-by-filter OR blurred-by-setting.
+  const ratingCovered =
+    !ratingsReady ||
+    isRatingFilteredOut(post.contentRating) ||
+    isRatingBlurredBySetting(post.contentRating);
+  const mediaRevealId = `${post.id}:${post.contentRating}:${
+    blurRestricted ? "blur" : "plain"
+  }`;
+  const mediaCovered = ratingCovered && mediaRevealKey !== mediaRevealId;
+
   // Only http(s) sources are rendered as links (never javascript: etc.).
   const sourceCandidate =
     typeof post.source === "string" && post.source
@@ -810,10 +836,42 @@ export function PostDetails({
         <div className="flex-1 space-y-6">
           {/* Image Container */}
           <div
-            className="relative rounded-xl overflow-hidden bg-gray-50 dark:bg-gray-900/50 border border-gray-100 dark:border-gray-800 cursor-zoom-in"
-            onClick={() => setShowLightbox(true)}
+            className={`relative rounded-xl overflow-hidden bg-gray-50 dark:bg-gray-900/50 border border-gray-100 dark:border-gray-800 ${
+              mediaCovered ? "" : "cursor-zoom-in"
+            }`}
+            onClick={(event) => {
+              // Controls inside the media (GIF play button, video controls,
+              // the cover) keep their own click behaviour.
+              if ((event.target as HTMLElement).closest("button, a, video")) {
+                return;
+              }
+              setShowLightbox(true);
+            }}
           >
-            {post.meta?.isVideo ? (
+            {mediaCovered ? (
+              // Restricted inline media: the media element is not rendered at
+              // all until the visitor reveals it (a CSS blur alone was a
+              // bypass - the URL was in the DOM and the request was made).
+              <div className="relative flex h-[320px] w-full items-center justify-center bg-black/50 sm:h-[420px]">
+                <button
+                  type="button"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    setMediaRevealKey(mediaRevealId);
+                  }}
+                  className="flex flex-col items-center gap-2 rounded-xl border border-white/20 bg-black/60 px-6 py-4 text-center text-white transition-colors hover:bg-black/75 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                  aria-label={`Show ${post.title || "this post"} despite the content rating filter`}
+                >
+                  <span className="text-sm font-medium">Show post</span>
+                  <span className="text-[11px] text-white/70">
+                    {post.contentRating.toUpperCase()}{" "}
+                    {!ratingsReady || isRatingFilteredOut(post.contentRating)
+                      ? "is hidden by your content filter"
+                      : "is blurred by your blur-NSFW setting"}
+                  </span>
+                </button>
+              </div>
+            ) : post.meta?.isVideo ? (
               <div
                 className="video-wrapper"
                 style={{ width: "100%", height: "auto", maxHeight: "70vh" }}
@@ -839,15 +897,22 @@ export function PostDetails({
                 }}
               >
                 {post.isAnimated ? (
-                  <img
+                  // One renderer for animated images: it honours
+                  // `autoplayGifs` + prefers-reduced-motion and falls back to a
+                  // still frame with click-to-play.
+                  <GifImage
                     src={getImageUrlWithCacheBuster(post.imageUrl)}
+                    staticSrc={
+                      post.thumbnailUrl
+                        ? getImageUrlWithCacheBuster(post.thumbnailUrl)
+                        : undefined
+                    }
                     width={mediaWidth}
                     height={mediaHeight}
                     alt={post.title || "Post image"}
-                    className={`object-contain w-auto h-auto max-h-[900px] ${
-                      !autoplayGifs ? "gif-paused" : ""
-                    }`}
-                    style={{ maxWidth: "100%", maxHeight: "900px" }}
+                    eager
+                    imgClassName="object-contain w-auto h-auto max-h-[900px]"
+                    className="max-w-full"
                   />
                 ) : post.imageUrl ? (
                   <Image
@@ -1168,6 +1233,11 @@ export function PostDetails({
                   <span>Add to Pool</span>
                 </button>
               )}
+
+              {/* Anonymous reactions - no account needed */}
+              <div className="pt-1">
+                <ReactionBar targetId={postId} targetType="post" />
+              </div>
             </div>
           </div>
 

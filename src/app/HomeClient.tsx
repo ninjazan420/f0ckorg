@@ -8,18 +8,31 @@ import {
   Snowfall,
   LightString,
   AdventGreeting,
-  useAdvent,
+  useSeasonalState,
+  useSeason,
   featuredCardClass,
   featuredBadgeClass,
 } from "@/components/christmas/ChristmasHome";
+import { AnniversaryLogo } from "@/components/christmas/AnniversaryLogo";
+import {
+  AnniversaryGreeting,
+  RibbonDivider,
+} from "@/components/christmas/AnniversaryGreeting";
 import packageJson from "../../package.json";
 
+/** The 7.0.0 release post ("we're out of beta"). */
+const RELEASE_POST_SLUG = "f0ck-org-7-0-0-we-re-out-of-beta";
+
 export default function HomeClient() {
-  const { active: christmas, ordinal: adventOrdinal } = useAdvent();
+  // `mode` is null on the server and on the first client paint, so the
+  // prerendered HTML always matches hydration.
+  const { mode: season, adventOrdinal } = useSeasonalState();
 
   return (
     <div className="min-h-[calc(100vh-36.8px)] flex flex-col items-center">
-      {christmas && <Snowfall />}
+      {season && (
+        <Snowfall density={season === "anniversary" ? "light" : "full"} />
+      )}
       <div className="flex-1 flex flex-col items-center w-full">
         <section className="relative flex w-full flex-col items-center gap-3 overflow-hidden px-4 pb-6 pt-8" aria-label="Welcome">
           {/* Soft site-wide glow — blends into the page, no hard edges */}
@@ -28,8 +41,8 @@ export default function HomeClient() {
           </div>
 
           <div className="relative">
-            <RandomLogo />
-            {christmas && <LightString />}
+            {season === "anniversary" ? <AnniversaryLogo /> : <RandomLogo />}
+            {season === "advent" && <LightString />}
           </div>
 
           <div className="blur-text-lines relative space-y-1 text-center">
@@ -41,17 +54,19 @@ export default function HomeClient() {
             </h1>
             <p className="text-gray-600 dark:text-gray-400 text-xs font-[family-name:var(--font-space-grotesk)]">
               <span className="sr-only">Version </span>
-              <Link href="/f0ck/blog/6-0-0-over-1000-posts-over-4000-tags-and-more-migrated" className="hover:underline">
+              <Link href={`/f0ck/blog/${RELEASE_POST_SLUG}`} className="hover:underline">
                 {packageJson.version}
               </Link>
               <span className="ml-1">·</span>
-              <Link href="/f0ck/blog/6-0-0-over-1000-posts-over-4000-tags-and-more-migrated" className="ml-1 hover:underline">
-                Backup migrated
+              <Link href={`/f0ck/blog/${RELEASE_POST_SLUG}`} className="ml-1 hover:underline">
+                Out of beta
               </Link>
             </p>
           </div>
 
-          {christmas && <AdventGreeting ordinal={adventOrdinal ?? 2} />}
+          {season === "advent" && <AdventGreeting ordinal={adventOrdinal ?? 2} />}
+          {season === "anniversary" && <AnniversaryGreeting />}
+          {season === "anniversary" && <RibbonDivider />}
         </section>
 
         <section aria-label="Featured post" className="mt-4 w-full flex justify-center">
@@ -101,7 +116,7 @@ interface FeaturedPost {
 function FeaturedPostSection() {
   const [featuredPost, setFeaturedPost] = useState<FeaturedPost | null>(null);
   const [loading, setLoading] = useState(true);
-  const { active: christmas } = useAdvent();
+  const season = useSeason();
 
   useEffect(() => {
     async function fetchFeaturedPost() {
@@ -156,13 +171,13 @@ function FeaturedPostSection() {
   return (
     <article className="w-full max-w-2xl mx-auto px-4">
       <div
-        className={`rounded-2xl overflow-hidden border border-gray-200/60 bg-white/70 backdrop-blur-sm dark:border-zinc-800/60 dark:bg-zinc-900/60 ${christmas ? featuredCardClass : ""}`}
+        className={`rounded-2xl overflow-hidden border border-gray-200/60 bg-white/70 backdrop-blur-sm dark:border-zinc-800/60 dark:bg-zinc-900/60 ${season ? featuredCardClass : ""}`}
       >
         <Link href={`/post/${featuredPost.id}`} aria-label={`View post: ${featuredPost.title}`}>
           <div className="relative aspect-[16/9] overflow-hidden bg-gray-100 dark:bg-gray-800">
-            {christmas && (
+            {season && (
               <span className={featuredBadgeClass} aria-hidden="true">
-                ❄ Advent
+                {season === "advent" ? "❄ ADVENT" : "7.0.0 UPDATE"}
               </span>
             )}
             <img

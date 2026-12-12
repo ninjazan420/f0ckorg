@@ -636,7 +636,9 @@ export function CommentList({
   // reinen Session-Update, das `fetchComments` neu erzeugt) NICHT geleert —
   // sonst würde der bereits sichtbare Inhalt kurz verschwinden. Der
   // Client-Fetch selbst läuft unverändert weiter (Effect oben).
-  const filtersKey = JSON.stringify(filters ?? null);
+  // `postId` ist Teil des Keys, damit ein Wechsel des Deep-Link-Postfilters
+  // (`/comments?post=<id>`) wieder auf Seite 1 beginnt.
+  const filtersKey = JSON.stringify([filters ?? null, postId ?? null]);
   const appliedFiltersKeyRef = useRef<string | null>(null);
 
   useEffect(() => {

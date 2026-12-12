@@ -167,6 +167,69 @@ export function expandImplications(
   return result;
 }
 
+/** Maximum number of "Related tags" chips a tag page shows. */
+export const MAX_RELATED_TAGS = 8;
+
+/** One co-occurring tag candidate: a name and how often it co-occurred. */
+export interface RelatedTagCandidate {
+  name: string;
+  /** Posts that carry both this tag and the page tag. Higher sorts first. */
+  count?: number;
+}
+
+/**
+ * Pick the "Related tags" chips for a tag page.
+ *
+ * 1. `preferred` (the staff-curated `Tag.relatedTags`) wins, in the given order.
+ * 2. The remaining slots are filled from `coOccurring`, sorted by count
+ *    (descending) and then by name so the result is deterministic.
+ *
+ * The page tag itself, blanks and duplicates never make it into the list, and
+ * the result is capped at `limit` (default `MAX_RELATED_TAGS`).
+ */
+export function selectRelatedTags(input: {
+  tagName: string;
+  preferred?: readonly unknown[];
+  coOccurring?: readonly RelatedTagCandidate[];
+  limit?: number;
+}): string[] {
+  const tagName = normalizeTagName(input.tagName);
+  const limit = Math.max(
+    0,
+    Math.min(
+      MAX_RELATED_TAGS,
+      Number.isFinite(input.limit) ? Math.floor(input.limit as number) : MAX_RELATED_TAGS,
+    ),
+  );
+  if (limit === 0) return [];
+
+  const result: string[] = [];
+  const seen = new Set<string>(tagName ? [tagName] : []);
+  const push = (raw: unknown) => {
+    const name = normalizeTagName(raw);
+    if (!name || seen.has(name) || result.length >= limit) return;
+    seen.add(name);
+    result.push(name);
+  };
+
+  for (const candidate of input.preferred ?? []) push(candidate);
+
+  if (result.length < limit) {
+    const ranked = (input.coOccurring ?? [])
+      .map((candidate) => ({
+        name: normalizeTagName(candidate?.name),
+        count: Number.isFinite(candidate?.count) ? Number(candidate.count) : 0,
+      }))
+      .filter((candidate) => candidate.name.length > 0)
+      .sort(
+        (a, b) => b.count - a.count || a.name.localeCompare(b.name),
+      );
+    for (const candidate of ranked) push(candidate.name);
+  }
+
+  return result;
+}
+
 export interface TagRelationsInput {
   tagName: string;
   aliases?: readonly unknown[];

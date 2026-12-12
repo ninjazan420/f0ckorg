@@ -3,12 +3,88 @@
 <p align="center">
   <img src="https://img.shields.io/badge/keep-a--changelog-blue" alt="Keep a Changelog" />
   <img src="https://img.shields.io/badge/semantic--versioning-green" alt="Semantic Versioning" />
-  <img src="https://img.shields.io/badge/current-6.3.2-blue" alt="Current Version" />
+  <img src="https://img.shields.io/badge/current-7.0.0-blue" alt="Current Version" />
 </p>
 
 All notable changes to this project are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+---
+
+## [7.0.0] - 2026-12-12
+
+**Out of beta.** The 7.0.0 line closes the migration era: everything from the
+old boards is imported, the 5.x/6.x rebuilds are done, and the beta label is
+gone. This release is the first one that ships features on top of a stable
+base instead of chasing parity.
+
+### Added
+
+- **Shuffle mode.** A dice toggle in the `/posts` filter bar randomises the
+  grid; page 1..N stay part of the same shuffled order while it is active, and
+  the same button restores the normal view. The post pager (top arrows and
+  lightbox) follows the same mode, so browsing can stay random end to end.
+- **Comment permalinks.** Every comment has a stable link now, site-wide
+  (post pages, notifications, profile activity, `/comments`).
+- **Dynamic Open Graph images per post** and proper video metadata, so links
+  shared on Discord/Telegram/X show the actual post (and inline video where
+  the platform supports it).
+- **Web Share Target.** Install f0ck.org as a PWA and share an image/video
+  from the phone's share sheet straight into the upload flow.
+- **Duplicate detection.** Uploads are perceptually hashed; near-duplicates
+  are flagged with a link to the original before the upload is confirmed.
+- **Tag wiki and landing pages.** Tags can carry a description; tag pages get
+  a proper landing layout with best posts, aliases and related tags.
+- **Anonymous reactions.** Posts and comments can be reacted to without an
+  account, rate-limited and without creating a profile.
+- **Premium subscription center.** Real plan, price, start, renewal/expiry and
+  provider in the premium tab and the account profile; live cancellation for
+  Stripe (until period end) with a clear Monero expiry note, plus a merged
+  payment history (Stripe invoices + Monero tickets, correct units).
+- **Search.** Full-text search with media-type (image/GIF/video), rating, tag,
+  date and sort filters, plus a modernised filter bar. When a CLIP service is
+  configured, search becomes semantic (search by what is in the image) and
+  premium users get automatic tag suggestions for a post.
+- **Moderation suite.** Image-hash blocklist for known spam, a spam score on
+  upload, and a report queue with age/SLA numbers. Registration rejects
+  disposable e-mail domains.
+- **7.0.0 winter skin.** Balloons, a 7.0.0 arc around the logo, confetti on
+  the logo and a `7.0.0 UPDATE` badge, running Dec 12–31; the Advent skin
+  keeps priority during its weekends.
+
+### Changed
+
+- **Semantic search actually answers with vectors.** The hydration step
+  re-applied the literal text filter to the vector hits, which dropped every
+  purely semantic match, so search always fell back to `text`. Vector hits are
+  now hydrated by id and ranked by `score`. The archive is fully embedded
+  (1,859/1,859 posts, 768-dim CLIP, `f0ck_posts`), so "search by what is in the
+  picture" works on old and new posts alike.
+- **Reactions are quieter.** Minimalist icons instead of emoji, no "React
+  anonymously" caption under post actions, and a compact comment row that only
+  shows a count once someone reacted.
+- **Tag pages are tighter.** Moderator tools collapse behind a toggle, "Top
+  posts" is three compact cards instead of full tiles, the hero actions stay on
+  one line, and the tag's posts sit grouped in one card with a heading and
+  count.
+- **Auto-tagging is visible to everyone.** The upload page shows a prominent
+  premium card: premium/staff get the switch, free users get an "Unlock" link to
+  `/premium`. The upload limits note that auto-tagging fills 7-8 tags and skips
+  the 3-tag minimum.
+
+### Fixed
+
+- Lightbox navigation now respects the content-rating filter and the
+  `blurNsfw` setting; filtered-out neighbours are no longer rendered sharp.
+- Related posts honour the same blur/hide rules as the posts grid.
+- Inline post media is blurred for restricted ratings until revealed.
+- Premium expiry is enforced consistently for upload tiers, avatar perks and
+  ads (no more perks after `endDate`).
+- Settings and profile routes that saved values without applying them now do
+  what they say.
+- hCaptcha's widget logo was blocked by the CSP (`connect-src`); the widget
+  subdomain is allowed now, so the console is clean again.
 
 ---
 

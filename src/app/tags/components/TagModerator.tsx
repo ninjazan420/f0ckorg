@@ -3,12 +3,22 @@ import { useSession } from "next-auth/react";
 import { useEffect, useState } from "react";
 import { toast } from "react-hot-toast";
 import { normalizeTagName } from "@/lib/tag-relations";
+import {
+  MAX_TAG_DESCRIPTION_LENGTH,
+  normalizeTagDescription,
+  tagDescriptionErrorMessage,
+  tagDescriptionLength,
+} from "@/lib/tag-description";
 
 interface TagModeratorProps {
   tagId: string;
   tagName: string;
   currentType?: string;
   onTypeChange?: (type: string) => void;
+  /** Current wiki text (plain text, "" when the tag has none). */
+  currentDescription?: string;
+  /** Called with the saved (server-normalised) description. */
+  onDescriptionChange?: (description: string) => void;
 }
 
 const TAG_TYPES = ["character", "copyright", "artist", "meta"] as const;
@@ -105,12 +115,30 @@ function RelationChips({
   );
 }
 
-export function TagModerator({ tagId, tagName, currentType = "", onTypeChange }: TagModeratorProps) {
+export function TagModerator({
+  tagId,
+  tagName,
+  currentType = "",
+  onTypeChange,
+  currentDescription = "",
+  onDescriptionChange,
+}: TagModeratorProps) {
   const { data: session } = useSession();
   const [isProcessing, setIsProcessing] = useState(false);
   const [type, setType] = useState<string>(currentType);
   const [isSavingType, setIsSavingType] = useState(false);
   const [typeMessage, setTypeMessage] = useState<string | null>(null);
+
+  // Description (tag wiki) draft. `savedDescription` is the last value the
+  // server confirmed, so Save/Cancel and the dirty check stay predictable.
+  const [description, setDescription] = useState<string>(currentDescription);
+  const [savedDescription, setSavedDescription] =
+    useState<string>(currentDescription);
+  const [isSavingDescription, setIsSavingDescription] = useState(false);
+  const [descriptionMessage, setDescriptionMessage] = useState<string | null>(
+    null,
+  );
+  const [descriptionError, setDescriptionError] = useState<string | null>(null);
 
   const [aliases, setAliases] = useState<string[]>([]);
   const [implies, setImplies] = useState<string[]>([]);
@@ -188,6 +216,59 @@ export function TagModerator({ tagId, tagName, currentType = "", onTypeChange }:
     } finally {
       setIsSavingType(false);
     }
+  };
+
+  const descriptionLength = tagDescriptionLength(description);
+  const descriptionTooLong = descriptionLength > MAX_TAG_DESCRIPTION_LENGTH;
+  const descriptionDirty =
+    description.trim() !== savedDescription.trim();
+
+  const handleDescriptionSave = async () => {
+    const normalized = normalizeTagDescription(description);
+    if (!normalized.ok) {
+      setDescriptionError(
+        tagDescriptionErrorMessage(normalized.error),
+      );
+      return;
+    }
+    if (!descriptionDirty) return;
+
+    setIsSavingDescription(true);
+    setDescriptionError(null);
+    setDescriptionMessage(null);
+    try {
+      const response = await fetch(`/api/tags/${encodeURIComponent(tagId)}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ description }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(data.error || "Could not save the description");
+      }
+      const saved =
+        typeof data.tag?.description === "string"
+          ? data.tag.description
+          : normalized.value;
+      setDescription(saved);
+      setSavedDescription(saved);
+      setDescriptionMessage("Description saved.");
+      onDescriptionChange?.(saved);
+    } catch (error) {
+      setDescriptionError(
+        error instanceof Error
+          ? error.message
+          : "Could not save the description",
+      );
+    } finally {
+      setIsSavingDescription(false);
+    }
+  };
+
+  const handleDescriptionCancel = () => {
+    setDescription(savedDescription);
+    setDescriptionError(null);
+    setDescriptionMessage(null);
   };
 
   const handleRelationsSave = async () => {
@@ -314,6 +395,76 @@ export function TagModerator({ tagId, tagName, currentType = "", onTypeChange }:
           </div>
           {typeMessage && (
             <p className="mt-1.5 text-xs text-zinc-400" role="status">{typeMessage}</p>
+          )}
+        </li>
+
+        <li className="border-b border-zinc-700/50 px-4 py-2.5">
+          <div className="mb-1.5 flex items-baseline justify-between gap-2">
+            <label
+              htmlFor={`tag-description-${tagId}`}
+              className="block text-xs font-medium text-zinc-400"
+            >
+              Description (tag wiki)
+            </label>
+            <span
+              className={`shrink-0 text-[11px] tabular-nums ${
+                descriptionTooLong ? "text-red-400" : "text-zinc-500"
+              }`}
+            >
+              {descriptionLength}/{MAX_TAG_DESCRIPTION_LENGTH}
+            </span>
+          </div>
+          <textarea
+            id={`tag-description-${tagId}`}
+            value={description}
+            onChange={(event) => {
+              setDescription(event.target.value);
+              setDescriptionError(null);
+              setDescriptionMessage(null);
+            }}
+            rows={5}
+            placeholder="Plain text only — what this tag is about, who or what it collects."
+            disabled={isSavingDescription}
+            aria-invalid={descriptionTooLong || !!descriptionError}
+            aria-describedby={`tag-description-help-${tagId}`}
+            className="w-full resize-y rounded-lg border border-zinc-700 bg-zinc-800 px-2.5 py-1.5 text-sm text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-purple-500/60 disabled:opacity-50"
+          />
+          <div className="mt-2 flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleDescriptionSave}
+              disabled={
+                isSavingDescription || !descriptionDirty || descriptionTooLong
+              }
+              className="rounded-lg bg-purple-600 px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-purple-500 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              {isSavingDescription ? "Saving…" : "Save description"}
+            </button>
+            <button
+              type="button"
+              onClick={handleDescriptionCancel}
+              disabled={isSavingDescription || !descriptionDirty}
+              className={addButtonClass}
+            >
+              Cancel
+            </button>
+          </div>
+          <p
+            id={`tag-description-help-${tagId}`}
+            className="mt-1.5 text-xs text-zinc-500"
+          >
+            Plain text, markup is stripped. An empty field removes the
+            description. Saved in the moderation log.
+          </p>
+          {descriptionError && (
+            <p className="mt-1.5 text-xs text-red-400" role="alert">
+              {descriptionError}
+            </p>
+          )}
+          {descriptionMessage && (
+            <p className="mt-1.5 text-xs text-zinc-400" role="status">
+              {descriptionMessage}
+            </p>
           )}
         </li>
 

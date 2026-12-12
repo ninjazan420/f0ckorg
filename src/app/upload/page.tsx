@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { useSession } from "next-auth/react";
 import { RandomLogo } from "@/components/RandomLogo";
 import { Footer } from "@/components/Footer";
@@ -36,6 +37,18 @@ export interface FileItem {
   uploadProgress?: number;
 }
 
+/** Near-duplicate warning returned by /api/upload (`file.duplicateOf`). */
+interface DuplicateWarning {
+  itemName: string;
+  newPostId: string;
+  original: {
+    postId: string;
+    title: string;
+    thumbnailUrl: string;
+    distance: number;
+  };
+}
+
 export default function UploadPage() {
   const router = useRouter();
   const { data: session } = useSession();
@@ -48,11 +61,22 @@ export default function UploadPage() {
   // const [fileRatings, setFileRatings] = useState<{[key: string]: 'safe' | 'sketchy' | 'unsafe'}>({}); // Moved to FileItem
   const [fileItems, setFileItems] = useState<FileItem[]>([]);
   const [processingPaste, setProcessingPaste] = useState(false);
+  // Prefilled link (PWA share target → /upload?url=<encoded>).
+  const [prefillUrl, setPrefillUrl] = useState<string | null>(null);
+  // Near-duplicate warnings from the last upload (never auto-navigated past).
+  const [duplicateWarnings, setDuplicateWarnings] = useState<
+    DuplicateWarning[]
+  >([]);
   const [options, setOptions] = useState({
     skipDuplicate: true, // Default, can be changed by UploadOptions component
     forceUploadSimilar: false,
     uploadAnonymously: false,
+    autoTag: false,
   });
+  // Auto-tag is premium-only and cannot run for anonymous uploads (there is no
+  // account to authorize the sidecar call).
+  const autoTagActive =
+    options.autoTag && isPremiumOrAdmin && !options.uploadAnonymously;
 
   // itemMap and getItemTags can be simplified or adjusted if tags are always directly on fileItems
   const getItemTags = useCallback(
@@ -263,6 +287,7 @@ export default function UploadPage() {
       }
     });
     setFileItems([]);
+    setDuplicateWarnings([]);
     setError(null);
   }, [fileItems]);
 
@@ -332,6 +357,34 @@ export default function UploadPage() {
 
   const hasFiles = fileItems.length > 0; // Updated to use fileItems
 
+  /**
+   * Share-target hydration: `/upload?url=<encoded>` prefills the URL field and
+   * `/upload?shareError=1` explains a failed share. Read from
+   * `window.location` in an effect (no Suspense boundary needed in the App
+   * Router) and strip the params so a reload/back-nav does not repeat it.
+   */
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const sharedUrl = params.get("url");
+    const shareFailed = params.get("shareError") === "1";
+    if (!sharedUrl && !shareFailed) return;
+
+    if (sharedUrl) setPrefillUrl(sharedUrl);
+    if (shareFailed) {
+      setError(
+        (prev) =>
+          prev ??
+          "Sharing failed: the shared file could not be uploaded. Please pick it here and add tags — or share a direct image link instead.",
+      );
+    }
+    window.history.replaceState(
+      window.history.state,
+      "",
+      window.location.pathname,
+    );
+  }, []);
+
   useEffect(() => {
     const handleGlobalPaste = (e: ClipboardEvent) => {
       if (processingPaste) return;
@@ -391,12 +444,14 @@ export default function UploadPage() {
   const handleUpload = useCallback(async () => {
     setIsUploading(true);
     setError(null);
+    setDuplicateWarnings([]);
     let overallUploadSuccess = true;
 
     let itemsToProcess = fileItems.map((item) => {
-      // Min tags apply to every upload (anonymous included — the server
-      // rejects < 3 as well, so surface it here before uploading).
-      if (item.tags.length < TAG_MIN_COUNT) {
+      // Min tags apply to every upload (anonymous included - the server
+      // rejects < 3 as well, so surface it here before uploading). Premium
+      // auto-tagging generates the tags server-side, so it is exempt.
+      if (!autoTagActive && item.tags.length < TAG_MIN_COUNT) {
         overallUploadSuccess = false;
         return {
           ...item,
@@ -428,6 +483,10 @@ export default function UploadPage() {
       name: string;
     }[] = [];
 
+    // Near-duplicate warnings collected during this run. The upload is never
+    // blocked or overwritten — the user sees the warning and decides.
+    const duplicateFound: DuplicateWarning[] = [];
+
     for (const item of itemsToProcess) {
       if (item.error) continue;
 
@@ -452,6 +511,7 @@ export default function UploadPage() {
         }
         formData.append("rating", item.contentRating);
         formData.append("uploadAnonymously", String(options.uploadAnonymously));
+        formData.append("autoTag", String(autoTagActive));
         formData.append(
           "forceUploadSimilar",
           String(options.forceUploadSimilar),
@@ -544,6 +604,27 @@ export default function UploadPage() {
             type: item.type,
             name: item.name,
           });
+
+          const duplicate = data.file.duplicateOf;
+          if (duplicate && duplicate.postId !== undefined && duplicate.postId !== null) {
+            duplicateFound.push({
+              itemName: item.name,
+              newPostId: String(data.file.id),
+              original: {
+                postId: String(duplicate.postId),
+                title:
+                  typeof duplicate.title === "string" && duplicate.title.trim()
+                    ? duplicate.title
+                    : `Post #${duplicate.postId}`,
+                thumbnailUrl:
+                  typeof duplicate.thumbnailUrl === "string"
+                    ? duplicate.thumbnailUrl
+                    : "",
+                distance: Number(duplicate.distance) || 0,
+              },
+            });
+          }
+
           const failedTags: { tag: string; reason: string }[] = Array.isArray(
             data.file.tagErrors,
           )
@@ -602,6 +683,16 @@ export default function UploadPage() {
     }
 
     setIsUploading(false);
+
+    // A near-duplicate stops the silent redirect: the panel below shows both
+    // posts and lets the user continue deliberately.
+    if (duplicateFound.length > 0) {
+      setDuplicateWarnings(duplicateFound);
+      if (!overallUploadSuccess) {
+        setError("Some uploads failed. Please check the details.");
+      }
+      return;
+    }
 
     const attemptedUploadsCount =
       itemsToProcess.filter((it) => !(it as any).uploadStatus && !it.error)
@@ -697,6 +788,85 @@ export default function UploadPage() {
               </div>
             )}
 
+            {/* Near-duplicate warning — shown instead of auto-navigating away. */}
+            {duplicateWarnings.length > 0 && (
+              <div
+                role="status"
+                aria-live="polite"
+                className="rounded-xl border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/30 p-4"
+              >
+                <div className="flex items-start gap-3">
+                  <span
+                    aria-hidden="true"
+                    className="mt-0.5 inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-amber-500/20 text-sm font-bold text-amber-700 dark:text-amber-300"
+                  >
+                    !
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-semibold text-amber-800 dark:text-amber-300">
+                      Possible duplicate
+                    </p>
+                    <p className="mt-1 text-sm text-amber-900/90 dark:text-amber-200/90">
+                      Your upload was published, but it looks like content that
+                      is already on f0ck. Nothing was deleted or replaced.
+                    </p>
+                    <ul className="mt-3 space-y-2">
+                      {duplicateWarnings.map((warning) => (
+                        <li
+                          key={`${warning.newPostId}-${warning.original.postId}`}
+                          className="rounded-lg bg-white/70 dark:bg-black/20 p-3 text-sm"
+                        >
+                          <p className="text-gray-800 dark:text-gray-200 break-words">
+                            &quot;{warning.itemName}&quot; resembles{" "}
+                            {warning.original.title}
+                          </p>
+                          <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
+                            <Link
+                              href={`/post/${warning.original.postId}`}
+                              className="font-medium text-purple-700 dark:text-purple-300 underline hover:no-underline"
+                            >
+                              Original post #{warning.original.postId}
+                            </Link>
+                            <Link
+                              href={`/post/${warning.newPostId}`}
+                              className="font-medium text-purple-700 dark:text-purple-300 underline hover:no-underline"
+                            >
+                              Your upload #{warning.newPostId}
+                            </Link>
+                            <span className="text-gray-500 dark:text-gray-400">
+                              hash distance {warning.original.distance}
+                            </span>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const target =
+                            duplicateWarnings.length === 1
+                              ? `/post/${duplicateWarnings[0].newPostId}`
+                              : "/posts";
+                          router.push(target);
+                        }}
+                        className="rounded-lg bg-purple-500 px-3 py-1 text-sm font-medium text-white transition-colors hover:bg-purple-600"
+                      >
+                        Continue
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDuplicateWarnings([])}
+                        className="rounded-lg border border-amber-300 dark:border-amber-800 px-3 py-1 text-sm font-medium text-amber-800 dark:text-amber-200 transition-colors hover:bg-amber-100 dark:hover:bg-amber-900/30"
+                      >
+                        Stay here
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
             {/* Upload limits hint — shown upfront so users know constraints before uploading */}
             <div className="rounded-xl border border-purple-200/40 dark:border-purple-800/40 bg-purple-50/60 dark:bg-purple-950/30 backdrop-blur-sm p-4 text-sm">
               <p className="font-semibold text-purple-700 dark:text-purple-300 mb-1">
@@ -705,7 +875,10 @@ export default function UploadPage() {
               <ul className="list-disc list-inside space-y-0.5 text-gray-700 dark:text-gray-300">
                 <li>Images &amp; GIFs: up to 100 MB (GIFs: 10 MB free / 50 MB Premium)</li>
                 <li>Videos: up to 100 MB, max 5 min, transcoded to MP4</li>
-                <li>At least {3} tags required per upload</li>
+                <li>
+                  At least {3} tags per upload - Premium auto-tagging fills 7-8
+                  tags for you
+                </li>
                 {isPremiumOrAdmin ? (
                   <li className="text-green-600 dark:text-green-400">Premium: original video quality preserved</li>
                 ) : (
@@ -722,13 +895,22 @@ export default function UploadPage() {
                 )
               }
             />
-            <UrlInput onUrlAdd={handleUrlAdd} onImagePaste={handleFileDrop} />
+            <UrlInput
+              // Remount once when the share-target prefill arrives so the
+              // field starts with the shared URL (no effect, no auto-submit).
+              key={prefillUrl ?? "upload-url"}
+              onUrlAdd={handleUrlAdd}
+              onImagePaste={handleFileDrop}
+              initialUrl={prefillUrl ?? undefined}
+            />
             {hasFiles && (
               <>
                 <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
                   <UploadOptions
                     options={options}
                     onOptionsChange={setOptions}
+                    premium={isPremiumOrAdmin}
+                    anonymous={options.uploadAnonymously}
                   />
                   <div className="flex gap-4">
                     <button
@@ -775,6 +957,7 @@ export default function UploadPage() {
                   onSetItemError={handleSetItemError}
                   onRetry={handleRetryUpload}
                   isUploading={isUploading}
+                  autoTag={autoTagActive}
                 />
               </>
             )}

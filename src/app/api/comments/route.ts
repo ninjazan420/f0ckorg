@@ -10,7 +10,11 @@ import mongoose from "mongoose";
 import DOMPurify from "isomorphic-dompurify";
 import { NotificationService } from "@/lib/services/notificationService";
 import { CommentStatsService } from "@/lib/services/commentStatsService";
-import { findPostByAnyId, getCanonicalPostId } from "@/lib/post-id";
+import {
+  findPostByAnyId,
+  getCanonicalPostId,
+  isObjectIdString,
+} from "@/lib/post-id";
 import { resolvePostRouteId } from "@/lib/ad-token";
 import {
   canReadRating,
@@ -58,6 +62,11 @@ export async function GET(req: Request) {
     const page = parseInt(searchParams.get("page") || "1");
     const limit = Math.max(1, parseInt(searchParams.get("limit") || "10"));
     const postId = searchParams.get("postId");
+    // Single comment by id (`/api/comments?commentId=<id>`): resolved through
+    // the exact same filters as the list — status, author privacy and the
+    // parent post rating gate all still apply, so a permalink can never
+    // bypass them.
+    const commentIdParam = searchParams.get("commentId");
     // Moderation statuses are moderator/admin-only. Everyone else is pinned
     // to "approved" so pending/rejected comments can never be pulled with
     // `status=all|pending|rejected`.
@@ -97,6 +106,20 @@ export async function GET(req: Request) {
         });
       }
       query.post = post._id;
+    }
+
+    // Single-comment lookup (`?commentId=<id>`). Runs through the same
+    // status/privacy filters below, so a permalink can never widen access.
+    // A malformed id yields the same empty result shape as an unknown post.
+    if (commentIdParam !== null) {
+      const commentId = commentIdParam.trim();
+      if (!isObjectIdString(commentId)) {
+        return NextResponse.json({
+          comments: [],
+          pagination: { total: 0, pages: 0, current: page, limit },
+        });
+      }
+      query._id = commentId;
     }
 
     // Filter-Bedingungen hinzufügen

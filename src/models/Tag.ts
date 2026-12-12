@@ -1,5 +1,6 @@
 import mongoose, { Schema, Model } from "mongoose";
 import { MAX_RELATION_NAME_LENGTH } from "../lib/tag-relations";
+import { MAX_TAG_DESCRIPTION_LENGTH } from "../lib/tag-description";
 
 export type TagType = "character" | "copyright" | "artist" | "meta";
 
@@ -21,6 +22,11 @@ export interface ITag extends mongoose.Document {
   aliases: string[];
   /** Tags automatically associated when this tag is used. */
   implies: string[];
+  /**
+   * Curated plain-text wiki text (no HTML). Written only by staff through
+   * `PUT /api/tags/[id]`; empty means "no description yet".
+   */
+  description: string;
   creator: mongoose.Types.ObjectId | null;
   createdAt: Date;
   updatedAt: Date;
@@ -113,6 +119,12 @@ const TagSchema = new Schema<ITag>(
         maxlength: MAX_RELATION_NAME_LENGTH,
       },
     ],
+    description: {
+      type: String,
+      trim: true,
+      maxlength: MAX_TAG_DESCRIPTION_LENGTH,
+      default: "",
+    },
     createdAt: { type: Date, default: Date.now },
     updatedAt: { type: Date, default: Date.now },
   },

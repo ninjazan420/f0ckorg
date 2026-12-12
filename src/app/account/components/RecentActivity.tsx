@@ -5,6 +5,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { Loader2 } from "lucide-react";
 import { getImageUrlWithCacheBuster, isGiphyUrl } from "@/lib/utils";
+import { useSettings } from "@/hooks/useSettings";
 
 interface ActivityItem {
   id: string;
@@ -42,6 +43,10 @@ export function RecentActivity({
   activities,
   activityLoading,
 }: RecentActivityProps) {
+  // "Blur NSFW content" was saved in the settings but never applied to the
+  // activity thumbnails - they rendered sharp with only a small badge.
+  const { settings } = useSettings();
+  const blurNsfw = settings.blurNsfw !== false;
   // Rendering function for comment content with GIF support
   const renderCommentContent = (text: string) => {
     if (!text) return null;
@@ -157,37 +162,44 @@ export function RecentActivity({
   };
 
   // Thumbnail-Inhalte (Bild + Media/NSFW-Badges) — in Link ODER Plain-Div.
-  const thumbnail = (activity: ActivityItem) => (
-    <>
-      {activity.post.imageUrl && (
-        <div
-          className="absolute inset-0 bg-cover bg-center"
-          style={{
-            backgroundImage: `url(${getImageUrlWithCacheBuster(activity.post.imageUrl)})`,
-          }}
-        ></div>
-      )}
-      {activity.post.type === "video" && (
-        <div className="absolute inset-0 flex items-center justify-center bg-black/30">
-          <span className="text-white text-xl">▶</span>
-        </div>
-      )}
-      {activity.post.type === "gif" && (
-        <div className="absolute inset-0 flex items-center justify-center bg-black/30">
-          <span className="text-white text-xs px-1.5 py-0.5 bg-black/50 rounded">
-            GIF
-          </span>
-        </div>
-      )}
-      {activity.post.nsfw && (
-        <div className="absolute inset-0 flex items-center justify-center bg-red-500/50 group-hover:bg-red-500/30 transition-all">
-          <span className="text-white text-xs font-bold px-1 py-0.5 bg-red-600/90 rounded">
-            NSFW
-          </span>
-        </div>
-      )}
-    </>
-  );
+  const thumbnail = (activity: ActivityItem) => {
+    // Same rule as the grid/lightbox: NSFW media is covered while the visitor
+    // keeps "Blur NSFW content" enabled.
+    const blurThumb = blurNsfw && activity.post.nsfw === true;
+    return (
+      <>
+        {activity.post.imageUrl && (
+          <div
+            className={`absolute inset-0 bg-cover bg-center ${
+              blurThumb ? "blur-md scale-105" : ""
+            }`}
+            style={{
+              backgroundImage: `url(${getImageUrlWithCacheBuster(activity.post.imageUrl)})`,
+            }}
+          ></div>
+        )}
+        {activity.post.type === "video" && (
+          <div className="absolute inset-0 flex items-center justify-center bg-black/30">
+            <span className="text-white text-xl">▶</span>
+          </div>
+        )}
+        {activity.post.type === "gif" && (
+          <div className="absolute inset-0 flex items-center justify-center bg-black/30">
+            <span className="text-white text-xs px-1.5 py-0.5 bg-black/50 rounded">
+              GIF
+            </span>
+          </div>
+        )}
+        {activity.post.nsfw && (
+          <div className="absolute inset-0 flex items-center justify-center bg-red-500/50 group-hover:bg-red-500/30 transition-all">
+            <span className="text-white text-xs font-bold px-1 py-0.5 bg-red-600/90 rounded">
+              NSFW
+            </span>
+          </div>
+        )}
+      </>
+    );
+  };
 
   return (
     <div className="p-6 rounded-2xl backdrop-blur-sm bg-white/50 dark:bg-zinc-900/50 border border-zinc-200 dark:border-zinc-800">

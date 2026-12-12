@@ -5,6 +5,8 @@ import Tag from "@/models/Tag";
 import mongoose from "mongoose";
 import { guardRestrictedContentFor, resolveContentAccess } from "@/lib/content-access";
 import { rateLimitLegacy } from "@/lib/rateLimit";
+import { isVideoMedia, resolveVideoMimeType } from "@/lib/og-image";
+import { getCanonicalPostId } from "@/lib/post-id";
 
 function escapeHtml(str: string): string {
   return str
@@ -45,15 +47,15 @@ export async function GET(
     if (isObjectId) {
       post = await Post.findOne({ _id: rawId })
         .populate("author", "username")
-        .select("title description imageUrl thumbnailUrl contentRating isAnimated meta tags mediaType");
+        .select("id numericId title description imageUrl thumbnailUrl contentRating isAnimated meta tags mediaType");
     } else if (!isNaN(numericId)) {
       post = await Post.findOne({ id: numericId })
         .populate("author", "username")
-        .select("title description imageUrl thumbnailUrl contentRating isAnimated meta tags mediaType");
+        .select("id numericId title description imageUrl thumbnailUrl contentRating isAnimated meta tags mediaType");
       if (!post) {
         post = await Post.findOne({ numericId })
           .populate("author", "username")
-          .select("title description imageUrl thumbnailUrl contentRating isAnimated meta tags mediaType");
+          .select("id numericId title description imageUrl thumbnailUrl contentRating isAnimated meta tags mediaType");
       }
     }
 
@@ -88,11 +90,31 @@ export async function GET(
       );
     }
 
-    const postId = post.id || post._id.toString();
+    const postId = getCanonicalPostId(post) ?? post._id.toString();
     const siteUrl = process.env.NEXT_PUBLIC_BASE_URL || "https://f0ck.org";
     const postPageUrl = `${siteUrl}/post/${postId}`;
-    const imageUrl = getAbsoluteUrl(post.imageUrl || "");
-    const isVideo = post.mediaType === "video" || /\.(mp4|webm|mov)$/i.test(post.imageUrl || "");
+    const mediaUrl = getAbsoluteUrl(post.imageUrl || "");
+    const isVideo = isVideoMedia({
+      declared: post.meta?.isVideo,
+      mediaType: post.mediaType,
+      format: post.meta?.format,
+      url: post.imageUrl,
+    });
+    // For videos `imageUrl` is the video file: the preview image must be the
+    // generated poster, never the MP4 (fallback: the neutral default card).
+    const posterSource = isVideo
+      ? post.thumbnailUrl && post.thumbnailUrl !== post.imageUrl
+        ? post.thumbnailUrl
+        : ""
+      : post.imageUrl || "";
+    const imageUrl = posterSource
+      ? getAbsoluteUrl(posterSource)
+      : `${siteUrl}/default-og.png`;
+    const videoType = isVideo
+      ? resolveVideoMimeType({ url: post.imageUrl, format: post.meta?.format })
+      : undefined;
+    const videoWidth = Number(post.meta?.width) || 0;
+    const videoHeight = Number(post.meta?.height) || 0;
     const isAnimated = post.isAnimated || /\.gif$/i.test(post.imageUrl || "");
     const title = escapeHtml(post.title || "Untitled");
     const author = post.author ? escapeHtml(post.author.username) : "Anonymous";
@@ -109,7 +131,19 @@ export async function GET(
   <meta property="og:type" content="${isVideo ? "video.other" : "website"}">
   <meta property="og:url" content="${postPageUrl}">
   <meta property="og:image" content="${imageUrl}">
-  <meta property="og:site_name" content="f0ck.org">
+  <meta property="og:image:alt" content="${title}">
+  <meta property="og:site_name" content="f0ck.org">${
+    isVideo
+      ? `
+  <meta property="og:video" content="${mediaUrl}">
+  <meta property="og:video:secure_url" content="${mediaUrl}">
+  <meta property="og:video:type" content="${videoType}">${
+    videoWidth > 0 ? `\n  <meta property="og:video:width" content="${videoWidth}">` : ""
+  }${
+    videoHeight > 0 ? `\n  <meta property="og:video:height" content="${videoHeight}">` : ""
+  }`
+      : ""
+  }
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="${title}">
   <meta name="twitter:description" content="${description}">
@@ -199,7 +233,7 @@ export async function GET(
     <a href="${postPageUrl}" target="_blank" rel="noopener noreferrer">
       ${
         isVideo
-          ? `<video src="${imageUrl}" poster="${getAbsoluteUrl(post.thumbnailUrl || "")}" controls playsinline preload="metadata"></video>`
+          ? `<video src="${mediaUrl}" poster="${imageUrl}" controls playsinline preload="metadata"></video>`
           : `<img src="${imageUrl}" alt="${title}" loading="eager">`
       }
     </a>

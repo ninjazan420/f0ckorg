@@ -8,7 +8,7 @@ import { VideoPlayer } from "@/components/VideoPlayer";
 import { GifImage } from "@/components/GifImage";
 import { useSettings } from "@/hooks/useSettings";
 import { useContentRatingFilter } from "@/hooks/useContentRatingFilter";
-import { isRatingBlurred, isRatingVisible } from "@/lib/content-filter";
+import { useShuffleMode } from "@/hooks/useShuffleMode";
 
 interface LightboxPost {
   id: string;
@@ -206,6 +206,10 @@ export function PostLightbox({
   const neighborCache = useRef(new Map<string, LightboxPost>());
   // Dedupe in-flight navigation lookups per post id.
   const pendingNeighbours = useRef(new Map<string, Promise<NeighbourIds>>());
+  // Bumped whenever the neighbour cache is dropped (mode/filter change), so a
+  // request that was already in flight cannot write a stale neighbour pair back
+  // into the fresh cache.
+  const navGenerationRef = useRef(0);
   // Before the early return (Rules of Hooks): settings for video/GIF autoplay.
   const { settings } = useSettings();
   const prefersReducedMotion = usePrefersReducedMotion();
@@ -216,18 +220,39 @@ export function PostLightbox({
     ratings: contentRatings,
     ready: ratingsReady,
     isVisible: isRatingSelected,
-    isBlurred: isRatingRestricted,
+    isHidden: isRatingFilteredOut,
+    isBlurred: isRatingBlurredBySetting,
+    blurRestricted,
   } = useContentRatingFilter();
-  // The one post the visitor explicitly revealed. Cleared on every navigation
-  // (and on a filter change), so a reveal never carries over to another post.
-  const [revealedPostId, setRevealedPostId] = useState<string | null>(null);
+  // Shuffle mode is shared with the /posts listing: while it is on the pager
+  // asks the navigation endpoint for random neighbours instead of the
+  // chronological ones.
+  const { shuffle, ready: shuffleReady, seed } = useShuffleMode();
+  // The one reveal the visitor made, keyed by post + filter + blur policy.
+  // Keying it means a navigation, a filter change or a blur toggle can never
+  // carry a reveal over to the next render.
+  const [revealedKey, setRevealedKey] = useState<string | null>(null);
 
   const currentPost = items[currentIndex];
   const currentPostId = currentPost?.id ?? null;
-  const ratingRestricted = !ratingsReady || isRatingRestricted(currentPost?.contentRating);
-  // A blurred post is only shown after a click on its cover - never on hover,
-  // never automatically after mount or navigation.
-  const mediaHidden = ratingRestricted && revealedPostId !== currentPostId;
+  // Two independent reasons put a cover on the media:
+  //   1. the rating is filtered out (hidden) — before `ratingsReady` we assume
+  //      the worst case;
+  //   2. the rating is still selected but "Blur NSFW content" is on.
+  // The old code only tested #1 through `isBlurred()`, and `isBlurred()` is
+  // *false* for a hidden rating — so a filtered-out post rendered SHARP.
+  const ratingFilteredOut =
+    !ratingsReady || isRatingFilteredOut(currentPost?.contentRating);
+  const ratingBlurredBySetting =
+    ratingsReady && isRatingBlurredBySetting(currentPost?.contentRating);
+  const ratingRestricted = ratingFilteredOut || ratingBlurredBySetting;
+  // A restricted post is only shown after a click on its cover - never on
+  // hover, never automatically after mount or navigation. The media element is
+  // not rendered at all while covered (no CSS-blur bypass).
+  const revealKey = `${currentPostId ?? ""}:${contentRatings.join(",")}:${
+    blurRestricted ? "blur" : "plain"
+  }`;
+  const mediaHidden = ratingRestricted && revealedKey !== revealKey;
   // A gallery that was opened with neighbour ids (the post page) continues
   // beyond its own list; a self-contained gallery (e.g. a pool) never leaves
   // its own items.
@@ -260,6 +285,10 @@ export function PostLightbox({
    * Learn the neighbours of `id` from `/api/posts/<id>/navigation`.
    * Known posts resolve from the map; concurrent callers share one request.
    * A failure is NOT cached (an empty result would end the gallery).
+   *
+   * The request carries the visitor's selected ratings and - while shuffle
+   * mode is on - `shuffle=1`, so the server answers within the readable ∩
+   * selected set and picks random posts instead of chronological ones.
    */
   const ensureNeighbours = useCallback(
     async (id: string): Promise<NeighbourIds> => {
@@ -270,9 +299,17 @@ export function PostLightbox({
       if (pending) return pending;
 
       const request = (async (): Promise<NeighbourIds> => {
+        const generation = navGenerationRef.current;
         try {
+          const params = new URLSearchParams();
+          if (shuffle) params.set("shuffle", "1");
+          const selectedRatings = contentRatings.join(",");
+          if (selectedRatings) params.set("ratings", selectedRatings);
+          const query = params.toString();
           const response = await fetch(
-            `/api/posts/${encodeURIComponent(id)}/navigation`,
+            `/api/posts/${encodeURIComponent(id)}/navigation${
+              query ? `?${query}` : ""
+            }`,
           );
           if (!response.ok) return NO_NEIGHBOURS;
           const data = (await response.json()) as {
@@ -283,7 +320,9 @@ export function PostLightbox({
             prev: toNeighbourId(data?.previous),
             next: toNeighbourId(data?.next),
           };
-          rememberNeighbours(id, ids);
+          if (generation === navGenerationRef.current) {
+            rememberNeighbours(id, ids);
+          }
           return ids;
         } catch (error) {
           console.warn("Failed to load post neighbours:", error);
@@ -296,7 +335,7 @@ export function PostLightbox({
       pendingNeighbours.current.set(id, request);
       return request;
     },
-    [rememberNeighbours],
+    [contentRatings, rememberNeighbours, shuffle],
   );
 
   /** Fetch a post once; repeated visits come from the cache. */
@@ -418,6 +457,29 @@ export function PostLightbox({
   const goNext = useCallback(() => goToNeighbour("next"), [goToNeighbour]);
   const goPrev = useCallback(() => goToNeighbour("prev"), [goToNeighbour]);
 
+  // Cached neighbour ids are only valid for the mode and filter they were
+  // fetched in: the ids the caller passes in are chronological, and a rating
+  // change can invalidate every cached pair. Dropping the cache forces the next
+  // hop to ask `/navigation` again — with `?shuffle=1&ratings=…` when needed.
+  const modeKey = `${shuffle ? "shuffle" : "chronological"}:${
+    shuffle ? seed : ""
+  }:${contentRatings.join(",")}`;
+  const lastModeKeyRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!shuffleReady) return;
+    const firstRun = lastModeKeyRef.current === null;
+    if (!firstRun && lastModeKeyRef.current === modeKey) return;
+    lastModeKeyRef.current = modeKey;
+    // A page that loads with shuffle already active must not start from the
+    // chronological ids the server rendered into it - only a mode/filter change
+    // and the very first shuffle-on observation drop them.
+    if (firstRun && !shuffle) return;
+    navGenerationRef.current += 1;
+    neighbourIdsRef.current = {};
+    setNeighbourIds({});
+    pendingNeighbours.current.clear();
+  }, [modeKey, shuffle, shuffleReady]);
+
   // Keep the current post's neighbours known at all times — including when the
   // user moved onto an already loaded post instead of fetching a new one.
   useEffect(() => {
@@ -426,12 +488,6 @@ export function PostLightbox({
     if (neighbourIdsRef.current[currentPostId]) return;
     void ensureNeighbours(currentPostId);
   }, [chainEnabled, currentPostId, ensureNeighbours]);
-
-  // A reveal belongs to exactly one post and one filter state: moving on (or
-  // re-filtering) puts the cover back.
-  useEffect(() => {
-    setRevealedPostId(null);
-  }, [currentPostId, contentRatings]);
 
   // Focus contract (mount/unmount only): remember the trigger, move focus into
   // the dialog, and hand it back when the gallery closes. Kept separate from
@@ -524,19 +580,30 @@ export function PostLightbox({
     };
   }, [onClose, goNext, goPrev]);
 
-  // Preload neighbor images so prev/next feels instant. Videos and posts the
-  // rating filter excludes are skipped (no reason to pull their media).
+  // Preload neighbor images so prev/next feels instant. Videos and covered
+  // posts (filtered out, or blurred by the blur-NSFW setting) are skipped - the
+  // gallery must not download media it is not going to render.
   useEffect(() => {
+    const isCovered = (post: LightboxPost) =>
+      !ratingsReady ||
+      isRatingFilteredOut(post.contentRating) ||
+      isRatingBlurredBySetting(post.contentRating);
     const neighbors = [items[currentIndex - 1], items[currentIndex + 1]].filter(
       (post): post is LightboxPost =>
-        Boolean(post) && !post.isVideo && isRatingSelected(post.contentRating),
+        Boolean(post) && !post.isVideo && !isCovered(post),
     );
     neighbors.forEach((post) => {
       const img = new window.Image();
       img.decoding = "async";
       img.src = resolveMediaUrl(post);
     });
-  }, [currentIndex, items, isRatingSelected]);
+  }, [
+    currentIndex,
+    items,
+    ratingsReady,
+    isRatingFilteredOut,
+    isRatingBlurredBySetting,
+  ]);
 
   const handleOverlayClick = (e: React.MouseEvent) => {
     if (e.target === overlayRef.current) onClose();
@@ -598,6 +665,18 @@ export function PostLightbox({
   const mediaTransform = zoom ? "scale(2)" : undefined;
 
   const renderMedia = () => {
+    // Covered post: the media element is never created. The previous markup
+    // rendered it anyway and relied on a CSS blur + a dark overlay, so
+    // "inspect element", saving the image or a screenshot handed it over sharp.
+    if (mediaHidden) {
+      return (
+        <div className="flex h-[38vh] w-full max-w-xl items-center justify-center rounded-xl border border-dashed border-white/15 bg-white/5 sm:h-[46vh]">
+          <span className="text-[11px] uppercase tracking-[0.2em] text-white/40">
+            Media hidden
+          </span>
+        </div>
+      );
+    }
     if (isVideo) {
       return (
         <VideoPlayer
@@ -605,9 +684,10 @@ export function PostLightbox({
           thumbnailSrc={currentPost.thumbnailUrl}
           width="100%"
           height="auto"
-          controls={!mediaHidden}
-          // A covered post must not start playing on its own.
-          autoPlay={!mediaHidden && (settings.autoplayVideos ?? true)}
+          controls
+          // Unreachable while covered: a covered post returns above and never
+          // creates the player at all.
+          autoPlay={settings.autoplayVideos ?? true}
           muted={settings.muteAutoplay ?? true}
           loop
           className="max-h-[62vh] w-auto sm:max-h-[78vh]"
@@ -742,7 +822,7 @@ export function PostLightbox({
                 prefersReducedMotion
                   ? ""
                   : "transition-transform duration-150 ease-out"
-              }${mediaHidden ? " blur-2xl" : ""}`.trim()}
+              }`.trim()}
               style={
                 mediaTransform
                   ? {
@@ -757,15 +837,16 @@ export function PostLightbox({
               {renderMedia()}
             </div>
 
-            {/* Rating cover: a post outside the visitor's filter stays blurred
-                until it is explicitly revealed by a click. */}
+            {/* Rating cover: a post outside the visitor's filter - or one the
+                "blur NSFW content" setting covers - stays covered until it is
+                explicitly revealed by a click. */}
             {mediaHidden && (
               <button
                 type="button"
                 onPointerDown={(e) => e.stopPropagation()}
                 onClick={(e) => {
                   e.stopPropagation();
-                  setRevealedPostId(currentPostId);
+                  setRevealedKey(revealKey);
                 }}
                 className="absolute inset-0 z-[5] flex select-none flex-col items-center justify-center gap-2 bg-black/30 px-6 text-center focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-white"
                 aria-label={`Show ${displayName} despite the content rating filter`}
@@ -775,8 +856,10 @@ export function PostLightbox({
                 </span>
                 {ratingsReady && currentPost.contentRating && (
                   <span className="text-[11px] text-white/70">
-                    {currentPost.contentRating.toUpperCase()} is hidden by your
-                    content filter
+                    {currentPost.contentRating.toUpperCase()}{" "}
+                    {ratingFilteredOut
+                      ? "is hidden by your content filter"
+                      : "is blurred by your blur-NSFW setting"}
                   </span>
                 )}
               </button>
@@ -886,6 +969,12 @@ export function PostLightbox({
  *
  * Keeping the cards server-rendered (instead of re-rendering them client-side)
  * is what keeps the crawlable HTML byte-identical for every visitor.
+ *
+ * Blur rule: `blurNsfw && rating !== "safe" && isVisible(rating)` — the same
+ * rule as `PostGrid.shouldBlur`. The previous implementation asked
+ * `isRatingBlurred()` (which means "hidden by the filter"), so allowed
+ * `sketchy`/`unsafe` thumbnails rendered SHARP even with "Blur NSFW content"
+ * enabled.
  */
 export function ContentRatingGate({
   children,
@@ -894,7 +983,7 @@ export function ContentRatingGate({
   children: React.ReactNode;
   className?: string;
 }) {
-  const { ratings, ready } = useContentRatingFilter();
+  const { ratings, ready, isVisible, isBlurred } = useContentRatingFilter();
   const rootRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -904,7 +993,7 @@ export function ContentRatingGate({
     root.querySelectorAll<HTMLElement>("[data-content-rating]").forEach((card) => {
       const rating = card.getAttribute("data-content-rating");
       // Before the stored filter is known the server HTML stays untouched.
-      const visible = !ready || isRatingVisible(rating, ratings);
+      const visible = !ready || isVisible(rating);
 
       // `hidden` loses against Tailwind's display utilities, so hide via style.
       card.style.display = visible ? "" : "none";
@@ -916,13 +1005,13 @@ export function ContentRatingGate({
         card.setAttribute("data-rating-hidden", "true");
       }
 
-      // A rating that may only be shown covered is blurred, never sharp.
-      const blurred = ready && isRatingBlurred(rating, ratings);
+      // Allowed but NSFW: covered while "blur NSFW content" is on.
+      const blurred = ready && isBlurred(rating);
       card
         .querySelectorAll<HTMLElement>("[data-content-media]")
         .forEach((media) => media.classList.toggle("blur-md", blurred));
     });
-  }, [ratings, ready, children]);
+  }, [ratings, ready, isVisible, isBlurred, children]);
 
   return (
     <div ref={rootRef} className={className}>

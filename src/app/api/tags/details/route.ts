@@ -78,11 +78,13 @@ export async function GET(request: NextRequest) {
         Post.countDocuments(publicFilter),
       ]);
 
+    // `description` is the curated tag wiki text; always a string, never null.
     return NextResponse.json({
       tag: {
         id: tag._id.toString(),
         name: tag.name,
         type: tag.type ?? null,
+        description: typeof tag.description === "string" ? tag.description : "",
         postsCount,
         followersCount,
         newPostsToday,

@@ -16,6 +16,7 @@ import { BlogEditor } from "./BlogEditor";
 import { AdSettingsPanel } from "./AdSettingsPanel";
 import { MoneroPaymentsPanel } from "./MoneroPaymentsPanel";
 import ContactTicketsPanel from "./ContactTicketsPanel";
+import { ImageHashBlocklistPanel } from "./ImageHashBlocklistPanel";
 import Link from "next/link";
 import {
   FileText,
@@ -26,6 +27,7 @@ import {
   Shield,
   Ticket,
   Ban,
+  Fingerprint,
 } from "lucide-react";
 
 type ModTab =
@@ -35,6 +37,7 @@ type ModTab =
   | "comments"
   | "activity"
   | "actions"
+  | "hashes"
   | "banned"
   | "blog"
   | "ads"
@@ -49,6 +52,7 @@ const MOD_TABS: ModTab[] = [
   "comments",
   "activity",
   "actions",
+  "hashes",
   "banned",
   "blog",
   "ads",
@@ -137,6 +141,12 @@ export default function ModerationDashboard() {
       badge: reportStats.comments + reportStats.posts || undefined,
     },
     { id: "comments", label: "Comments", icon: <MessageSquare className="w-4 h-4" />, color: "bg-green-600" },
+    {
+      id: "hashes",
+      label: "Hash blocklist",
+      icon: <Fingerprint className="w-4 h-4" />,
+      color: "bg-purple-600",
+    },
     { id: "activity", label: "Activity", icon: <Clock className="w-4 h-4" />, color: "bg-purple-600" },
     { id: "actions", label: "Mod Tools", icon: <Shield className="w-4 h-4" />, color: "bg-blue-600" },
     { id: "banned", label: "Banned users", icon: <Ban className="w-4 h-4" />, color: "bg-red-600" },
@@ -163,6 +173,8 @@ export default function ModerationDashboard() {
         );
       case "comments":
         return <CommentModeration />;
+      case "hashes":
+        return <ImageHashBlocklistPanel />;
       case "activity":
         return <RecentActivity />;
       case "actions":

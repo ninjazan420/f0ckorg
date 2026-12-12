@@ -419,7 +419,11 @@ export default function PostContent({ postData, postId }: PostContentProps) {
       <PostModerator postId={postId} />
 
       {/* PostTagEditor component */}
-      <PostTagEditor postId={postId} initialTags={tagNames} />
+      <PostTagEditor
+        postId={postId}
+        initialTags={tagNames}
+        authorUsername={postData.author?.username}
+      />
 
       {/* Author info box */}
       {postData.author && (

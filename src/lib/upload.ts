@@ -27,6 +27,10 @@ import {
   viewerKeepsOriginalVideo,
 } from "@/lib/premium-limits";
 import {
+  isEffectivePremium,
+  type PremiumAccessUser,
+} from "@/lib/premium-entitlement";
+import {
   HARD_MAX_UPLOAD_BYTES,
   formatMegabytes,
   maxUploadBytesForTier,
@@ -40,10 +44,26 @@ import {
   tagRejectMessage,
   validateTagStructure,
 } from "@/lib/tags";
+import {
+  mergeAutoTagLabels,
+  requestAutoTagsFromBuffer,
+} from "@/lib/auto-tag";
 import { lookup } from "dns/promises";
 import { isIP } from "node:net";
 import http from "node:http";
 import https from "node:https";
+import { computeDHash, hashBands } from "@/lib/image-hash";
+import {
+  checkUploadHash,
+  type DuplicatePostMatch,
+} from "@/lib/upload-duplicates";
+import {
+  computeSpamScore,
+  type UploadSpamScore,
+  type UploadSpamSignals,
+} from "@/lib/upload-spam";
+import { isDisposableEmail } from "@/lib/disposable-email";
+import { countRecentReportsForUser } from "@/lib/upload-reports";
 
 // ---------------------------------------------------------------------------
 // SSRF protection
@@ -792,6 +812,16 @@ interface ProcessedUpload {
   uploadDate: Date;
   userId?: string;
   isVideo?: boolean;
+  /** 64-bit dHash of the stored media (null when it could not be computed). */
+  imageHash?: string | null;
+  /**
+   * Near-duplicate warning. The upload is NEVER blocked or overwritten for a
+   * near-duplicate — the client shows it as a warning instead.
+   */
+  duplicateOf?: DuplicatePostMatch | null;
+  /** 0..100 advisory spam score (see src/lib/upload-spam.ts). */
+  spamScore?: number;
+  spamReasons?: string[];
 }
 
 /**
@@ -872,12 +902,10 @@ export async function getUploaderTier(
       .select("role isPremium premium")
       .lean();
     if (!user) return { isPremium: false, keepOriginalVideoQuality: false };
-    const isPremium =
-      user.isPremium === true ||
-      user.premium?.isActive === true ||
-      user.role === "admin" ||
-      user.role === "moderator" ||
-      user.role === "premium";
+    // Billing-aware: a lapsed `endDate` revokes the perks even when the role
+    // or a stale `premium.isActive` still says premium (see
+    // `isEffectivePremium`). Staff keeps access through the same predicate.
+    const isPremium = isEffectivePremium(user as PremiumAccessUser);
     return {
       isPremium,
       keepOriginalVideoQuality: viewerKeepsOriginalVideo(
@@ -938,6 +966,7 @@ function validateUploadParams(
   tags: string[],
   userId: string | null,
   isPremium: boolean = false,
+  autoTag: boolean = false,
 ) {
   if (!file || file.length === 0) {
     throw new ApplicationError(
@@ -979,9 +1008,10 @@ function validateUploadParams(
     );
   }
 
-  // Min tags apply to every upload (anonymous and authenticated alike —
-  // all entry layers enforce the same minimum).
-  if (tags.length < TAG_MIN_COUNT) {
+  // Min tags apply to every upload (anonymous and authenticated alike -
+  // all entry layers enforce the same minimum). Premium auto-tagging is the
+  // one exception: it generates the tags itself before the post is created.
+  if (!autoTag && tags.length < TAG_MIN_COUNT) {
     throw new ApplicationError(
       `At least ${TAG_MIN_COUNT} tags are required (got ${tags.length})`,
       ErrorType.ValidationError,
@@ -1185,7 +1215,183 @@ function normalizeInputTags(tags: string[]): string[] {
   return normalized;
 }
 
+// ---------------------------------------------------------------------------
+// Upload intake heuristics (7.0.0, workstream G)
+// ---------------------------------------------------------------------------
+
+/** Files under this size are frequently tracking pixels or junk. */
+const TINY_UPLOAD_BYTES = 24 * 1024;
+/** Accounts younger than this are a (weak) spam signal. */
+const NEW_ACCOUNT_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * dHash of what is actually stored: the optimised image bytes, or the first
+ * video frame (the same frame the thumbnail uses, so a re-upload of the same
+ * video hashes identically).
+ *
+ * Hashing is best-effort by design: an undecodable file must still upload
+ * (the format was already validated) — it just does not participate in
+ * duplicate detection. The temporary frame files are always removed.
+ */
+async function computeProcessedImageHash(
+  processedFile: Buffer,
+  isVideo: boolean,
+  finalContentType: string,
+): Promise<string | null> {
+  try {
+    if (!isVideo) {
+      return await computeDHash(processedFile);
+    }
+
+    const extension = extensionForUploadContentType(finalContentType);
+    const tempSourcePath = assertPathWithinBase(
+      UPLOAD_DIRS.temp,
+      join(UPLOAD_DIRS.temp, `hashsrc_${crypto.randomBytes(16).toString("hex")}${extension}`),
+    );
+    const tempFramePath = assertPathWithinBase(
+      UPLOAD_DIRS.temp,
+      join(UPLOAD_DIRS.temp, `hashframe_${crypto.randomBytes(16).toString("hex")}.jpg`),
+    );
+
+    try {
+      await mkdir(UPLOAD_DIRS.temp, { recursive: true });
+      // ffmpeg cannot seek in a pipe for every container, so the frame is
+      // extracted from a server-named temp file (same pattern as transcoding).
+      await writeFile(tempSourcePath, processedFile);
+      await generateVideoThumbnail(tempSourcePath, tempFramePath);
+      const frame = await fs.readFile(tempFramePath);
+      return await computeDHash(frame);
+    } finally {
+      await fs.unlink(tempSourcePath).catch(() => {});
+      await fs.unlink(tempFramePath).catch(() => {});
+    }
+  } catch (error) {
+    console.warn(
+      "⚠️ Could not compute image hash (upload continues without it):",
+      error instanceof Error ? error.message : "Unknown error",
+    );
+    return null;
+  }
+}
+
+/** Number of http(s) links in the given text fragments. */
+function countLinksIn(...fragments: (string | string[] | null | undefined)[]): number {
+  const text = fragments
+    .flatMap((fragment) =>
+      Array.isArray(fragment) ? fragment : fragment ? [fragment] : [],
+    )
+    .join(" ");
+  const matches = text.match(/https?:\/\//gi);
+  return matches ? matches.length : 0;
+}
+
+/**
+ * Advisory spam score for a freshly accepted upload. Never throws and never
+ * deletes anything: a broken lookup or a missing user simply contributes no
+ * signals.
+ */
+async function evaluateUploadSpam(input: {
+  userId: string | null;
+  title: string;
+  tags: string[];
+  sourceUrl?: string;
+  duplicate: boolean;
+  storedBytes: number;
+}): Promise<UploadSpamScore> {
+  const signals: UploadSpamSignals = {
+    duplicate: input.duplicate,
+    blocklisted: false, // blocklisted uploads are refused before this point
+    linkCount: countLinksIn(input.title, input.tags, input.sourceUrl),
+    tinyFile: input.storedBytes > 0 && input.storedBytes < TINY_UPLOAD_BYTES,
+    noTags: input.tags.length === 0,
+    recentReports: 0,
+  };
+
+  if (input.userId) {
+    try {
+      const user = await User.findById(input.userId)
+        .select("email createdAt")
+        .lean();
+      if (user) {
+        signals.disposableEmail = isDisposableEmail(
+          (user as { email?: unknown }).email,
+        );
+        const createdAt = (user as { createdAt?: Date | string })
+          .createdAt;
+        if (createdAt) {
+          const created = new Date(createdAt).getTime();
+          signals.newAccount =
+            Number.isFinite(created) &&
+            Date.now() - created < NEW_ACCOUNT_WINDOW_MS;
+        }
+      }
+    } catch (error) {
+      console.warn(
+        "⚠️ Could not load uploader for spam signals (non-critical):",
+        error instanceof Error ? error.message : "Unknown error",
+      );
+    }
+
+    // Reports received on this uploader's own posts/comments in the last 30
+    // days, bounded and best-effort (see upload-reports.ts).
+    try {
+      signals.recentReports = await countRecentReportsForUser(input.userId);
+    } catch (error) {
+      console.warn(
+        "⚠️ Could not count recent reports (spam signal skipped):",
+        error instanceof Error ? error.message : "Unknown error",
+      );
+    }
+  }
+
+  return computeSpamScore(signals);
+}
+
 // Main upload processing function
+/**
+ * Small preview for the auto-tag sidecar. Images are downscaled to 512px;
+ * videos get one frame via the existing ffmpeg thumbnail helper. The temp
+ * files are always removed.
+ */
+async function buildAutoTagPreview(
+  file: Buffer,
+  isVideo: boolean,
+  contentType: string,
+): Promise<{ buffer: Buffer; mimeType: string } | null> {
+  try {
+    if (!isVideo) {
+      const buffer = await sharp(file, { animated: false })
+        .resize(512, 512, { fit: "inside", withoutEnlargement: true })
+        .jpeg({ quality: 80 })
+        .toBuffer();
+      return { buffer, mimeType: "image/jpeg" };
+    }
+
+    const token = `${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+    const ext = contentType.includes("webm")
+      ? "webm"
+      : contentType.includes("quicktime")
+        ? "mov"
+        : "mp4";
+    const input = join(UPLOAD_DIRS.temp, `autotag_${token}.${ext}`);
+    const output = join(UPLOAD_DIRS.temp, `autotag_${token}.jpg`);
+    await writeFile(input, file);
+    try {
+      await generateVideoThumbnail(input, output);
+      return { buffer: await fs.readFile(output), mimeType: "image/jpeg" };
+    } finally {
+      await fs.unlink(input).catch(() => {});
+      await fs.unlink(output).catch(() => {});
+    }
+  } catch (error) {
+    console.warn(
+      "Auto-tag preview failed (upload continues):",
+      error instanceof Error ? error.message : error,
+    );
+    return null;
+  }
+}
+
 export async function processUpload(
   file: Buffer,
   filename: string,
@@ -1194,11 +1400,21 @@ export async function processUpload(
   contentRating: ContentRating = DEFAULT_CONTENT_RATING,
   tags: string[] = [],
   uploadId?: string, // Added to track transcode progress
+  sourceUrl?: string, // Original URL for URL imports (spam link signal)
+  autoTag: boolean = false, // Premium: generate tags from the media
 ): Promise<ProcessedUpload> {
   try {
     // Check premium tier (GIF limits + video quality path)
     const tier = await getUploaderTier(userId);
     const isPremium = tier.isPremium;
+
+    if (autoTag && !isPremium) {
+      throw new ApplicationError(
+        "Auto-tagging is a Premium feature.",
+        ErrorType.ValidationError,
+        403,
+      );
+    }
 
     // Ensure contentRating is correct
     const validContentRating: ContentRating = [
@@ -1220,6 +1436,7 @@ export async function processUpload(
       normalizedTags,
       userId,
       isPremium,
+      autoTag,
     );
 
     // Check the actual file type using fileTypeFromStream (file-type v22 API)
@@ -1418,6 +1635,80 @@ export async function processUpload(
       }
     }
 
+    // ---------------------------------------------------------------------
+    // Perceptual hash + blocklist/near-duplicate gate.
+    //
+    // Runs before any post, file or user link is created, so a blocklisted
+    // upload is refused without leaving a trace. A near-duplicate is NOT
+    // refused: it is attached to the result as `duplicateOf` and shown to the
+    // uploader as a warning (the server never silently overwrites).
+    // ---------------------------------------------------------------------
+    const imageHash = await computeProcessedImageHash(
+      processedFile,
+      isVideo,
+      finalContentType,
+    );
+
+    let duplicateMatch: DuplicatePostMatch | null = null;
+    if (imageHash) {
+      try {
+        const hashCheck = await checkUploadHash(imageHash);
+        if (hashCheck.blocked) {
+          console.warn(
+            `⛔ Upload refused: hash ${imageHash} matches a blocked entry (${hashCheck.blocked.reason})`,
+          );
+          throw new ApplicationError(
+            "This file matches content that moderators blocked and cannot be published. Please upload a different file.",
+            ErrorType.AuthorizationError,
+            403,
+          );
+        }
+        duplicateMatch = hashCheck.duplicate;
+        if (duplicateMatch) {
+          console.log(
+            `ℹ️ Near-duplicate of post ${duplicateMatch.postId} (distance ${duplicateMatch.distance})`,
+          );
+        }
+      } catch (error) {
+        // A refused upload must stay refused; a broken lookup (DB/index) must
+        // not block a legitimate one.
+        if (error instanceof ApplicationError) throw error;
+        console.warn(
+          "⚠️ Duplicate/blocklist check failed (upload continues):",
+          error instanceof Error ? error.message : "Unknown error",
+        );
+      }
+    }
+
+    // Auto-tag (Premium): generate labels from the processed media BEFORE the
+    // post exists, so the normal tag pipeline persists and counts them. A
+    // failed service with too few manual tags aborts here - no half-created
+    // post, no orphan files.
+    let effectiveTags = normalizedTags;
+    if (autoTag) {
+      const preview = await buildAutoTagPreview(
+        processedFile,
+        isVideo,
+        finalContentType,
+      );
+      const suggestions = preview
+        ? await requestAutoTagsFromBuffer(preview.buffer, preview.mimeType)
+        : null;
+      if (suggestions && suggestions.length > 0) {
+        effectiveTags = mergeAutoTagLabels(
+          normalizedTags,
+          suggestions,
+          TAG_MAX_COUNT,
+        );
+      } else if (normalizedTags.length < TAG_MIN_COUNT) {
+        throw new ApplicationError(
+          "Auto-tagging could not generate tags. Please add at least 3 tags manually or try again.",
+          ErrorType.ValidationError,
+          502,
+        );
+      }
+    }
+
     // Process tags. normalizedTags is already structurally validated
     // (normalizeInputTags throws on any invalid entry).
     //
@@ -1427,11 +1718,11 @@ export async function processUpload(
     // continues with the remaining tags.
     const processedTags: string[] = [];
     const tagErrors: { tag: string; reason: string }[] = [];
-    if (normalizedTags && normalizedTags.length > 0) {
+    if (effectiveTags && effectiveTags.length > 0) {
       console.log("🏷️ Processing tags for upload:", normalizedTags);
 
       // Ensure unique tags
-      const uniqueTags = [...new Set(normalizedTags)];
+      const uniqueTags = [...new Set(effectiveTags)];
 
       for (const tagName of uniqueTags) {
         // Defensive re-validation: must never trigger (callers validate),
@@ -1523,11 +1814,22 @@ export async function processUpload(
     }
 
     // Create post - use create instead of findOneAndUpdate
-    let post;
+    let post: any;
     let retryCount = 0;
     const maxRetries = 2;
 
     const baseTitle = sanitizeTitle(filename);
+
+    // Advisory spam score: computed before the post exists so it is stored in
+    // the same write. Never blocks, never deletes — see upload-spam.ts.
+    const spam = await evaluateUploadSpam({
+      userId,
+      title: baseTitle,
+      tags: processedTags,
+      sourceUrl,
+      duplicate: Boolean(duplicateMatch),
+      storedBytes: processedFile.length,
+    });
 
     while (retryCount <= maxRetries) {
       try {
@@ -1552,6 +1854,10 @@ export async function processUpload(
               : metadata.format || "unknown",
             isVideo: isVideo,
             isAnimated: !isVideo && detectIsAnimated(metadata.format, metadata.pages),
+            imageHash: imageHash,
+            imageHashBands: imageHash ? hashBands(imageHash) : [],
+            spamScore: spam.score,
+            spamReasons: spam.reasons,
           },
         });
         break;
@@ -1678,6 +1984,11 @@ export async function processUpload(
       `Saved file paths to database: ${post.imageUrl}, ${post.thumbnailUrl}`,
     );
 
+    // Semantic search index (no-op when CLIP/Qdrant are not configured).
+    void import("@/lib/embeddings")
+      .then(({ upsertPostVector }) => upsertPostVector(post))
+      .catch(() => undefined);
+
     return {
       id: post.id,
       filename: finalFilename,
@@ -1695,6 +2006,10 @@ export async function processUpload(
       uploadDate: new Date(),
       userId: userId ?? undefined,
       isVideo: isVideo,
+      imageHash: imageHash,
+      duplicateOf: duplicateMatch,
+      spamScore: spam.score,
+      spamReasons: spam.reasons,
     };
   } catch (error) {
     // Client errors (validation: GIF size, tags, duration, ...) keep their

@@ -13,6 +13,7 @@ import {
 import Link from "next/link";
 import Image from "next/image";
 import { getImageUrlWithCacheBuster } from "@/lib/utils";
+import { formatReportAge, isPastSla } from "@/lib/report-sla";
 import { toast } from "sonner";
 
 interface ReportedPost {
@@ -25,6 +26,11 @@ interface ReportedPost {
   contentRating: string;
   createdAt: string;
   meta: any;
+  /** Age of the oldest report in hours (`null` when unknown). */
+  ageHours?: number | null;
+  /** Upload spam score (0..100) stored on the post. */
+  spamScore?: number;
+  spamReasons?: string[];
   reports: Array<{
     user: {
       username: string;
@@ -201,12 +207,40 @@ export function ReportedPosts() {
                   <h3 className="text-lg font-bold text-gray-900 dark:text-white line-clamp-1 mb-1">
                     {post.title}
                   </h3>
-                  <div className="flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
                     <span>
                       By <strong>{post.author?.username || "Anonymous"}</strong>
                     </span>
                     <span>•</span>
                     <span>{new Date(post.createdAt).toLocaleDateString()}</span>
+                    <span
+                      title="Age of the oldest report"
+                      className={`px-1.5 py-0.5 rounded text-[10px] font-bold border ${
+                        isPastSla(post.ageHours)
+                          ? "bg-red-500/15 text-red-600 dark:text-red-400 border-red-500/40"
+                          : "bg-blue-500/15 text-blue-600 dark:text-blue-400 border-blue-500/30"
+                      }`}
+                    >
+                      report {formatReportAge(post.ageHours)}
+                    </span>
+                    {(post.spamScore ?? 0) > 0 && (
+                      <span
+                        title={
+                          post.spamReasons?.length
+                            ? post.spamReasons.join(" · ")
+                            : "Upload spam score"
+                        }
+                        className={`px-1.5 py-0.5 rounded text-[10px] font-bold border ${
+                          (post.spamScore ?? 0) >= 60
+                            ? "bg-red-500/15 text-red-600 dark:text-red-400 border-red-500/40"
+                            : (post.spamScore ?? 0) >= 25
+                              ? "bg-yellow-500/15 text-yellow-700 dark:text-yellow-400 border-yellow-500/40"
+                              : "bg-gray-500/10 text-gray-600 dark:text-gray-400 border-gray-500/30"
+                        }`}
+                      >
+                        spam {post.spamScore}
+                      </span>
+                    )}
                   </div>
                 </div>
                 <Link

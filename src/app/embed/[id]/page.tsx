@@ -1,5 +1,6 @@
 import { Metadata } from "next";
 import { siteConfig, cleanPostTitle } from "@/app/metadata";
+import { resolveVideoMimeType } from "@/lib/og-image";
 import dbConnect from "@/lib/db/mongodb";
 import Post from "@/models/Post";
 import Tag from "@/models/Tag";
@@ -114,13 +115,27 @@ export async function generateMetadata({
 
   const postId = post.id;
   const postUrl = `${siteConfig.url}/post/${postId}`;
-  const imageUrl = getAbsoluteUrl(post.imageUrl);
+  const isVideo = post.isVideo;
+  // `imageUrl` is the video file for video posts — previews must use the
+  // poster (`thumbnailUrl`), otherwise `og:image` points at an MP4. When no
+  // real poster exists, the neutral default is used instead.
+  const hasPoster =
+    isVideo && !!post.thumbnailUrl && post.thumbnailUrl !== post.imageUrl;
+  const posterSource = isVideo
+    ? hasPoster
+      ? post.thumbnailUrl
+      : ""
+    : post.imageUrl;
+  const imageUrl = posterSource
+    ? getAbsoluteUrl(posterSource)
+    : `${siteConfig.url}${siteConfig.ogImage}`;
+  const videoUrl = isVideo && post.imageUrl ? getAbsoluteUrl(post.imageUrl) : undefined;
   const cleanTitle = cleanPostTitle({
     title: post.title,
     tags: post.tags?.map((t: { name: string }) => t.name),
     authorName: post.author?.username,
     postId,
-    isVideo: post.isVideo,
+    isVideo,
   });
   const description = post.description || `View "${cleanTitle}" on ${siteConfig.name}`;
 
@@ -130,18 +145,36 @@ export async function generateMetadata({
     openGraph: {
       title: cleanTitle,
       description,
-      type: "website",
+      type: isVideo ? "video.other" : "website",
       siteName: siteConfig.name,
       url: postUrl,
       images: [
         {
           url: imageUrl,
-          width: post.meta.width || 1200,
-          height: post.meta.height || 800,
+          // Real pixel size only for images; a video poster's size is unknown
+          // (declaring the video dimensions here would be a lie).
+          ...(isVideo
+            ? {}
+            : { width: post.meta.width || 1200, height: post.meta.height || 800 }),
           alt: cleanTitle,
-          type: post.isVideo ? "video/*" : "image/jpeg",
         },
       ],
+      ...(videoUrl
+        ? {
+            videos: [
+              {
+                url: videoUrl,
+                secureUrl: videoUrl,
+                type: resolveVideoMimeType({
+                  url: post.imageUrl,
+                  format: post.meta.format,
+                }),
+                ...(post.meta.width > 0 ? { width: post.meta.width } : {}),
+                ...(post.meta.height > 0 ? { height: post.meta.height } : {}),
+              },
+            ],
+          }
+        : {}),
     },
     twitter: {
       card: "summary_large_image",

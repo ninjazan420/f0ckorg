@@ -15,11 +15,14 @@ export interface PreviewImageUrlData {
 export function UrlInput({
   onUrlAdd,
   onImagePaste,
+  initialUrl,
 }: {
   onUrlAdd: (urlData: PreviewImageUrlData) => void;
   onImagePaste?: (files: File[]) => void;
+  /** Prefill (e.g. from `/upload?url=`); never auto-submits. */
+  initialUrl?: string;
 }) {
-  const [url, setUrl] = useState("");
+  const [url, setUrl] = useState(initialUrl ?? "");
   const [isImageUrl, setIsImageUrl] = useState(false);
   const [isChecking, setIsChecking] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);

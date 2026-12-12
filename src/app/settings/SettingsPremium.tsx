@@ -1,6 +1,6 @@
 import { Nickname } from "./Nickname";
 import Switch from "@/components/ui/Switch";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { useSession } from "next-auth/react";
 import { PREMIUM_TIERS } from "@/lib/stripe";
 import { PremiumUsername } from "@/components/PremiumUsername";
@@ -52,11 +52,17 @@ interface PremiumProps {
 interface SubscriptionInfo {
   isActive: boolean;
   plan: string;
+  planLabel?: string;
   tier?: string;
   startDate: string;
   endDate?: string;
   cancelAtPeriodEnd: boolean;
   subscriptionId?: string;
+  /** Live status from the subscription endpoint (7.0.0 shape). */
+  status: "active" | "cancelling" | "expired" | "none";
+  provider: "stripe" | "monero" | "staff" | null;
+  canCancel: boolean;
+  canReactivate: boolean;
 }
 
 interface ApiKeyInfo {
@@ -71,6 +77,39 @@ interface ApiKeyInfo {
 }
 
 type ApiKeyScopeOption = "read" | "full";
+
+/** Minimal shape of the normalized subscription returned by the API. */
+interface RawSubscription {
+  status: SubscriptionInfo["status"];
+  provider: SubscriptionInfo["provider"];
+  plan: string | null;
+  planLabel: string | null;
+  startedAt: string | null;
+  currentPeriodEnd: string | null;
+  cancelAtPeriodEnd: boolean;
+  canCancel: boolean;
+  canReactivate: boolean;
+}
+
+/** Normalized API subscription -> the flat shape this card renders. */
+function mapSubscription(
+  raw: RawSubscription | null | undefined,
+): SubscriptionInfo | null {
+  if (!raw) return null;
+  const plan = raw.planLabel || raw.plan || "Premium";
+  return {
+    isActive: raw.status === "active" || raw.status === "cancelling",
+    plan,
+    planLabel: raw.planLabel || undefined,
+    startDate: raw.startedAt || "",
+    endDate: raw.currentPeriodEnd || undefined,
+    cancelAtPeriodEnd: raw.cancelAtPeriodEnd || raw.status === "cancelling",
+    status: raw.status,
+    provider: raw.provider,
+    canCancel: raw.canCancel,
+    canReactivate: raw.canReactivate,
+  };
+}
 
 const SettingRow = ({
   label,
@@ -189,37 +228,46 @@ export function SettingsPremium({
     }
   };
 
+  const loadSubscription = useCallback(async () => {
+    try {
+      // The real subscription lives behind /api/user/premium (7.0.0 shape).
+      // /api/user only reports `premium` as a boolean role flag, which is
+      // why this card used to show the wrong plan and dates.
+      const res = await fetch('/api/user/premium', { cache: 'no-store' });
+      if (res.ok) {
+        const data = await res.json();
+        setSubscription(mapSubscription(data.subscription));
+      } else if (res.status !== 401) {
+        setSubscriptionError("Could not load subscription data.");
+      }
+      // 401 (not signed in) is not an error — the empty state below applies.
+    } catch (error) {
+      console.warn('Failed to fetch subscription:', error);
+      setSubscriptionError("Could not load subscription data. Check your connection and retry.");
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
-    const fetchSubscription = async () => {
-      setSubscriptionError("");
+    const fetchAvatar = async () => {
       try {
         const res = await fetch('/api/user');
         if (res.ok) {
           const data = await res.json();
-          setSubscription(data.premium ? {
-            isActive: data.premium === true || data.premium?.isActive === true,
-            plan: data.premium?.plan || 'monthly',
-            tier: data.premium?.tier,
-            startDate: data.premium?.startDate || data.createdAt,
-            endDate: data.premium?.endDate,
-            cancelAtPeriodEnd: data.premium?.cancelAtPeriodEnd || false,
-            subscriptionId: data.premium?.subscriptionId,
-          } : null);
           setUserAvatar(data.avatar || null);
-        } else if (res.status !== 401) {
-          setSubscriptionError("Could not load subscription data.");
         }
-        // 401 (not signed in) is not an error — the empty state below applies.
       } catch (error) {
-        console.warn('Failed to fetch subscription:', error);
-        setSubscriptionError("Could not load subscription data. Check your connection and retry.");
-      } finally {
-        setIsLoading(false);
+        console.warn('Failed to fetch avatar:', error);
       }
     };
-    fetchSubscription();
-    fetchApiKeys();
-  }, []);
+    // One async chain so no state update runs synchronously in the effect body.
+    (async () => {
+      await loadSubscription();
+      await fetchAvatar();
+      await fetchApiKeys();
+    })();
+  }, [loadSubscription]);
 
   const handleCreateApiKey = async () => {
     if (!newKeyName.trim() || keyLimitReached) return;
@@ -306,18 +354,23 @@ export function SettingsPremium({
   const handleCancelSubscription = async () => {
     if (!confirm('Are you sure you want to cancel your subscription? You will still have access until the end of the billing period.')) return;
     setIsProcessing(true);
+    setSubscriptionError("");
     try {
       const res = await fetch('/api/user/premium', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'cancel' }),
       });
+      const data = await res.json().catch(() => null);
       if (res.ok) {
-        const data = await res.json();
-        setSubscription(data.premium);
+        // Re-read the live state instead of trusting the POST body.
+        await loadSubscription();
+      } else {
+        setSubscriptionError(data?.error || "Could not cancel the subscription.");
       }
     } catch (error) {
       console.warn('Failed to cancel subscription:', error);
+      setSubscriptionError("Could not cancel the subscription. Check your connection and retry.");
     } finally {
       setIsProcessing(false);
     }
@@ -325,18 +378,22 @@ export function SettingsPremium({
 
   const handleReactivateSubscription = async () => {
     setIsProcessing(true);
+    setSubscriptionError("");
     try {
       const res = await fetch('/api/user/premium', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'reactivate' }),
       });
+      const data = await res.json().catch(() => null);
       if (res.ok) {
-        const data = await res.json();
-        setSubscription(data.premium);
+        await loadSubscription();
+      } else {
+        setSubscriptionError(data?.error || "Could not reactivate the subscription.");
       }
     } catch (error) {
       console.warn('Failed to reactivate subscription:', error);
+      setSubscriptionError("Could not reactivate the subscription. Check your connection and retry.");
     } finally {
       setIsProcessing(false);
     }
@@ -404,7 +461,10 @@ export function SettingsPremium({
   }));
 
   const formatDate = (dateString: string) => {
-    return new Date(dateString).toLocaleDateString('en-US', {
+    if (!dateString) return 'Unknown';
+    const date = new Date(dateString);
+    if (!Number.isFinite(date.getTime())) return 'Unknown';
+    return date.toLocaleDateString('en-US', {
       year: 'numeric',
       month: 'long',
       day: 'numeric',
@@ -437,29 +497,7 @@ export function SettingsPremium({
             <button
               onClick={() => {
                 setIsLoading(true);
-                setSubscriptionError("");
-                fetch('/api/user')
-                  .then((res) => (res.ok ? res.json() : null))
-                  .then((data) => {
-                    if (data?.premium) {
-                      setSubscription({
-                        isActive: data.premium === true || data.premium?.isActive === true,
-                        plan: data.premium?.plan || 'monthly',
-                        tier: data.premium?.tier,
-                        startDate: data.premium?.startDate || data.createdAt,
-                        endDate: data.premium?.endDate,
-                        cancelAtPeriodEnd: data.premium?.cancelAtPeriodEnd || false,
-                        subscriptionId: data.premium?.subscriptionId,
-                      });
-                      setUserAvatar(data.avatar || null);
-                    } else if (data) {
-                      setSubscription(null);
-                    } else {
-                      setSubscriptionError("Could not load subscription data.");
-                    }
-                  })
-                  .catch(() => setSubscriptionError("Could not load subscription data. Check your connection and retry."))
-                  .finally(() => setIsLoading(false));
+                loadSubscription();
               }}
               className="shrink-0 underline hover:no-underline"
             >
@@ -471,15 +509,19 @@ export function SettingsPremium({
             <div className="grid grid-cols-2 gap-3 text-sm">
               <div>
                 <span className="text-xs text-gray-500">Plan</span>
-                <div className="font-medium text-gray-900 dark:text-gray-100 capitalize">{subscription.plan}</div>
+                <div className="font-medium text-gray-900 dark:text-gray-100">{subscription.plan}</div>
               </div>
               <div>
                 <span className="text-xs text-gray-500">Status</span>
                 <div className="font-medium">
-                  {subscription.cancelAtPeriodEnd ? (
-                    <span className="text-orange-500">Cancels {subscription.endDate ? formatDate(subscription.endDate) : 'end of period'}</span>
-                  ) : (
+                  {subscription.status === "cancelling" ? (
+                    <span className="text-orange-500">Cancels {subscription.endDate ? formatDate(subscription.endDate) : 'at period end'}</span>
+                  ) : subscription.status === "expired" ? (
+                    <span className="text-red-500">Expired</span>
+                  ) : subscription.status === "active" ? (
                     <span className="text-green-500">Active</span>
+                  ) : (
+                    <span className="text-gray-500">Inactive</span>
                   )}
                 </div>
               </div>
@@ -489,8 +531,26 @@ export function SettingsPremium({
               </div>
               {subscription.endDate && (
                 <div>
-                  <span className="text-xs text-gray-500">Next billing</span>
+                  <span className="text-xs text-gray-500">
+                    {subscription.status === "cancelling"
+                      ? "Access ends"
+                      : subscription.provider === "monero"
+                        ? "Expires"
+                        : "Next billing"}
+                  </span>
                   <div className="font-medium text-gray-900 dark:text-gray-100">{formatDate(subscription.endDate)}</div>
+                </div>
+              )}
+              {subscription.provider && (
+                <div>
+                  <span className="text-xs text-gray-500">Provider</span>
+                  <div className="font-medium text-gray-900 dark:text-gray-100">
+                    {subscription.provider === "stripe"
+                      ? "Card · Stripe"
+                      : subscription.provider === "monero"
+                        ? "Monero (XMR)"
+                        : "Staff access"}
+                  </div>
                 </div>
               )}
             </div>
@@ -509,7 +569,7 @@ export function SettingsPremium({
             )}
 
             <div className="flex flex-wrap items-center gap-2 pt-1">
-              {subscription.cancelAtPeriodEnd ? (
+              {subscription.canReactivate ? (
                 <button
                   onClick={handleReactivateSubscription}
                   disabled={isProcessing}
@@ -517,7 +577,7 @@ export function SettingsPremium({
                 >
                   {isProcessing ? 'Processing...' : 'Reactivate'}
                 </button>
-              ) : (
+              ) : subscription.canCancel ? (
                 <button
                   onClick={handleCancelSubscription}
                   disabled={isProcessing}
@@ -525,6 +585,14 @@ export function SettingsPremium({
                 >
                   {isProcessing ? 'Processing...' : 'Cancel subscription'}
                 </button>
+              ) : (
+                <span className="text-xs text-gray-500 dark:text-gray-400">
+                  {subscription.provider === "monero"
+                    ? `No auto-renew — access ends ${formatDate(subscription.endDate || "")}.`
+                    : subscription.provider === "staff"
+                      ? "Provided by your staff role — nothing to cancel."
+                      : "No billing subscription to manage."}
+                </span>
               )}
               <a href="/premium" className="text-xs text-gray-500 dark:text-gray-400 underline hover:text-purple-500 ml-auto">
                 Plan details on /premium
@@ -872,46 +940,6 @@ export function SettingsPremium({
               premium: { ...prev.premium, hideAds: newVal },
             }));
           }}
-          disabled={!hasPremiumAccess}
-        />
-
-        <SettingRow
-          label="Unlimited Pools"
-          description="Create unlimited public & private pools"
-          checked={settings.premium.pools.enabled}
-          onChange={(e) =>
-            setSettings((prev) => ({
-              ...prev,
-              premium: {
-                ...prev.premium,
-                pools: {
-                  ...prev.premium.pools,
-                  enabled: e.target.checked,
-                  privatePools: e.target.checked,
-                },
-              },
-            }))
-          }
-          disabled={!hasPremiumAccess}
-        />
-
-        <SettingRow
-          label="Unlimited Tag Favorites"
-          description="Unlimited tag favorites & custom categories"
-          checked={settings.premium.tags.favorites}
-          onChange={(e) =>
-            setSettings((prev) => ({
-              ...prev,
-              premium: {
-                ...prev.premium,
-                tags: {
-                  ...prev.premium.tags,
-                  favorites: e.target.checked,
-                  customCategories: e.target.checked,
-                },
-              },
-            }))
-          }
           disabled={!hasPremiumAccess}
         />
 

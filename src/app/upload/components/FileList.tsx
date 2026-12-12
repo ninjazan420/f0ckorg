@@ -52,6 +52,8 @@ interface Props {
   onSetItemError?: (itemId: string, error: string | undefined) => void;
   onRetry: (itemId: string) => void;
   isUploading?: boolean;
+  /** Premium auto-tagging: the 3-tag minimum is generated server-side. */
+  autoTag?: boolean;
 }
 
 export function FileList({
@@ -63,6 +65,7 @@ export function FileList({
   onSetItemError,
   onRetry,
   isUploading = false,
+  autoTag = false,
 }: Props) {
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
   const [tagInputs, setTagInputs] = useState<Record<string, string>>({});
@@ -414,7 +417,11 @@ export function FileList({
                   />
                 </div>
                 <div className="text-xs text-gray-500 dark:text-gray-400">
-                  {item.tags.length < TAG_MIN_COUNT ? (
+                  {autoTag ? (
+                    <span className="text-emerald-600 dark:text-emerald-400">
+                      Tags will be generated automatically on upload
+                    </span>
+                  ) : item.tags.length < TAG_MIN_COUNT ? (
                     <span className="text-yellow-500">
                       At least {TAG_MIN_COUNT} meaningful tags required (
                       {item.tags.length}/{TAG_MIN_COUNT})

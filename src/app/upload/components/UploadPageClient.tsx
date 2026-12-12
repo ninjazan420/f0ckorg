@@ -21,6 +21,7 @@ export function UploadPageClient({ isPremium = false }: { isPremium?: boolean })
     skipDuplicate: false,
     forceUploadSimilar: false,
     uploadAnonymously: false,
+    autoTag: false,
   });
 
   const uploadItems = [

@@ -80,6 +80,14 @@ export async function DELETE(
     // Post l?schen
     await Post.findByIdAndDelete(post._id);
 
+    // Semantic search index cleanup (no-op when not configured).
+    const deletedVectorId = Number(post.id ?? post.numericId);
+    if (Number.isFinite(deletedVectorId) && deletedVectorId > 0) {
+      void import("@/lib/embeddings")
+        .then(({ deletePostVector }) => deletePostVector(deletedVectorId))
+        .catch(() => undefined);
+    }
+
     revalidatePath("/sitemap_uploads.xml");
 
     return NextResponse.json({ success: true });

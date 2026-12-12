@@ -290,17 +290,31 @@ export async function PUT(req: Request) {
     }
 
     if (privacySettings && typeof privacySettings === "object") {
-      updateFields.privacySettings = {
-        isProfilePrivate: !!privacySettings.isProfilePrivate,
-        showBio: privacySettings.showBio !== false,
-        showComments: privacySettings.showComments !== false,
-        showLikes: privacySettings.showLikes !== false,
-        showDislikes: privacySettings.showDislikes !== false,
-        showFavorites: privacySettings.showFavorites !== false,
-        showUploads: privacySettings.showUploads !== false,
-        showPools: privacySettings.showPools !== false,
-        allowSearchIndexing: privacySettings.allowSearchIndexing !== false,
-      };
+      // PARTIAL update: only the flags that were actually sent are written.
+      //
+      // Before, every missing flag was coerced to `true`. A caller that sends a
+      // single toggle (`PUT /api/user` from the profile page sends only
+      // `allowSearchIndexing`, the account form never sent `showPools`) silently
+      // re-enabled "show bio / uploads / likes / dislikes / favorites / pools" -
+      // the saved value was overwritten instead of applied.
+      const privacyUpdate: Record<string, boolean> = {};
+      const privacyKeys = [
+        "isProfilePrivate",
+        "showBio",
+        "showComments",
+        "showLikes",
+        "showDislikes",
+        "showFavorites",
+        "showUploads",
+        "showPools",
+        "allowSearchIndexing",
+      ] as const;
+      for (const key of privacyKeys) {
+        if (typeof privacySettings[key] === "boolean") {
+          privacyUpdate[`privacySettings.${key}`] = privacySettings[key];
+        }
+      }
+      Object.assign(updateFields, privacyUpdate);
     }
 
     if (displaySettings && typeof displaySettings === "object") {

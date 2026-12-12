@@ -11,21 +11,33 @@ import {
   generateDefinedTermJsonLd,
 } from "../../metadata";
 import { JsonLdScript } from "@/components/JsonLdScript";
-import { TagDetail } from "./components/TagDetail";
+import { TagDetail, type TagTopPost } from "./components/TagDetail";
 import { TagPostsGrid, type TagPostSummary } from "./components/TagPosts";
 import { notFound, permanentRedirect } from "next/navigation";
 import { startOfLocalDay, startOfLocalWeek } from "@/lib/tags-stats";
-import { normalizeTagName, decodeTagSegment } from "@/lib/tag-relations";
+import {
+  normalizeTagName,
+  decodeTagSegment,
+  selectRelatedTags,
+} from "@/lib/tag-relations";
+import { toTagMetaDescription } from "@/lib/tag-description";
 import {
   normalizeContentRating,
   ratingsQueryFilter,
   readableRatings,
   resolveContentAccess,
+  type ContentRating,
 } from "@/lib/content-access";
 import type { InitialPost } from "@/app/posts/components/PostsPage";
 
 /** Posts rendered server-side so crawlers (and users) get real content. */
 const SSR_POST_LIMIT = 24;
+
+/** Tiles in the "Top posts" strip on the tag page. */
+const TOP_POST_LIMIT = 3;
+
+/** Co-occurring tags read before the pure selector trims them to 8. */
+const RELATED_TAG_CANDIDATE_LIMIT = 12;
 
 /**
  * Fields the shared post grid (`InitialPostsGrid`) needs to render a tile
@@ -58,8 +70,47 @@ interface TagPageData {
   samplePostImage: string | null;
   items: { name: string; url: string }[];
   posts: TagPostSummary[];
+  /** All-time most liked posts of this tag, for the landing "Top posts" strip. */
+  topPosts: TagTopPost[];
+  /** Curated `Tag.relatedTags` when set, otherwise the top co-occurring tags. */
+  relatedTags: string[];
   /** Same shape `/posts` feeds into the shared grid, so both look identical. */
   initialPosts: InitialPost[];
+}
+
+/**
+ * Tags that show up most often on the same posts as `tagNames`, bounded to
+ * `limit` rows. One aggregation (never one query per tag) and the same rating
+ * scope as the post list, so a chip can never lead to an empty tag page.
+ */
+async function loadCoOccurringTags(
+  tagNames: string[],
+  ratings: readonly ContentRating[],
+  limit: number,
+): Promise<Array<{ name: string; count: number }>> {
+  if (tagNames.length === 0 || limit <= 0) return [];
+
+  const rows = await Post.aggregate([
+    {
+      $match: {
+        tags: { $in: tagNames },
+        contentRating: ratingsQueryFilter(ratings),
+      },
+    },
+    { $unwind: "$tags" },
+    // The page tag itself (and its aliases) is not a "related" tag.
+    { $match: { tags: { $nin: tagNames } } },
+    { $group: { _id: "$tags", count: { $sum: 1 } } },
+    { $sort: { count: -1, _id: 1 } },
+    { $limit: limit },
+  ]).exec();
+
+  return (rows as Array<{ _id?: unknown; count?: unknown }>)
+    .map((row) => ({
+      name: typeof row._id === "string" ? row._id : "",
+      count: typeof row.count === "number" ? row.count : 0,
+    }))
+    .filter((row) => row.name.length > 0);
 }
 
 /**
@@ -94,6 +145,7 @@ const getTagData = cache(async (name: string): Promise<TagPageData | null> => {
     // because the 18+ dialog is a client-side confirmation, not an access gate.
     // Nobody ever gets a list they cannot open; only "unsafe" is session-only.
     const access = await resolveContentAccess();
+    const viewerRatings = readableRatings(access);
     // Canonical name + slug + configured aliases: posts that still carry an
     // old spelling stay visible on the canonical page until a merge re-tags them.
     const tagNames = [
@@ -101,31 +153,63 @@ const getTagData = cache(async (name: string): Promise<TagPageData | null> => {
     ];
     const publicFilter = {
       tags: { $in: tagNames },
-      contentRating: ratingsQueryFilter(readableRatings(access)),
+      contentRating: ratingsQueryFilter(viewerRatings),
     };
     const now = new Date();
+
+    // Staff-curated relations win; only an empty list triggers the (bounded)
+    // co-occurrence aggregation below.
+    const configuredRelated: string[] = Array.isArray(tag.relatedTags)
+      ? (tag.relatedTags as unknown[]).filter(
+          (name): name is string => typeof name === "string" && name.length > 0,
+        )
+      : [];
 
     // One query for the server-rendered list, plus the real public counts.
     // "Today" and "this week" are counted from the posts themselves: the stored
     // Tag.newPostsToday / newPostsThisWeek only move when the cron runs, so a
     // tag that got posts today showed a stale 0.
-    const [recentPosts, publicPostCount, newPostsToday, newPostsThisWeek] =
-      await Promise.all([
-        Post.find(publicFilter, POST_LIST_FIELDS)
-          .sort({ createdAt: -1 })
-          .limit(SSR_POST_LIMIT)
-          .lean()
-          .exec(),
-        Post.countDocuments(publicFilter),
-        Post.countDocuments({
-          ...publicFilter,
-          createdAt: { $gte: startOfLocalDay(now) },
-        }),
-        Post.countDocuments({
-          ...publicFilter,
-          createdAt: { $gte: startOfLocalWeek(now) },
-        }),
-      ]);
+    const [
+      recentPosts,
+      publicPostCount,
+      newPostsToday,
+      newPostsThisWeek,
+      topPostRows,
+      relatedRows,
+    ] = await Promise.all([
+      Post.find(publicFilter, POST_LIST_FIELDS)
+        .sort({ createdAt: -1 })
+        .limit(SSR_POST_LIMIT)
+        .lean()
+        .exec(),
+      Post.countDocuments(publicFilter),
+      Post.countDocuments({
+        ...publicFilter,
+        createdAt: { $gte: startOfLocalDay(now) },
+      }),
+      Post.countDocuments({
+        ...publicFilter,
+        createdAt: { $gte: startOfLocalWeek(now) },
+      }),
+      // All-time favourites of this tag: most liked, then most favourited,
+      // then newest — deterministic because createdAt breaks the last tie.
+      Post.find(publicFilter, POST_LIST_FIELDS)
+        .sort({
+          "stats.likes": -1,
+          "stats.favorites": -1,
+          createdAt: -1,
+        })
+        .limit(TOP_POST_LIMIT)
+        .lean()
+        .exec(),
+      configuredRelated.length > 0
+        ? Promise.resolve([] as Array<{ name: string; count: number }>)
+        : loadCoOccurringTags(
+            tagNames,
+            viewerRatings,
+            RELATED_TAG_CANDIDATE_LIMIT,
+          ),
+    ]);
 
     const posts: TagPostSummary[] = recentPosts
       .map((post) => {
@@ -175,15 +259,30 @@ const getTagData = cache(async (name: string): Promise<TagPageData | null> => {
       .filter((post): post is InitialPost => post !== null);
 
     const samplePost = recentPosts[0];
-    const rawDescription = (tag as unknown as { description?: unknown })
-      .description;
+    const description =
+      typeof tag.description === "string" ? tag.description.trim() : "";
+
+    const topPosts: TagTopPost[] = topPostRows
+      .map((post): TagTopPost | null => {
+        const postId = getCanonicalPostId(post);
+        if (!postId) return null;
+        return {
+          id: postId,
+          title: (post.title || "").trim() || `Post #${postId}`,
+          thumbnailUrl: post.thumbnailUrl || post.imageUrl || "",
+          imageUrl: post.imageUrl || "",
+          contentRating: normalizeContentRating(post.contentRating),
+          likes: post.stats?.likes ?? 0,
+        };
+      })
+      .filter((post): post is TagTopPost => post !== null);
 
     return {
       // Slug first: /api/tags/[id] and the moderation endpoints resolve by
       // tag.id / tag.name, not by the Mongo _id.
       id: tag.id || tag._id?.toString() || tag.name,
       name: tag.name,
-      description: typeof rawDescription === "string" ? rawDescription : "",
+      description,
       type: tag.type ?? null,
       // Public count (unsafe posts excluded) — always matches the list below.
       count: publicPostCount,
@@ -193,6 +292,12 @@ const getTagData = cache(async (name: string): Promise<TagPageData | null> => {
       samplePostImage: samplePost?.imageUrl || samplePost?.thumbnailUrl || null,
       items,
       posts,
+      topPosts,
+      relatedTags: selectRelatedTags({
+        tagName: tag.name,
+        preferred: configuredRelated,
+        coOccurring: relatedRows,
+      }),
       initialPosts,
     };
   } catch (error) {
@@ -244,12 +349,15 @@ export async function generateMetadata({
 
   const title = `${formattedName} ${typeDescription} | ${tagData.count} posts | ${siteConfig.name}`;
 
-  // Create a description based on available information
-  const description = tagData.description
-    ? `${tagData.description} | ${tagData.count} posts tagged with ${tagData.name}`
+  // Meta descriptions are one line: the curated text is collapsed and capped,
+  // the counts are appended so the snippet always states what the page holds.
+  const summary = toTagMetaDescription(tagData.description, 140);
+  const description = summary
+    ? `${summary} | ${tagData.count} posts tagged with ${tagData.name}`
     : `Browse ${tagData.count} posts tagged with ${tagData.name} on ${siteConfig.name}`;
 
-  // Select a preview image - either a sample image or a fallback
+  // A sample post image when the tag has one, otherwise the generated tag card
+  // (`/api/tag-image/[name]`, 1200×630) so every tag shares a real preview.
   const imageUrl =
     tagData.samplePostImage ||
     `${process.env.NEXT_PUBLIC_BASE_URL || "https://f0ck.org"}/api/tag-image/${encodeURIComponent(tagData.name)}`;
@@ -276,23 +384,21 @@ export async function generateMetadata({
       description,
       type: "website",
       url: canonicalUrl,
-      images: tagData.samplePostImage
-        ? [
-            {
-              url: imageUrl,
-              alt: `Posts tagged with ${tagData.name}`,
-              width: 1200,
-              height: 630,
-            },
-          ]
-        : undefined,
+      images: [
+        {
+          url: imageUrl,
+          alt: `Posts tagged with ${tagData.name}`,
+          width: 1200,
+          height: 630,
+        },
+      ],
       siteName: siteConfig.name,
     },
     twitter: {
-      card: tagData.samplePostImage ? "summary_large_image" : "summary",
+      card: "summary_large_image",
       title,
       description,
-      images: tagData.samplePostImage ? [imageUrl] : undefined,
+      images: [imageUrl],
     },
     keywords: `${tagData.name}, ${tagData.type}, images, f0ck, tags`,
   };
@@ -346,6 +452,8 @@ export default async function TagPage({
         <TagDetail
           key={tagData.id}
           tagName={tagData.name}
+          topPosts={tagData.topPosts}
+          relatedTags={tagData.relatedTags}
           initialTag={{
             id: tagData.id,
             name: tagData.name,
@@ -358,10 +466,27 @@ export default async function TagPage({
           }}
         />
 
-        {/* The tag's posts, in the exact grid `/posts` uses (wrapped so the
-            personal tag blacklist filters it after mount). Renders nothing
-            for an empty tag (the header above already states the count). */}
-        <TagPostsGrid posts={tagData.initialPosts} />
+        {/* The tag's posts, grouped in one card (the personal tag blacklist
+            filters it after mount). Renders nothing for an empty tag (the
+            header above already states the count). */}
+        <section
+          aria-labelledby="tag-posts-heading"
+          className="rounded-2xl border border-zinc-200 bg-white/50 p-4 backdrop-blur-sm sm:p-6 dark:border-zinc-800 dark:bg-zinc-900/50"
+        >
+          <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+            <h2
+              id="tag-posts-heading"
+              className="text-lg font-semibold tracking-tight text-zinc-900 dark:text-zinc-50"
+            >
+              Posts tagged #{displayName}
+            </h2>
+            <span className="text-xs text-zinc-500 dark:text-zinc-400">
+              {tagData.count.toLocaleString("en-US")}{" "}
+              {tagData.count === 1 ? "post" : "posts"}
+            </span>
+          </div>
+          <TagPostsGrid posts={tagData.initialPosts} />
+        </section>
       </div>
     </>
   );

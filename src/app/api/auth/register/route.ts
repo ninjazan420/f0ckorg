@@ -3,6 +3,7 @@ import dbConnect from "@/lib/db/mongodb";
 import User from "@/models/User";
 import { rateLimitLegacy } from "@/lib/rateLimit";
 import { isValidEmail } from "@/lib/contact-validation";
+import { checkEmailReputation } from "@/lib/disposable-email";
 import { revalidatePath } from "next/cache";
 
 // Username validation regex - updated to limit to 16 characters max
@@ -87,6 +88,23 @@ export async function POST(req: Request) {
         { error: "Invalid email format" },
         { status: 400 },
       );
+    }
+
+    // Disposable inboxes are rejected: they cannot receive a password reset
+    // and are a strong signal for throwaway spam accounts. The local list is
+    // checked first; the optional remote reputation service fails open, so a
+    // provider outage never blocks a real registration.
+    if (email) {
+      const reputation = await checkEmailReputation(email);
+      if (reputation.disposable) {
+        return NextResponse.json(
+          {
+            error:
+              "Disposable email addresses are not allowed. Please use a permanent email address.",
+          },
+          { status: 400 },
+        );
+      }
     }
 
     // Check existing username

@@ -18,5 +18,18 @@
     { "name": "Posts", "short_name": "Posts", "url": "/posts", "description": "Browse posts" },
     { "name": "Pools", "short_name": "Pools", "url": "/pools", "description": "Content collections" },
     { "name": "Premium", "short_name": "Premium", "url": "/premium", "description": "Premium subscription" }
-  ]
+  ],
+  "share_target": {
+    "action": "/upload/share",
+    "method": "POST",
+    "enctype": "multipart/form-data",
+    "params": {
+      "title": "title",
+      "text": "text",
+      "url": "url",
+      "files": [
+        { "name": "file", "accept": ["image/*", "video/*"] }
+      ]
+    }
+  }
 }

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useSession } from "next-auth/react";
 import { Loader2 } from "lucide-react";
 import { Comment } from "@/app/comments/components/Comment";
+import { formatReportAge, isPastSla } from "@/lib/report-sla";
 
 interface ReportedComment {
   id: string;
@@ -11,6 +12,11 @@ interface ReportedComment {
   content: string;
   author: any;
   createdAt: string;
+  /** Age of the oldest report on this comment, in hours. */
+  ageHours?: number | null;
+  /** Spam score of the parent post (0..100). */
+  spamScore?: number;
+  spamReasons?: string[];
   post: {
     id: string;
     title: string;
@@ -178,6 +184,36 @@ export function ReportedComments() {
               Reports:{" "}
               <span className="font-medium">{comment.reports.length}</span>
             </p>
+            <div className="flex flex-wrap items-center gap-2 mt-2">
+              <span
+                title="Age of the oldest report"
+                className={`px-1.5 py-0.5 rounded text-[10px] font-bold border ${
+                  isPastSla(comment.ageHours)
+                    ? "bg-red-500/15 text-red-600 dark:text-red-400 border-red-500/40"
+                    : "bg-blue-500/15 text-blue-600 dark:text-blue-400 border-blue-500/30"
+                }`}
+              >
+                report {formatReportAge(comment.ageHours)}
+              </span>
+              {(comment.spamScore ?? 0) > 0 && (
+                <span
+                  title={
+                    comment.spamReasons?.length
+                      ? comment.spamReasons.join(" · ")
+                      : "Spam score of the parent post"
+                  }
+                  className={`px-1.5 py-0.5 rounded text-[10px] font-bold border ${
+                    (comment.spamScore ?? 0) >= 60
+                      ? "bg-red-500/15 text-red-600 dark:text-red-400 border-red-500/40"
+                      : (comment.spamScore ?? 0) >= 25
+                        ? "bg-yellow-500/15 text-yellow-700 dark:text-yellow-400 border-yellow-500/40"
+                        : "bg-gray-500/10 text-gray-600 dark:text-gray-400 border-gray-500/30"
+                  }`}
+                >
+                  post spam {comment.spamScore}
+                </span>
+              )}
+            </div>
           </div>
 
           <div className="bg-white dark:bg-gray-800 rounded-lg overflow-hidden">

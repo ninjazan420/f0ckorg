@@ -55,14 +55,6 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  const persistTheme = (newTheme: Theme) => {
-    try {
-      document.cookie = `theme=${newTheme}; path=/; max-age=31536000; SameSite=Lax`;
-    } catch {
-      /* cookie persistence is best-effort */
-    }
-  };
-
   const setTheme = (newTheme: Theme) => {
     setThemeState(newTheme);
     try {
@@ -79,7 +71,6 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       /* storage is best-effort */
     }
     applyThemeClass(newTheme);
-    persistTheme(newTheme);
     // useSettings-Instanzen sofort mitziehen (gleiche Tab braucht Events).
     try {
       window.dispatchEvent(new CustomEvent(SETTINGS_EVENT));

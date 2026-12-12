@@ -168,6 +168,20 @@ export async function GET(req: Request) {
                       name: target.name,
                     };
                   }
+                } else if (activity.targetType === "imageHash") {
+                  const { default: ImageHashBlocklist } = await import(
+                    "@/models/ImageHashBlocklist"
+                  );
+                  target = await ImageHashBlocklist.findById(activity.targetId);
+
+                  if (target) {
+                    formattedActivity.target = {
+                      id: target._id,
+                      type: "imageHash",
+                      hash: target.hash,
+                      name: target.hash,
+                    };
+                  }
                 }
 
                 // Fallback if target not found
@@ -175,6 +189,11 @@ export async function GET(req: Request) {
                   formattedActivity.target = {
                     id: activity.targetId,
                     type: activity.targetType,
+                    // Deleted blocklist entries only survive in the log
+                    // metadata, so keep the hash visible in the feed.
+                    ...(typeof activity.metadata?.hash === "string"
+                      ? { name: activity.metadata.hash }
+                      : {}),
                   };
                 }
               }

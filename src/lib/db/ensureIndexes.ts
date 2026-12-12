@@ -120,6 +120,15 @@ const POST_INDEXES: IndexInfo[] = [
     fields: { isAd: 1 },
     options: {},
   },
+  {
+    // 7.0.0 (WS-G): duplicate detection looks up band candidates with
+    // `meta.imageHashBands: { $in: [...] }` (see src/lib/upload-duplicates.ts).
+    // Same name mongoose would derive from the schema field, so a database
+    // that already has it is only re-verified, never re-created.
+    name: "meta.imageHashBands_1",
+    fields: { "meta.imageHashBands": 1 },
+    options: {},
+  },
 ];
 
 const TAG_INDEXES: IndexInfo[] = [

@@ -12,6 +12,10 @@ import {
 } from "@/lib/content-access";
 import { healTagFollowersCounts } from "@/lib/tag-counts";
 import {
+  normalizeTagDescription,
+  tagDescriptionErrorMessage,
+} from "@/lib/tag-description";
+import {
   LEADERBOARD_LIMIT,
   SAFE_TAGGED_POSTS_MATCH,
   buildActivityDays,
@@ -600,6 +604,22 @@ export function POST(req: NextRequest) {
         );
       }
 
+      // Optional wiki text — same plain-text rules as the staff update route.
+      let description = "";
+      if (body?.description !== undefined && body.description !== null) {
+        const normalized = normalizeTagDescription(body.description);
+        if (!normalized.ok) {
+          return NextResponse.json(
+            {
+              error: tagDescriptionErrorMessage(normalized.error),
+              code: normalized.error,
+            },
+            { status: 400 },
+          );
+        }
+        description = normalized.value;
+      }
+
       const ALLOWED_TYPES = ["character", "copyright", "artist", "meta"] as const;
       let type: (typeof ALLOWED_TYPES)[number] | null = null;
       if (rawType !== undefined && rawType !== null) {
@@ -634,6 +654,7 @@ export function POST(req: NextRequest) {
       const newTag = await Tag.create({
         name,
         type,
+        description,
         creator: session.user.id,
         postsCount: 0,
         newPostsToday: 0,

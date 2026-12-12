@@ -17,6 +17,26 @@ interface IPremiumInfo {
   startDate?: Date;
   endDate?: Date;
   cancelAtPeriodEnd?: boolean;
+  /**
+   * Stripe webhook bookkeeping. Historically written through the raw
+   * collection (see `src/app/api/stripe/webhook/route.ts`), so these keys
+   * existed in documents without being declared here. Declaring them makes
+   * reads, `lean()` results and `save()` writes agree. All optional with no
+   * defaults - existing stored values are left untouched.
+   */
+  stripeStatus?: string;
+  lastEventId?: string;
+  lastEventType?: string;
+  lastEventAt?: Date;
+  pendingPlan?: string;
+  pendingSubscriptionId?: string;
+  pendingSessionId?: string;
+  pendingReason?: string;
+  pendingSince?: Date;
+  /** Set by `revokePremium` when the webhook pulled access. */
+  revocationReason?: string;
+  lastInvoiceEventId?: string;
+  lastInvoiceEventAt?: Date;
   nicknameStyle?: {
     type: "solid" | "gradient" | "animated";
     value: string | string[];
@@ -368,6 +388,22 @@ const userSchema = new mongoose.Schema(
         type: Boolean,
         default: false,
       },
+      /**
+       * Stripe webhook bookkeeping (see `docs` on IPremiumInfo). Optional and
+       * default-free so adding the schema keys cannot rewrite stored values.
+       */
+      stripeStatus: { type: String },
+      lastEventId: { type: String },
+      lastEventType: { type: String },
+      lastEventAt: { type: Date },
+      pendingPlan: { type: String },
+      pendingSubscriptionId: { type: String },
+      pendingSessionId: { type: String },
+      pendingReason: { type: String },
+      pendingSince: { type: Date },
+      revocationReason: { type: String },
+      lastInvoiceEventId: { type: String },
+      lastInvoiceEventAt: { type: Date },
       nicknameStyle: {
         type: {
           type: String,

@@ -24,9 +24,14 @@ import {
   EyeOff,
 } from "lucide-react";
 import { ReportModal } from "@/components/ReportModal";
+import { ReactionBar } from "@/components/ReactionBar";
 import { parseCommentFormatting } from "@/lib/commentFormatting";
 import { CommentGifImage } from "@/components/CommentGifImage";
 import { RoleBadge } from "@/components/RoleBadge";
+import {
+  buildCommentPermalink,
+  postCommentPath,
+} from "@/lib/comment-permalink";
 
 const DEFAULT_AVATAR = "/images/defaultavatar.png";
 
@@ -102,6 +107,12 @@ interface CommentProps {
    * Kommentaren für Nicht-Staff).
    */
   allowReply?: boolean;
+  /**
+   * Deep link without a `#comment-<id>` fragment (`/comments?comment=<id>`):
+   * the comment is highlighted right away, because the id travels in the
+   * query string and the hash check below would never match.
+   */
+  highlight?: boolean;
 }
 
 function FormattingToolbar({
@@ -252,6 +263,7 @@ export function Comment({
   onEdit,
   showPostPreview = true,
   allowReply = true,
+  highlight = false,
 }: CommentProps) {
   const { data: session } = useSession();
   // Site-wide content-rating filter: media of a comment whose parent post
@@ -285,6 +297,7 @@ export function Comment({
   const [isHighlighted, setIsHighlighted] = useState(false);
   const editTextareaRef = useRef<HTMLTextAreaElement>(null);
   const [showReplyPreview, setShowReplyPreview] = useState(false);
+  const [linkCopied, setLinkCopied] = useState(false);
 
   const author = data.author || {
     id: "",
@@ -294,6 +307,47 @@ export function Comment({
   };
 
   const formattedDate = new Date(data.createdAt).toLocaleString();
+
+  // Canonical permalink for the copy button (`/comment/<id>`, falling back to
+  // the post anchor). The timestamp link keeps its in-context anchor.
+  const permalinkPath = buildCommentPermalink({
+    postId: data.post?.id || data.post?.numericId,
+    commentId: data.id,
+  });
+  const timestampHref =
+    postCommentPath({
+      postId: data.post?.id || data.post?.numericId,
+      commentId: data.id,
+    }) ?? `#comment-${data.id}`;
+
+  const handleCopyPermalink = async () => {
+    const absoluteUrl =
+      typeof window !== "undefined" && permalinkPath.startsWith("/")
+        ? `${window.location.origin}${permalinkPath}`
+        : permalinkPath;
+
+    try {
+      if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(absoluteUrl);
+      } else {
+        // Insecure contexts / older browsers: the value is short and internal,
+        // so the classic temporary-textarea copy is enough.
+        const textarea = document.createElement("textarea");
+        textarea.value = absoluteUrl;
+        textarea.setAttribute("readonly", "");
+        textarea.style.position = "fixed";
+        textarea.style.opacity = "0";
+        document.body.appendChild(textarea);
+        textarea.select();
+        document.execCommand("copy");
+        document.body.removeChild(textarea);
+      }
+      setLinkCopied(true);
+      setTimeout(() => setLinkCopied(false), 2000);
+    } catch (error) {
+      console.warn("Could not copy the comment link:", error);
+    }
+  };
 
   const getUserUrl = (username: string) => {
     if (username === "Anonymous") return "";
@@ -329,6 +383,9 @@ export function Comment({
       }
     }
   }, [data.id]);
+
+  // `highlight` (query-string deep link, no fragment) is applied straight as a
+  // class below instead of via state: no effect, no fade, no extra render.
 
   const handleStartEdit = () => {
     setEditText(data.content);
@@ -768,7 +825,7 @@ export function Comment({
           ? "bg-red-50/80 border border-red-200 dark:bg-red-950/10 dark:border-red-900/30"
           : isPending
             ? "bg-yellow-50/80 border border-yellow-200 dark:bg-yellow-950/10 dark:border-yellow-900/30"
-            : isHighlighted
+            : isHighlighted || highlight
               ? "bg-purple-50/50 dark:bg-purple-900/20 border border-purple-300 dark:border-purple-700"
               : "bg-white/80 dark:bg-gray-900/50 backdrop-blur-sm border border-gray-100 dark:border-gray-800"
       }`}
@@ -839,15 +896,22 @@ export function Comment({
             )}
             {getRoleBadge(author.role, (author as any).premium)}
             <Link
-              href={
-                data.post
-                  ? `/post/${String(data.post.id)}#comment-${data.id}`
-                  : `#comment-${data.id}`
-              }
+              href={timestampHref}
               className="text-xs text-gray-500 hover:text-purple-500"
             >
               {formattedDate}
             </Link>
+            <button
+              type="button"
+              onClick={handleCopyPermalink}
+              aria-label={
+                linkCopied ? "Comment link copied" : "Copy link to this comment"
+              }
+              title={linkCopied ? "Copied" : "Copy link"}
+              className="text-xs text-gray-500 hover:text-purple-500 transition-colors"
+            >
+              {linkCopied ? "Copied" : "Copy link"}
+            </button>
             {data.status === "pending" && (
               <span className="px-1.5 py-0.5 text-[10px] rounded bg-yellow-500/20 text-yellow-700 dark:text-yellow-300 border border-yellow-500/30">
                 Pending
@@ -1053,6 +1117,17 @@ export function Comment({
                   )}
                 </>
               )}
+            </div>
+          )}
+
+          {!isEditing && data.id && (
+            <div className="mt-1.5">
+              {/* Anonymous reactions - no account needed */}
+              <ReactionBar
+                targetType="comment"
+                targetId={data.id}
+                compact
+              />
             </div>
           )}
 

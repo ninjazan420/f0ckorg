@@ -1,3 +1,5 @@
+import { isEffectivePremium } from "@/lib/premium-entitlement";
+
 /**
  * Avatar upload policy — single source of truth for tier-based validation.
  *
@@ -30,24 +32,27 @@ export const AVATAR_PREMIUM_MIMES = [
 
 export type AvatarMime = (typeof AVATAR_PREMIUM_MIMES)[number];
 
-/** Roles that count as premium for avatar purposes. */
-const PREMIUM_ROLES = new Set(["premium", "admin", "moderator"]);
-
 export interface AvatarUserLike {
   role?: string | null;
   isPremium?: boolean | null;
-  premium?: { isActive?: boolean | null } | null;
+  premium?: {
+    isActive?: boolean | null;
+    endDate?: Date | string | number | null;
+  } | null;
 }
 
-/** True when the user may upload animated avatars. */
+/**
+ * True when the user may upload animated avatars.
+ *
+ * Billing-aware (`isEffectivePremium`): a lapsed subscription loses the perk
+ * even if the role or a stale `premium.isActive` still says premium. Staff
+ * (admin/moderator) keeps it through the same predicate.
+ */
 export function isPremiumAvatarUser(
   user: AvatarUserLike | null | undefined,
 ): boolean {
   if (!user) return false;
-  if (user.isPremium === true) return true;
-  if (user.premium?.isActive === true) return true;
-  if (user.role && PREMIUM_ROLES.has(user.role)) return true;
-  return false;
+  return isEffectivePremium(user);
 }
 
 /** True for mime types that can carry animation. */

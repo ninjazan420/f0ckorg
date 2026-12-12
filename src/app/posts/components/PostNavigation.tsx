@@ -2,6 +2,8 @@
 import Link from "next/link";
 import { useEffect, useState, useRef, useCallback } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { useShuffleMode } from "@/hooks/useShuffleMode";
+import { useContentRatingFilter } from "@/hooks/useContentRatingFilter";
 
 function isUserTypingInInput(): boolean {
   const activeElement = document.activeElement;
@@ -11,6 +13,20 @@ function isUserTypingInInput(): boolean {
     activeElement instanceof HTMLSelectElement ||
     activeElement?.getAttribute("contenteditable") === "true";
   return !!isInputField;
+}
+
+/** `{ id } | null` neighbour node of the navigation payload. */
+function toNeighbourId(value: unknown): string | null {
+  if (!value || typeof value !== "object") return null;
+  const id = (value as { id?: unknown }).id;
+  if (typeof id === "string" && id.trim()) return id.trim();
+  if (typeof id === "number" && Number.isFinite(id)) return String(id);
+  return null;
+}
+
+interface RandomNeighbours {
+  prev: string | null;
+  next: string | null;
 }
 
 interface PostNavigationProps {
@@ -25,9 +41,60 @@ export function PostNavigation({
   previousPostId,
 }: PostNavigationProps) {
   const router = useRouter();
+  // Shuffle mode: the top arrows must land on random posts too, not on the
+  // chronological neighbours the server rendered. The random pair is fetched on
+  // mount / post change; the server ids stay the fallback until it arrives.
+  const { shuffle, ready: shuffleReady, seed } = useShuffleMode();
+  const { ratings } = useContentRatingFilter();
+  const [randomFor, setRandomFor] = useState<
+    (RandomNeighbours & { key: string }) | null
+  >(null);
+  const ratingKey = ratings.join(",");
+  // A random pair belongs to one post + filter + seed. Keying it (instead of
+  // resetting it in an effect) means the previous post's random ids are never
+  // applied to the next one.
+  const randomKey = `${currentId}:${ratingKey}:${seed}`;
 
-  const prevHref = previousPostId ? `/post/${previousPostId}` : undefined;
-  const nextHref = nextPostId ? `/post/${nextPostId}` : undefined;
+  useEffect(() => {
+    if (!shuffleReady || !shuffle) return;
+
+    let cancelled = false;
+    const params = new URLSearchParams({ shuffle: "1" });
+    if (ratingKey) params.set("ratings", ratingKey);
+
+    fetch(
+      `/api/posts/${encodeURIComponent(currentId)}/navigation?${params.toString()}`,
+    )
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data) => {
+        if (cancelled || !data) return;
+        setRandomFor({
+          key: randomKey,
+          prev: toNeighbourId(data.previous),
+          next: toNeighbourId(data.next),
+        });
+      })
+      .catch(() => {
+        // Keep the server-rendered (chronological) ids as the fallback.
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [currentId, randomKey, ratingKey, seed, shuffle, shuffleReady]);
+
+  const randomNeighbours =
+    shuffleReady && shuffle && randomFor?.key === randomKey ? randomFor : null;
+  const shuffleActive = randomNeighbours !== null;
+  const effectivePreviousId = shuffleActive
+    ? randomNeighbours?.prev ?? null
+    : previousPostId ?? null;
+  const effectiveNextId = shuffleActive
+    ? randomNeighbours?.next ?? null
+    : nextPostId ?? null;
+
+  const prevHref = effectivePreviousId ? `/post/${effectivePreviousId}` : undefined;
+  const nextHref = effectiveNextId ? `/post/${effectiveNextId}` : undefined;
 
   const [swipeOffset, setSwipeOffset] = useState(0);
   const [swipeDirection, setSwipeDirection] = useState<"left" | "right" | null>(null);
@@ -133,7 +200,7 @@ export function PostNavigation({
           transition: swipeOffset === 0 ? "transform 0.2s ease-out" : "none",
         }}
       >
-        {previousPostId ? (
+        {effectivePreviousId ? (
           <Link
             href={prevHref!}
             onClick={() => window.scrollTo({ top: 0, behavior: "instant" })}
@@ -153,7 +220,7 @@ export function PostNavigation({
           Back to Posts
         </Link>
 
-        {nextPostId ? (
+        {effectiveNextId ? (
           <Link
             href={nextHref!}
             onClick={() => window.scrollTo({ top: 0, behavior: "instant" })}

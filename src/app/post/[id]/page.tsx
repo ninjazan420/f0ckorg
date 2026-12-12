@@ -5,6 +5,7 @@ import { RelatedPosts } from "../../posts/components/RelatedPosts";
 import { Metadata } from "next";
 import Link from "next/link";
 import { siteConfig, generatePostMetadata, cleanPostTitle } from "../../metadata";
+import { isVideoMedia, selectPostOgImage } from "@/lib/og-image";
 import dbConnect from "@/lib/db/mongodb";
 import Post from "@/models/Post";
 import Tag from "@/models/Tag";
@@ -392,66 +393,6 @@ function toInitialPost(post: PostPageData): PostData {
   };
 }
 
-// Add this function to check for comment fragments
-async function checkForCommentFragment(
-  id: string,
-  url: string,
-): Promise<{ commentData: any; commentFragment: string | null }> {
-  const match = url.match(/#comment-([a-f0-9]+)/i);
-  const commentFragment = match ? match[0] : null;
-  const commentId = match ? match[1] : null;
-
-  if (!commentId) {
-    return { commentData: null, commentFragment };
-  }
-
-  try {
-    await dbConnect();
-
-    // Same route-id resolution as the page: `ad-<token>`, bare ad tokens,
-    // numeric ids and ObjectIds.
-    const resolvedId = resolvePostLookupId(id);
-    if (resolvedId === null) return { commentData: null, commentFragment };
-
-    // Kanonischer Lookup: id → numericId → _id (zentraler Helper)
-    const post = await findPostByAnyId(Post, resolvedId, (q: unknown) =>
-      (q as { select: (s: string) => unknown }).select("_id"),
-    );
-
-    if (!post) {
-      return { commentData: null, commentFragment };
-    }
-
-    const comment = await Comment.findOne({
-      _id: commentId,
-      post: post._id,
-      status: "approved",
-    }).populate("author", "username avatar");
-
-    if (!comment) {
-      return { commentData: null, commentFragment };
-    }
-
-    return {
-      commentData: {
-        id: comment._id.toString(),
-        content: comment.content,
-        author: comment.author
-          ? {
-              username: comment.author.username || "anonymous",
-              avatar: comment.author.avatar,
-            }
-          : { username: "anonymous", avatar: null },
-        createdAt: comment.createdAt,
-      },
-      commentFragment,
-    };
-  } catch (error) {
-    console.warn("Error fetching comment fragment:", error);
-    return { commentData: null, commentFragment };
-  }
-}
-
 // Function to check if a post exists (kanonisch: id → numericId → _id)
 async function checkPostExists(id: number | string): Promise<boolean> {
   try {
@@ -500,7 +441,7 @@ function narrowReadableRatings(
 }
 
 // Function to find next and previous posts (respects content rating filter)
-async function getAdjacentPosts(currentId: string, contentRating?: string) {
+async function getAdjacentPosts(currentId: string, ratingSelection?: string) {
   try {
     await dbConnect();
 
@@ -525,11 +466,13 @@ async function getAdjacentPosts(currentId: string, contentRating?: string) {
 
     // Rating filter: the readable set comes from the one policy source
     // (`readableRatings()` — safe + sketchy for anonymous visitors, + unsafe
-    // for a session or API key). `?contentRating=` can narrow that set, never
-    // widen it, so prev/next can never point at a post the caller may not read
-    // (which would render the sign-in gate instead of the media).
+    // for a session or API key). The visitor's own selection (`?ratings=` or
+    // the legacy `?contentRating=`; the browser filter lives in localStorage,
+    // so the client echoes it into the URL) can narrow that set, never widen
+    // it, so prev/next can never point at a post the caller may not read or has
+    // filtered out.
     const readable = readableRatings(await getRequestAccess());
-    const effectiveRatings = narrowReadableRatings(readable, contentRating);
+    const effectiveRatings = narrowReadableRatings(readable, ratingSelection);
 
     // Ads are excluded from neighbour navigation, exactly like the related
     // posts / navigation queries.
@@ -623,16 +566,32 @@ export async function generateMetadata({
   // Gated (the caller may not read this rating): never leak the post media
   // into OG/Twitter previews, and mark the page noindex. The body renders the
   // gate (same markup for crawlers and anonymous humans).
-  const showOgImage =
-    !gated && postData.contentRating !== "unsafe" && !!postData.imageUrl;
-  const ogImageUrl = postData.isVideo
-    ? getAbsoluteImageUrl(postData.thumbnailUrl || postData.imageUrl)
-    : getAbsoluteImageUrl(postData.imageUrl);
-  const imageUrl = showOgImage
-    ? ogImageUrl
-    : `${siteConfig.url}${siteConfig.ogImage}`;
+  const readable = !gated && postData.contentRating !== "unsafe";
+  // Video detection also covers legacy posts that only carry an `.mp4`/
+  // `.webm`/`.mov` URL (no `meta.isVideo`), because those still deserve an
+  // inline player preview.
+  const isVideo = isVideoMedia({
+    declared: postData.isVideo,
+    format: postData.meta.format,
+    url: postData.imageUrl,
+  });
+  // Per-post OG card for readable posts; the neutral default for gated ones
+  // (the card route re-checks the read policy, this only keeps media out of
+  // the HTML head).
+  const ogSelection = selectPostOgImage({ postId, readable });
+  const selectedImageUrl = getAbsoluteImageUrl(ogSelection.path);
+  // A video keeps its real poster as `og:image`: scrapers use it as the
+  // player poster, a rendered card would replace the actual frame. The
+  // fallback chain in `loadPostData` can make `thumbnailUrl` identical to the
+  // video URL — that would put an MP4 into `og:image`, so it is skipped.
+  const posterUrl =
+    postData.thumbnailUrl && postData.thumbnailUrl !== postData.imageUrl
+      ? getAbsoluteImageUrl(postData.thumbnailUrl)
+      : undefined;
+  const imageUrl =
+    readable && isVideo ? posterUrl || selectedImageUrl : selectedImageUrl;
   const videoUrl =
-    showOgImage && postData.isVideo
+    readable && isVideo && postData.imageUrl
       ? getAbsoluteImageUrl(postData.imageUrl)
       : undefined;
   const postUrl = `${siteConfig.url}/post/${postId}`;
@@ -650,7 +609,11 @@ export async function generateMetadata({
     createdAt,
     updatedAt: createdAt,
     contentRating: postData.contentRating,
-    isVideo: postData.isVideo,
+    isVideo,
+    // Real container/dimensions for `og:video:type` + width/height.
+    videoFormat: postData.meta.format || undefined,
+    videoWidth: postData.meta.width || undefined,
+    videoHeight: postData.meta.height || undefined,
   });
 
   return gated
@@ -669,8 +632,16 @@ export default async function PostPage({
   const resolvedSearchParams = await searchParams;
   const id = resolvedParams.id;
 
-  const contentRating = resolvedSearchParams.contentRating as string | undefined;
-  const adjacentPosts = await getAdjacentPosts(id, contentRating);
+  // The visitor's rating selection is device-local (localStorage). The client
+  // echoes it into the URL (`?ratings=`) when it needs server-rendered
+  // neighbours; the legacy `?contentRating=` single value still works. Without
+  // either, the full readable set is used (crawler/default behaviour).
+  const ratingParam =
+    resolvedSearchParams.ratings ?? resolvedSearchParams.contentRating;
+  const ratingSelection = Array.isArray(ratingParam)
+    ? ratingParam.join(",")
+    : ratingParam;
+  const adjacentPosts = await getAdjacentPosts(id, ratingSelection);
 
   const { postData, gated } = await getPostGate(id);
 

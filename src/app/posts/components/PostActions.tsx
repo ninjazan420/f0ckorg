@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { toast } from "react-hot-toast";
+import { ReactionBar } from "@/components/ReactionBar";
 
 interface PostActionsProps {
   postId: string;
@@ -136,35 +137,41 @@ export function PostActions({
   };
 
   return (
-    <div className="flex justify-between items-center p-4 bg-gray-50 dark:bg-gray-800/50 rounded-xl">
-      <div className="flex space-x-4">
-        <button
-          onClick={handleLike}
-          disabled={isProcessing}
-          aria-label={liked ? `Unlike post, ${likeCount} likes` : `Like post, ${likeCount} likes`}
-          className={`flex items-center gap-2 px-3 py-2 rounded-lg transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-500 ${
-            liked
-              ? "bg-blue-100 dark:bg-blue-900/20 text-blue-600 dark:text-blue-300"
-              : "bg-white/50 dark:bg-gray-700/50 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700"
-          }`}
-        >
-          <span className="text-lg" aria-hidden="true">{liked ? "👍" : "👍"}</span>
-          <span aria-hidden="true">{likeCount}</span>
-        </button>
+    <div className="flex flex-wrap justify-between items-center gap-3 p-4 bg-gray-50 dark:bg-gray-800/50 rounded-xl">
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="flex space-x-4">
+          <button
+            onClick={handleLike}
+            disabled={isProcessing}
+            aria-label={liked ? `Unlike post, ${likeCount} likes` : `Like post, ${likeCount} likes`}
+            className={`flex items-center gap-2 px-3 py-2 rounded-lg transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-500 ${
+              liked
+                ? "bg-blue-100 dark:bg-blue-900/20 text-blue-600 dark:text-blue-300"
+                : "bg-white/50 dark:bg-gray-700/50 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700"
+            }`}
+          >
+            <span className="text-lg" aria-hidden="true">{liked ? "👍" : "👍"}</span>
+            <span aria-hidden="true">{likeCount}</span>
+          </button>
 
-        <button
-          onClick={handleFavorite}
-          disabled={isProcessing}
-          aria-label={favorited ? `Remove from favorites, ${favoriteCount} favorites` : `Add to favorites, ${favoriteCount} favorites`}
-          className={`flex items-center gap-2 px-3 py-2 rounded-lg transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-500 ${
-            favorited
-              ? "bg-yellow-100 dark:bg-yellow-900/20 text-yellow-600 dark:text-yellow-300"
-              : "bg-white/50 dark:bg-gray-700/50 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700"
-          }`}
-        >
-          <span className="text-lg" aria-hidden="true">{favorited ? "⭐" : "☆"}</span>
-          <span aria-hidden="true">{favoriteCount}</span>
-        </button>
+          <button
+            onClick={handleFavorite}
+            disabled={isProcessing}
+            aria-label={favorited ? `Remove from favorites, ${favoriteCount} favorites` : `Add to favorites, ${favoriteCount} favorites`}
+            className={`flex items-center gap-2 px-3 py-2 rounded-lg transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-500 ${
+              favorited
+                ? "bg-yellow-100 dark:bg-yellow-900/20 text-yellow-600 dark:text-yellow-300"
+                : "bg-white/50 dark:bg-gray-700/50 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700"
+            }`}
+          >
+            <span className="text-lg" aria-hidden="true">{favorited ? "⭐" : "☆"}</span>
+            <span aria-hidden="true">{favoriteCount}</span>
+          </button>
+        </div>
+
+        {/* Anonymous reactions (7.0.0 WS F) — independent of like/favorite:
+            no account required, one reaction per kind per visitor. */}
+        <ReactionBar targetType="post" targetId={postId} />
       </div>
 
       <div className="text-sm text-gray-600 dark:text-gray-300">

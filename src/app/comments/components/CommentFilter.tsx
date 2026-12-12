@@ -2,6 +2,9 @@
 
 import { useState, useEffect, useRef } from "react";
 import { useSearchParams, useRouter, usePathname } from "next/navigation";
+import {
+  parseCommentDeepLink,
+} from "@/lib/comment-permalink";
 
 interface FilterProps {
   filters: {
@@ -77,11 +80,27 @@ export function CommentFilter({
     if (newFilters.minLikes > 0)
       params.set("min_likes", newFilters.minLikes.toString());
 
+    // Deep links survive a filter edit, so the shared URL keeps pointing at
+    // the same comment/post after refining the search.
+    const deepLink = parseCommentDeepLink(searchParams);
+    if (deepLink.commentId) params.set("comment", deepLink.commentId);
+    if (deepLink.postId) params.set("post", deepLink.postId);
+
     // Update URL
     router.push(`${pathname}?${params.toString()}`, { scroll: false });
 
     // Notify parent component
     onFilterChange(newFilters);
+  };
+
+  // Deep links are addressable on their own: drop one chip without touching
+  // the other params, so the URL keeps round-tripping.
+  const deepLink = parseCommentDeepLink(searchParams);
+  const clearDeepLinkParam = (key: "comment" | "post") => {
+    const params = new URLSearchParams(searchParams.toString());
+    params.delete(key);
+    const query = params.toString();
+    router.push(query ? `${pathname}?${query}` : pathname, { scroll: false });
   };
 
   return (
@@ -183,6 +202,49 @@ export function CommentFilter({
               />
             </div>
           </div>
+        </div>
+      )}
+
+      {/* Active deep link (`?comment=<id>` / `?post=<id>`) */}
+      {(deepLink.commentId || deepLink.postId) && (
+        <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
+          <span className="text-gray-500 dark:text-gray-400">Deep link:</span>
+          {deepLink.commentId && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-purple-100 px-2 py-1 text-purple-700 dark:bg-purple-900/30 dark:text-purple-300">
+              Comment {deepLink.commentId.slice(-6)}
+              <button
+                type="button"
+                onClick={() => clearDeepLinkParam("comment")}
+                aria-label="Remove comment deep link"
+                className="ml-0.5 hover:text-purple-900 dark:hover:text-purple-100"
+              >
+                ×
+              </button>
+            </span>
+          )}
+          {deepLink.postId && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-purple-100 px-2 py-1 text-purple-700 dark:bg-purple-900/30 dark:text-purple-300">
+              Post #{deepLink.postId}
+              <button
+                type="button"
+                onClick={() => clearDeepLinkParam("post")}
+                aria-label="Remove post deep link"
+                className="ml-0.5 hover:text-purple-900 dark:hover:text-purple-100"
+              >
+                ×
+              </button>
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              if (deepLink.commentId) clearDeepLinkParam("comment");
+              if (deepLink.postId) clearDeepLinkParam("post");
+            }}
+            className="text-gray-500 hover:text-purple-500 dark:text-gray-400"
+          >
+            Show all comments
+          </button>
         </div>
       )}
     </div>

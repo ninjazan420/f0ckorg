@@ -1,4 +1,5 @@
 import { Metadata } from "next";
+import { resolveVideoMimeType } from "@/lib/og-image";
 
 export const siteConfig = {
   name: "f0ck.org",
@@ -97,6 +98,15 @@ export function generatePostMetadata(post: {
   updatedAt?: string;
   contentRating?: string;
   isVideo?: boolean;
+  /** Stored container format ("mp4" | "webm" | "mov") of the video file. */
+  videoFormat?: string;
+  /** Explicit `og:video:type`; derived from `videoFormat`/`videoUrl` if absent. */
+  videoType?: string;
+  videoWidth?: number;
+  videoHeight?: number;
+  /** Real pixel size of `imageUrl` when the caller knows it (optional). */
+  imageWidth?: number;
+  imageHeight?: number;
 }): Metadata {
   // Never use a raw filename or URL-derived string as the title — fall back
   // to the tags and the uploader, which is what Google/Bing and social
@@ -140,6 +150,32 @@ export function generatePostMetadata(post: {
       ? post.imageUrl
       : `${siteConfig.url}${post.imageUrl}`
     : `${siteConfig.url}${siteConfig.ogImage}`;
+  // Inline playback (Telegram/Discord/X) needs the full `og:video` set:
+  // url + secure_url + type, plus width/height when the upload stored them.
+  const videoMimeType =
+    post.isVideo && post.videoUrl
+      ? post.videoType ||
+        resolveVideoMimeType({ url: post.videoUrl, format: post.videoFormat })
+      : undefined;
+  // Declared `og:image` size: exact for the rendered card (1200x630), the real
+  // pixel size when the caller knows both dimensions, and omitted for a video
+  // poster whose size the upload pipeline does not store (a wrong size
+  // letterboxes the preview).
+  const hasExplicitImageSize =
+    !!post.imageWidth &&
+    post.imageWidth > 0 &&
+    !!post.imageHeight &&
+    post.imageHeight > 0;
+  const imageWidth = hasExplicitImageSize
+    ? post.imageWidth
+    : post.isVideo
+      ? undefined
+      : 1200;
+  const imageHeight = hasExplicitImageSize
+    ? post.imageHeight
+    : post.isVideo
+      ? undefined
+      : 630;
 
   return {
     title: { absolute: title },
@@ -154,17 +190,25 @@ export function generatePostMetadata(post: {
       images: [
         {
           url: imageUrl,
-          width: 1200,
-          height: 630,
+          ...(imageWidth && imageHeight
+            ? { width: imageWidth, height: imageHeight }
+            : {}),
           alt: cleanTitle,
         },
       ],
-      ...(post.isVideo && post.videoUrl
+      ...(post.isVideo && post.videoUrl && videoMimeType
         ? {
             videos: [
               {
                 url: post.videoUrl,
-                type: "video/mp4",
+                secureUrl: post.videoUrl,
+                type: videoMimeType,
+                ...(post.videoWidth && post.videoWidth > 0
+                  ? { width: post.videoWidth }
+                  : {}),
+                ...(post.videoHeight && post.videoHeight > 0
+                  ? { height: post.videoHeight }
+                  : {}),
               },
             ],
           }

@@ -9,6 +9,8 @@ import { revalidatePath } from "next/cache";
 import { generateAdToken } from "@/lib/ad-token";
 import { viewerHidesAds } from "@/lib/premium-limits";
 import { toPublicAuthor } from "@/lib/public-post";
+import { parseShuffleSeed } from "@/lib/shuffle";
+import { reorderByShuffleOrder, shuffleIdSlice } from "@/lib/shuffle-page";
 import {
   CONTENT_RATINGS,
   canReadRating,
@@ -48,6 +50,60 @@ function mergeIdConstraint(query: any, ids: any[]) {
         cleanIds.some((next: any) => String(next) === String(id)),
       )
     : cleanIds;
+}
+
+/**
+ * One page of the deterministic shuffle order.
+ *
+ * Mongo cannot `skip`/`limit` a computed order, so the matching post ids (plus
+ * the pin flag) are loaded first, `shuffleIdSlice()` picks the page window and
+ * only that slice is fetched back - in slice order - with the same projection
+ * and author populate as the sorted query. Same seed + same id set => same
+ * order, so pages never overlap and infinite scroll stays append-only.
+ */
+async function loadShuffledPage(
+  filter: any,
+  offset: number,
+  limit: number,
+  seed: number,
+): Promise<any[]> {
+  const candidates = await Post.find({ ...filter, isAd: { $ne: true } })
+    .select({ id: 1, isPinned: 1, _id: 0 })
+    .lean()
+    .exec();
+
+  const pageIds = shuffleIdSlice(candidates as any, seed, offset, limit);
+  if (pageIds.length === 0) return [];
+
+  const docs = await Post.find({
+    ...filter,
+    isAd: { $ne: true },
+    id: { $in: pageIds },
+  })
+    .select({
+      id: 1,
+      title: 1,
+      imageUrl: 1,
+      thumbnailUrl: 1,
+      stats: 1,
+      contentRating: 1,
+      meta: 1,
+      author: 1,
+      mediaType: 1,
+      hasAudio: 1,
+      isPinned: 1,
+      isAd: 1,
+      createdAt: 1,
+      tags: 1,
+      _id: 0,
+    })
+    .populate(
+      "author",
+      "username avatar role premium.isActive premium.endDate premium.nicknameStyle premium.avatarFrame premium.font",
+    )
+    .exec();
+
+  return reorderByShuffleOrder(docs as any, pageIds);
 }
 
 /**
@@ -228,6 +284,9 @@ export async function GET(req: Request) {
     const sortBy = url.searchParams.get("sortBy") || "newest";
     const contentRating = url.searchParams.getAll("contentRating");
     const tags = url.searchParams.getAll("tag");
+    // `/posts` shuffle mode. Missing or invalid seed => normal sorted view, so
+    // an old client (or a hand-edited URL) can never get a half-shuffled list.
+    const shuffleSeed = parseShuffleSeed(url.searchParams.get("shuffleSeed"));
 
     console.log("API received tag parameters:", tags);
 
@@ -549,32 +608,39 @@ export async function GET(req: Request) {
     // Adjust limit for normal posts to make room for ads
     const normalPostsLimit = limit - adsPerPage;
 
-    // Get normal posts (excluding ads) with adjusted limit
-    const normalPosts = await Post.find({ ...query, isAd: { $ne: true } })
-      .select({
-        id: 1,
-        title: 1,
-        imageUrl: 1,
-        thumbnailUrl: 1,
-        stats: 1,
-        contentRating: 1,
-        meta: 1,
-        author: 1,
-        mediaType: 1,
-        hasAudio: 1,
-        isPinned: 1,
-        isAd: 1,
-        createdAt: 1,
-        tags: 1,
-        _id: 0,
-      })
-      .populate(
-        "author",
-        "username avatar role premium.isActive premium.endDate premium.nicknameStyle premium.avatarFrame premium.font",
-      )
-      .sort({ isPinned: -1, ...sortOptions }) // Pinned posts first
-      .skip(offset)
-      .limit(normalPostsLimit);
+    // Get normal posts (excluding ads) with adjusted limit.
+    // With a shuffle seed the page comes from the deterministic in-memory
+    // order (pinned first, then the seeded key) instead of the database sort;
+    // offset/limit keep their meaning, so page N = page N of the shuffled
+    // order and rows stay stable while the visitor pages through.
+    const normalPosts =
+      shuffleSeed !== null
+        ? await loadShuffledPage(query, offset, normalPostsLimit, shuffleSeed)
+        : await Post.find({ ...query, isAd: { $ne: true } })
+            .select({
+              id: 1,
+              title: 1,
+              imageUrl: 1,
+              thumbnailUrl: 1,
+              stats: 1,
+              contentRating: 1,
+              meta: 1,
+              author: 1,
+              mediaType: 1,
+              hasAudio: 1,
+              isPinned: 1,
+              isAd: 1,
+              createdAt: 1,
+              tags: 1,
+              _id: 0,
+            })
+            .populate(
+              "author",
+              "username avatar role premium.isActive premium.endDate premium.nicknameStyle premium.avatarFrame premium.font",
+            )
+            .sort({ isPinned: -1, ...sortOptions }) // Pinned posts first
+            .skip(offset)
+            .limit(normalPostsLimit);
 
     // Start with normal posts
     const mixedPosts = [...normalPosts];

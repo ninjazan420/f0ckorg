@@ -62,6 +62,41 @@ export function isChristmasMode(now: number = Date.now()): boolean {
   return getAdventState(now).active;
 }
 
+/* --- 7.0.0 anniversary skin --------------------------------------------- */
+
+export type SeasonalMode = "advent" | "anniversary" | null;
+
+/**
+ * 2026-12-12 00:00 Europe/Berlin. Berlin is UTC+1 in December (no DST), the
+ * same fixed offset the Advent helper uses, so these are plain UTC constants.
+ */
+export const ANNIVERSARY_START_MS = Date.UTC(2026, 11, 11, 23, 0, 0, 0);
+/** 2027-01-01 00:00 Europe/Berlin, exclusive — 2026-12-31 23:59 still counts. */
+export const ANNIVERSARY_END_MS = Date.UTC(2026, 11, 31, 23, 0, 0, 0);
+
+/**
+ * Which seasonal skin belongs on the homepage at `now`.
+ *
+ * Advent wins wherever its windows match; the anniversary skin fills the rest
+ * of 2026-12-12 → 2026-12-31. Everything else is `null`.
+ */
+export function getSeasonalState(now: number = Date.now()): {
+  mode: SeasonalMode;
+  adventOrdinal: number | null;
+} {
+  const advent = getAdventState(now);
+  if (advent.active) return { mode: "advent", adventOrdinal: advent.ordinal };
+  if (now >= ANNIVERSARY_START_MS && now < ANNIVERSARY_END_MS) {
+    return { mode: "anniversary", adventOrdinal: null };
+  }
+  return { mode: null, adventOrdinal: null };
+}
+
+/** Pure mode decision (see `getSeasonalState` for the ordinal as well). */
+export function getSeasonalMode(now: number = Date.now()): SeasonalMode {
+  return getSeasonalState(now).mode;
+}
+
 /**
  * Mount-gated state. Returns `active: false` on the server and on the first
  * client paint, then the real value — so the static HTML never contains a
@@ -89,6 +124,35 @@ export function useAdvent(intervalMs = 30_000): {
 /** Convenience wrapper for components that only need the boolean. */
 export function useChristmasMode(intervalMs = 30_000): boolean {
   return useAdvent(intervalMs).active;
+}
+
+/**
+ * Mount-gated season. `null` on the server and on the first client paint, then
+ * the real mode — same contract as `useAdvent`, so the statically prerendered
+ * homepage never disagrees with the first client render.
+ */
+export function useSeasonalState(intervalMs = 30_000): {
+  mode: SeasonalMode;
+  adventOrdinal: number | null;
+} {
+  const [state, setState] = useState<{
+    mode: SeasonalMode;
+    adventOrdinal: number | null;
+  }>({ mode: null, adventOrdinal: null });
+
+  useEffect(() => {
+    const sync = () => setState(getSeasonalState());
+    sync();
+    const id = window.setInterval(sync, intervalMs);
+    return () => window.clearInterval(id);
+  }, [intervalMs]);
+
+  return state;
+}
+
+/** Convenience wrapper for components that only need the mode. */
+export function useSeason(intervalMs = 30_000): SeasonalMode {
+  return useSeasonalState(intervalMs).mode;
 }
 
 type Faller = {
@@ -135,10 +199,18 @@ const BULBS: Array<[number, number, number]> = [
   [98, 11, 2.8],
 ];
 
-export function Snowfall() {
+export function Snowfall({
+  density = "full",
+}: {
+  density?: "full" | "light";
+} = {}) {
+  // Anniversary mode reuses the same snowfall at roughly half the density.
+  const fallers =
+    density === "light" ? FALLERS.filter((_, i) => i % 2 === 0) : FALLERS;
+
   return (
     <div className={styles.snow} aria-hidden="true">
-      {FALLERS.map((f, i) => (
+      {fallers.map((f, i) => (
         <span
           key={i}
           className={f.kind === "heart" ? styles.heart : styles.flake}

@@ -20,14 +20,14 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-6.3.2-blue?style=flat-square" alt="Version" />
+  <img src="https://img.shields.io/badge/version-7.0.0-blue?style=flat-square" alt="Version" />
   <img src="https://img.shields.io/badge/node-%3E%3D22.23.4-brightgreen?style=flat-square" alt="Node.js" />
   <img src="https://img.shields.io/badge/license-PolyForm%20Strict-blue?style=flat-square" alt="License" />
   <img src="https://img.shields.io/badge/next.js-16-black?style=flat-square" alt="Next.js" />
   <img src="https://img.shields.io/badge/react-19-61dafb?style=flat-square" alt="React" />
   <img src="https://img.shields.io/badge/tailwind-4-06b6d4?style=flat-square" alt="Tailwind CSS" />
   <img src="https://img.shields.io/badge/mongodb-7-47a248?style=flat-square" alt="MongoDB" />
-  <img src="https://img.shields.io/badge/tests-613%20passing-brightgreen?style=flat-square" alt="Tests" />
+  <img src="https://img.shields.io/badge/tests-1009%20passing-brightgreen?style=flat-square" alt="Tests" />
 </p>
 
 <p align="center">
@@ -50,6 +50,12 @@ Moderation is intentionally light, but the technical side is strict: every
 mutation is rate limited, uploads are validated by magic bytes, private data is
 encrypted at rest, and the content-rating gate is enforced on the server.
 
+7.0.0 is the first release out of beta. The old boards are fully imported and
+the 5.x/6.x rebuilds are done, so this line ships features on top of a stable
+base: shuffle browsing, comment permalinks, dynamic link previews, a live
+premium subscription center, search (text and optional CLIP embeddings),
+anonymous reactions, tag wikis, duplicate detection and a moderation suite.
+
 ## Stack
 
 | Area | Technology |
@@ -62,6 +68,8 @@ encrypted at rest, and the content-rating gate is enforced on the server.
 | Media | sharp, file-type |
 | Payments | Stripe 23.3 (subscriptions) and Monero (on-chain XMR) |
 | Realtime | Socket.IO client + push notifications (web-push) |
+| Search | MongoDB filters + optional CLIP embeddings + Qdrant |
+| Reactions | anonymous, hashed visitor identity |
 | Testing | Vitest 5.1 |
 | State | Zustand |
 
@@ -73,6 +81,10 @@ encrypted at rest, and the content-rating gate is enforced on the server.
 - Tags with aliases, implications and follow support, pools (curated sets), favourites, likes
 - Related posts on every post page, a `source` link and a gallery lightbox with keyboard/swipe navigation
 - RSS feeds for posts, tags, users and comments
+- Shuffle mode: one dice randomises the whole listing (pages stay in the same shuffled order) and the post pager/lightbox follows it
+- Comment permalinks: `/comment/<id>` plus `#comment-<id>` anchors everywhere (post page, notifications, profile activity, `/comments`)
+- Dynamic Open Graph cards per post and proper video metadata, so links preview (and play inline) on Discord, Telegram and X
+- Tag wiki and landing pages: description, top posts, aliases and related tags
   
 **Community**
 - Threaded comments with mentions, emoji/GIF picker and moderation states
@@ -81,15 +93,22 @@ encrypted at rest, and the content-rating gate is enforced on the server.
 - Optional profiles with follow system, activity and statistics
 - Moderation with temporary bans, reasons, forced logout, per-user history and a role hierarchy
 - Personal tag blacklist (synced to the account, works without one)
+- Anonymous reactions (fire/like/love/laugh/wow) on posts and comments - no account, rate-limited, hashed visitor identity
+- PWA Web Share Target: share an image/video from the phone's share sheet into the upload flow
+- Perceptual-hash duplicate detection with a link to the original before the upload is confirmed
 
 **Premium**
-- Card payments via Stripe, or Monero on-chain with a live rate and QR preview that is public — only the payment ticket needs an account
+- Card payments via Stripe, or Monero on-chain with a live rate and QR preview that is public - only the payment ticket needs an account
 - Custom nickname styles and effects, avatar frames, a profile header image with overlay/blur/focus controls, ad-free browsing, larger uploads
+- Live subscription center: plan, price, start, renewal/expiry and provider, with a merged Stripe + Monero payment history and real cancellation
+- Optional automatic tag suggestions per post (7-8 tags) when a CLIP auto-tag service is configured
 
 **Operations**
-- 129 API routes, documented with a live tester at `/f0ck/api`
+- 144 API routes, documented with a live tester at `/f0ck/api`
+- Search: full-text over titles, tags and uploaders with media-type (image/GIF/video), rating, tag, date and sort filters; semantic ranking when CLIP/Qdrant are configured
 - Sitemaps per content type, image sitemap entries, JSON-LD, canonicals
 - Public moderation log, moderation dashboard, structured stats endpoints
+- Moderation suite: image-hash blocklist, advisory spam score on upload, report queue with age/SLA numbers, disposable-email rejection at registration
 
 ## Quick start
 
@@ -151,6 +170,19 @@ Everything is read from the environment; `.env.example` lists all keys.
 | `STRIPE_MONTHLY_PLAN_ID` / `_QUARTERLY_` / `_HALFYEARLY_` / `_YEARLY_PLAN_ID` | Price IDs per plan |
 | `MONERO_WALLET_ADDRESS` + view/spend keys | On-chain XMR payments and the public quote |
 
+### Search and auto-tagging (optional)
+
+| Variable | Purpose |
+|---|---|
+| `QDRANT_URL` / `QDRANT_API_KEY` / `QDRANT_COLLECTION` | Vector store for semantic search |
+| `SEARCH_EMBEDDINGS_URL` / `SEARCH_EMBEDDINGS_TOKEN` | CLIP sidecar (`POST /embed`) |
+| `AUTO_TAG_URL` / `AUTO_TAG_TOKEN` | Premium tag suggestions (`POST /tags`) |
+| `SEARCH_SEMANTIC_DISABLED` | Kill switch for indexing and semantic ranking |
+| `EMAIL_REPUTATION_URL` / `EMAIL_REPUTATION_TOKEN` | Optional disposable-email reputation check |
+
+Without these, search stays text-only, semantic controls/auto-tagging are
+hidden, and the local disposable-domain list is used.
+
 ### Encryption keys (server-only, fail-closed)
 
 ```bash
@@ -171,14 +203,14 @@ for search console verification, `PUBLIC_URL` as an asset-URL override.
 
 ```
 src/
-  app/            Routes and pages; api/ holds 129 route handlers
+  app/            Routes and pages; api/ holds 144 route handlers
   components/     Shared UI (navbar, footer, modals, premium widgets)
   lib/            Domain logic: auth, upload, content-access, sitemaps,
                   statistics, rate limiting, encryption, payments
   models/         Mongoose schemas (Post, User, Comment, Tag, Pool, Message…)
   hooks/ context/ Client state, theme and settings
   scripts/        Maintenance, backfills, migrations
-tests/            Vitest suites (40 files, 613 tests)
+tests/            Vitest suites (61 files, 1009 tests)
 ```
 
 ## API
@@ -191,6 +223,10 @@ cookie or an `X-API-Key` header.
 |---|---|
 | Posts | `GET /api/posts`, `GET /api/posts/[id]`, `POST /api/posts/[id]/favorite` |
 | Feed | `GET /api/feed`, `GET /api/feed/[id]` |
+| Search | `GET /api/search?q=&type=image\|gif\|video&rating=&tag=&sort=` |
+| Reactions | `GET/POST /api/reactions` |
+| Previews | `GET /api/posts/[id]/og` |
+| AI | `POST /api/ai/auto-tag` (premium) |
 | Uploads | `POST /api/upload`, `POST /api/upload/chunk`, `POST /api/upload/assemble-chunks` |
 | Comments | `GET/POST /api/comments` |
 | Tags | `GET /api/tags`, `GET /api/tags?stats=true`, `GET /api/tags/details` |
@@ -213,7 +249,7 @@ See [SECURITY.md](./SECURITY.md) for the disclosure policy.
 ## Testing
 
 ```bash
-npm test              # vitest run - 613 tests
+npm test              # vitest run - 1009 tests
 npm run lint          # eslint
 npm run secret-scan   # scan staged files for secrets
 ```
