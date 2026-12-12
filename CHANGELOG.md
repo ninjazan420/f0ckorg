@@ -53,6 +53,17 @@ base instead of chasing parity.
   the logo and a `7.0.0 UPDATE` badge, running Dec 12–31; the Advent skin
   keeps priority during its weekends.
 
+### Security
+
+- **Broken lockfile entry repaired (semver 7.0.0 → 6.3.2).** A version-bump
+  pass rewrote the `version` field of three `package-lock.json` entries
+  (`semver`, `chai`, `tinybench`) to the app version while their `resolved`
+  tarball and integrity hash still pointed at the real packages. Dependabot and
+  `npm audit` then reported **GHSA-c2qf-rxjj-qqgw** (high, ReDoS) for a semver
+  version that was never installed. The entries now match their tarballs,
+  `npm audit` reports 0 vulnerabilities, and `tests/lockfile-integrity.test.ts`
+  fails if any lock entry disagrees with its tarball again.
+
 ### Changed
 
 - **Semantic search actually answers with vectors.** The hydration step
