@@ -61,9 +61,9 @@ base instead of chasing parity.
   now hydrated by id and ranked by `score`. The archive is fully embedded
   (1,859/1,859 posts, 768-dim CLIP, `f0ck_posts`), so "search by what is in the
   picture" works on old and new posts alike.
-- **Reactions are quieter.** Minimalist icons instead of emoji, no "React
-  anonymously" caption under post actions, and a compact comment row that only
-  shows a count once someone reacted.
+- **Reactions live on comments only.** The duplicate reaction row under Post
+  Actions is gone (likes and favorites already cover the post itself). Comment
+  rows use minimalist icons and only show a count once someone reacted.
 - **Tag pages are tighter.** Moderator tools collapse behind a toggle, "Top
   posts" is three compact cards instead of full tiles, the hero actions stay on
   one line, and the tag's posts sit grouped in one card with a heading and

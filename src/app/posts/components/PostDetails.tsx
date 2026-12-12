@@ -23,7 +23,6 @@ import { RoleBadge } from "@/components/RoleBadge";
 import { ReportModal } from "@/components/ReportModal";
 import { PostLightbox } from "@/components/PostLightbox";
 import { GifImage } from "@/components/GifImage";
-import { ReactionBar } from "@/components/ReactionBar";
 import { useContentRatingFilter } from "@/hooks/useContentRatingFilter";
 import { effectivePremium, type PremiumLike, type PublicAuthor } from "@/lib/public-post";
 
@@ -1234,10 +1233,6 @@ export function PostDetails({
                 </button>
               )}
 
-              {/* Anonymous reactions - no account needed */}
-              <div className="pt-1">
-                <ReactionBar targetId={postId} targetType="post" />
-              </div>
             </div>
           </div>
 

@@ -4,7 +4,6 @@ import { useState, useEffect } from "react";
 import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { toast } from "react-hot-toast";
-import { ReactionBar } from "@/components/ReactionBar";
 
 interface PostActionsProps {
   postId: string;
@@ -168,10 +167,6 @@ export function PostActions({
             <span aria-hidden="true">{favoriteCount}</span>
           </button>
         </div>
-
-        {/* Anonymous reactions (7.0.0 WS F) — independent of like/favorite:
-            no account required, one reaction per kind per visitor. */}
-        <ReactionBar targetType="post" targetId={postId} />
       </div>
 
       <div className="text-sm text-gray-600 dark:text-gray-300">
