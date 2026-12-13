@@ -24,11 +24,43 @@ export type TagDescriptionResult =
   | { ok: true; value: string }
   | { ok: false; error: TagDescriptionError };
 
-/** `<tag …>` / `</tag>` / `<!-- … -->` — anything that looks like markup. */
-const HTML_LIKE_PATTERN = /<[^>]*>/g;
-/** C0/C1 control characters except tab (\t) and newline (\n). */
+/** C0/C1 control characters except tab (\t) and newline (\n). No `g` flag: the
+ * pattern is only used with `.test()`, and a global regex would keep state
+ * between calls. */
 // eslint-disable-next-line no-control-regex
-const CONTROL_CHARS_PATTERN = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]/g;
+const CONTROL_CHARS_PATTERN = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]/;
+
+/**
+ * Replaces every `<…>` span with a space, in linear time.
+ *
+ * The obvious `/<[^>]*>/g` is polynomial on a string of many `<` characters
+ * (`[^>]` also matches `<`, so every opening bracket rescans the rest), which
+ * is a ReDoS vector on a user-submitted field. Scanning with `indexOf` visits
+ * each character once and produces exactly the same output: an unterminated
+ * `<` is kept as text, a closed span becomes a single space.
+ */
+function stripHtmlLike(value: string): string {
+  if (!value.includes("<")) return value;
+
+  const parts: string[] = [];
+  let cursor = 0;
+  while (cursor < value.length) {
+    const open = value.indexOf("<", cursor);
+    if (open === -1) {
+      parts.push(value.slice(cursor));
+      break;
+    }
+    parts.push(value.slice(cursor, open));
+    const close = value.indexOf(">", open + 1);
+    if (close === -1) {
+      parts.push(value.slice(open));
+      break;
+    }
+    parts.push(" ");
+    cursor = close + 1;
+  }
+  return parts.join("");
+}
 
 /** Counts user-perceived characters (emoji stay one character). */
 export function tagDescriptionLength(value: string): number {
@@ -50,7 +82,7 @@ export function tagDescriptionLength(value: string): number {
 export function normalizeTagDescription(input: unknown): TagDescriptionResult {
   if (typeof input !== "string") return { ok: false, error: "invalid_type" };
 
-  const withoutMarkup = input.replace(HTML_LIKE_PATTERN, " ");
+  const withoutMarkup = stripHtmlLike(input);
   if (CONTROL_CHARS_PATTERN.test(withoutMarkup)) {
     return { ok: false, error: "control_characters" };
   }

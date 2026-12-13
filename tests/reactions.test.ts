@@ -1,4 +1,5 @@
 import { describe, it, expect, afterEach } from "vitest";
+import crypto from "node:crypto";
 import {
   REACTION_KINDS,
   applyReactionCountDelta,
@@ -241,6 +242,16 @@ describe("reaction identity hashes", () => {
     const after = hashReactionIdentity("cookie", VALID_RID);
     expect(after).not.toBe(before);
     expect(hashReactionIdentity("cookie", VALID_RID)).toBe(after);
+  });
+
+  it("is a keyed hash, not a plain salted sha256 (CodeQL #19)", () => {
+    process.env[REACTION_IDENTITY_SALT_ENV] = "keyed-test-salt";
+    const salt = reactionIdentitySalt();
+    const plain = crypto
+      .createHash("sha256")
+      .update(`${salt}:cookie:${VALID_RID}`)
+      .digest("hex");
+    expect(hashReactionIdentity("cookie", VALID_RID)).not.toBe(plain);
   });
 
   it("falls back to a derived salt when no salt is configured", () => {

@@ -11,8 +11,10 @@
  *      client, not just a first visit) → `ip + user-agent`
  *
  * Privacy rules (non-negotiable):
- * - Only `sha256(salt + scope + value)` is ever persisted; the raw rid, IP and
- *   user-agent never reach the database, the API response or the logs.
+ * - Only `HMAC-SHA256(salt, scope + ":" + value)` is ever persisted; the raw rid,
+ *   IP and user-agent never reach the database, the API response or the logs.
+ *   The salt is the HMAC key, so a leaked database hash cannot be brute-forced
+ *   without the deployment secret (a plain salted SHA-256 could).
  * - `identityHash` is stable across requests, so the unique index on
  *   `(targetType, targetId, kind, identityHash)` can enforce "one per kind".
  * - The salt comes from `REACTION_IDENTITY_SALT`, derived from
@@ -93,16 +95,21 @@ export function reactionIdentitySalt(): string {
 }
 
 /**
- * `sha256(salt + scope + value)` — the one hashing function. `scope` keeps the
- * three identity spaces apart, so a user id can never collide with a rid.
+ * `HMAC-SHA256(salt, scope + ":" + value)` — the one hashing function. `scope`
+ * keeps the three identity spaces apart, so a user id can never collide with a
+ * rid.
+ *
+ * A keyed hash, not a plain `sha256(salt + value)`: the salt is the key, so a
+ * stolen hash cannot be attacked offline without the deployment secret. The
+ * output stays 64 hex characters, so stored identities keep their shape.
  */
 export function hashReactionIdentity(
   scope: ReactionIdentitySource,
   value: string,
 ): string {
   return crypto
-    .createHash("sha256")
-    .update(`${reactionIdentitySalt()}:${scope}:${value}`)
+    .createHmac("sha256", reactionIdentitySalt())
+    .update(`${scope}:${value}`)
     .digest("hex");
 }
 
