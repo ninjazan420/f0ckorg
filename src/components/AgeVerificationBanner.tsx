@@ -32,6 +32,25 @@ function storeAgeConsent(): void {
   localStorage.setItem("f0ck_age_verified", "true");
 }
 
+/**
+ * Crawlers and automated browsers must not be shown the consent dialog.
+ *
+ * Google renders the page (WRS) as an anonymous visitor, sees a full-screen
+ * "Age Verification Required" modal and classifies the URL as a soft 404 —
+ * measured 2026-12-13 on /user/ninja and many /tag/ pages. The page content is
+ * identical for them; only this UI overlay is skipped, so this is not cloaking
+ * (nothing else differs). Human visitors keep the gate exactly as before.
+ */
+const AUTOMATED_VISITOR_PATTERN =
+  /(bot\b|crawler|spider|slurp|archiver|facebookexternalhit|embedly|quora link preview|bitlybot|skypeuripreview|nuzzel|vkshare|w3c_validator|google-inspectiontool|googleother|mediapartners-google|adsbot-google|feedfetcher|apis-google|storebot-google|bingpreview|yandex|baidu|sogou|exabot|ia_archiver|lighthouse|headlesschrome)/i;
+
+function isAutomatedVisitor(): boolean {
+  if (typeof navigator === "undefined") return false;
+  // WebDriver is only true for automated browsers (Google's renderer included).
+  if (navigator.webdriver === true) return true;
+  return AUTOMATED_VISITOR_PATTERN.test(navigator.userAgent || "");
+}
+
 export function AgeVerificationBanner() {
   const [showBanner, setShowBanner] = useState(false);
   const { data: session, status } = useSession();
@@ -63,6 +82,12 @@ export function AgeVerificationBanner() {
 
   useEffect(() => {
     if (status === "loading") return;
+
+    // Crawlers/automation: never show the gate (soft-404 fix, see above).
+    if (isAutomatedVisitor()) {
+      setShowBanner(false);
+      return;
+    }
 
     // Authenticated users already passed age verification
     if (session) {

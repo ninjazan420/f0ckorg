@@ -360,7 +360,9 @@ async function resolvePinnedAddress(hostname: string): Promise<ResolvedTarget> {
     throw new UrlFetchError("Internal URLs are not allowed", 403);
   }
 
-  const chosen = list[0];
+  const chosen =
+    list.find((entry) => entry.family === 4) ??
+    list[0];
   return { address: chosen.address, family: chosen.family === 6 ? 6 : 4 };
 }
 
@@ -401,23 +403,39 @@ function requestOnce(
     };
 
     const client = url.protocol === "https:" ? https : http;
-    const request = client.request(
-      {
-        protocol: url.protocol,
-        hostname: url.hostname,
-        port: url.port || (url.protocol === "https:" ? 443 : 80),
-        path: `${url.pathname}${url.search}`,
-        method: "GET",
-        headers: {
-          accept: "image/*,video/*;q=0.9,*/*;q=0.1",
-          "accept-encoding": "identity",
-          "user-agent": "f0ck-upload-fetcher/1.0",
-        },
-        // Pin the connection to the address we validated above.
-        lookup: (_hostname, _options, callback) => {
-          callback(null, target.address, target.family);
-        },
+    // `autoSelectFamily` is a real net/http option (Node 20+) but is missing
+    // from the older @types/node overload, hence the cast.
+    const requestOptions = {
+      protocol: url.protocol,
+      hostname: url.hostname,
+      port: url.port || (url.protocol === "https:" ? 443 : 80),
+      path: `${url.pathname}${url.search}`,
+      method: "GET",
+      headers: {
+        accept: "image/*,video/*;q=0.9,*/*;q=0.1",
+        "accept-encoding": "identity",
+        "user-agent": "f0ck-upload-fetcher/1.0",
       },
+      // Pin the connection to the address we validated above. Node 20+
+      // enables `autoSelectFamily`, which calls the custom lookup with
+      // `all: true` and expects an array - returning a single address there
+      // made every URL import fail with "Download failed" (502).
+      autoSelectFamily: false,
+      lookup: (_hostname: string, options: unknown, callback: (...args: unknown[]) => void) => {
+        const wantsAll = Boolean(
+          options && typeof options === "object" && "all" in options &&
+            (options as { all?: boolean }).all,
+        );
+        if (wantsAll) {
+          callback(null, [{ address: target.address, family: target.family }]);
+          return;
+        }
+        callback(null, target.address, target.family);
+      },
+    } as unknown as https.RequestOptions;
+
+    const request = client.request(
+      requestOptions,
       (response) => {
         const status = response.statusCode ?? 0;
         const headers = response.headers;
@@ -844,40 +862,60 @@ export async function generateVideoThumbnail(
 ): Promise<boolean> {
   const ffmpegPath = await findFfmpegPath();
 
-  return new Promise((resolve, reject) => {
-    const ffmpeg = spawn(ffmpegPath, [
-      "-i",
-      videoPath,
-      "-ss",
-      "00:00:01.000",
-      "-vframes",
-      "1",
-      "-vf",
-      "scale=400:400:force_original_aspect_ratio=decrease,pad=400:400:(ow-iw)/2:(oh-ih)/2",
-      "-y",
-      outputPath,
-    ]);
+  /**
+   * One ffmpeg run. `-ss` sits BEFORE `-i` (input seeking): it is fast and it
+   * also works when the requested time is beyond a very short clip, where the
+   * old `-ss`-after-`-i` variant produced an empty file and still exited 0.
+   */
+  const attempt = (seek: string): Promise<boolean> =>
+    new Promise((resolve, reject) => {
+      const ffmpeg = spawn(ffmpegPath, [
+        "-ss",
+        seek,
+        "-i",
+        videoPath,
+        "-frames:v",
+        "1",
+        "-vf",
+        "scale=400:400:force_original_aspect_ratio=decrease,pad=400:400:(ow-iw)/2:(oh-ih)/2",
+        "-y",
+        outputPath,
+      ]);
 
-    let errorOutput = "";
-
-    ffmpeg.stderr.on("data", (data) => {
-      errorOutput += data.toString();
+      let errorOutput = "";
+      ffmpeg.stderr.on("data", (data) => {
+        errorOutput += data.toString();
+      });
+      ffmpeg.on("error", (err) => {
+        reject(new Error(`Failed to spawn ffmpeg: ${err.message}`));
+      });
+      ffmpeg.on("close", (code) => {
+        if (code !== 0) {
+          reject(new Error(`ffmpeg exited with code ${code}: ${errorOutput}`));
+          return;
+        }
+        // A zero-byte file is not a thumbnail (happens when the seek landed
+        // past the end of a short video).
+        fs.stat(outputPath)
+          .then((stats) => resolve(stats.size > 0))
+          .catch(() => resolve(false));
+      });
     });
 
-    ffmpeg.on("error", (err) => {
-      reject(new Error(`Failed to spawn ffmpeg: ${err.message}`));
-    });
-
-    ffmpeg.on("close", (code) => {
-      if (code === 0) {
+  const seeks = ["00:00:01.000", "00:00:00.500", "00:00:00.000"];
+  for (const seek of seeks) {
+    try {
+      const ok = await attempt(seek);
+      if (ok) {
         console.log(`Video thumbnail generated successfully at ${outputPath}`);
-        resolve(true);
-      } else {
-        console.error(`Failed to generate video thumbnail: ${errorOutput}`);
-        reject(new Error(`ffmpeg exited with code ${code}: ${errorOutput}`));
+        return true;
       }
-    });
-  });
+    } catch (error) {
+      // Try the next seek position; only the last failure is reported.
+      if (seek === seeks[seeks.length - 1]) throw error;
+    }
+  }
+  throw new Error("ffmpeg could not extract a video frame");
 }
 
 /**

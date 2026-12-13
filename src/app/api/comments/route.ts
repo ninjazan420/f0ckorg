@@ -22,6 +22,8 @@ import {
   guardRestrictedWriteFor,
   unauthorizedWriteResponse,
 } from "@/lib/content-access";
+import { getActiveRestriction } from "@/lib/user-restrictions-server";
+import { restrictionErrorBody } from "@/lib/user-restrictions";
 
 const DEFAULT_PRIVACY_SETTINGS = {
   isProfilePrivate: false,
@@ -303,6 +305,20 @@ export async function POST(req: Request) {
     const rateLimitResult = rateLimitLegacy(rateLimitKey, 10, 60);
     if (rateLimitResult) {
       return rateLimitResult;
+    }
+
+    // Time-boxed comment ban (staff action, see
+    // /api/moderation/users/<name>/restrictions). Anonymous comments carry no
+    // identity, so only signed-in callers can be banned — and only those are
+    // checked here. The body names the end instant so the UI can explain it.
+    if (access.userId) {
+      const restriction = await getActiveRestriction(access.userId, "comments");
+      if (restriction.active) {
+        return NextResponse.json(
+          restrictionErrorBody("comments", restriction),
+          { status: 403 },
+        );
+      }
     }
 
     // Get request body

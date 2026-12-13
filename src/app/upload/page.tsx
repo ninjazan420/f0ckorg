@@ -8,6 +8,7 @@ import { RandomLogo } from "@/components/RandomLogo";
 import { Footer } from "@/components/Footer";
 import { UploadBox } from "./components/UploadBox";
 import { UploadOptions } from "./components/UploadOptions";
+import { AutoTagCard } from "./components/AutoTagCard";
 import { FileList } from "./components/FileList";
 import { UrlInput, PreviewImageUrlData } from "./components/UrlInput";
 import { BatchTagging } from "./components/BatchTagging";
@@ -902,6 +903,7 @@ export default function UploadPage() {
               onUrlAdd={handleUrlAdd}
               onImagePaste={handleFileDrop}
               initialUrl={prefillUrl ?? undefined}
+              premium={isPremiumOrAdmin}
             />
             {hasFiles && (
               <>
@@ -909,8 +911,6 @@ export default function UploadPage() {
                   <UploadOptions
                     options={options}
                     onOptionsChange={setOptions}
-                    premium={isPremiumOrAdmin}
-                    anonymous={options.uploadAnonymously}
                   />
                   <div className="flex gap-4">
                     <button
@@ -942,6 +942,16 @@ export default function UploadPage() {
                     </button>
                   </div>
                 </div>
+
+                {/* Auto-tag sits under the tag row and spans the upload column,
+                    so it reads as part of the tagging flow. */}
+                <AutoTagCard
+                  enabled={options.autoTag}
+                  premium={isPremiumOrAdmin}
+                  anonymous={options.uploadAnonymously}
+                  onChange={(next) => setOptions({ ...options, autoTag: next })}
+                />
+
                 {fileItems.length > 1 && (
                   <BatchTagging
                     fileItems={fileItems} // Pass fileItems directly

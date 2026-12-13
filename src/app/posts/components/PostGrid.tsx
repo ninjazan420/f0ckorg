@@ -701,6 +701,54 @@ export function PostGrid({
         </p>
       )}
 
+      {/* The content filter hid everything on this page - or the server
+          returned nothing because the only selected rating is unreadable for
+          an anonymous visitor. Without this message the feed is simply blank. */}
+      {!searchModeActive &&
+        !isLoading &&
+        visiblePosts.length === 0 &&
+        (posts.length > 0 ||
+          (!ratings.includes("safe") && !ratings.includes("sketchy"))) && (
+        <div
+          role="status"
+          className="mx-auto my-8 max-w-lg rounded-2xl border border-zinc-200 bg-white/60 p-6 text-center backdrop-blur-sm dark:border-zinc-800 dark:bg-zinc-900/60"
+        >
+          <p className="text-sm font-medium text-zinc-800 dark:text-zinc-100">
+            Nothing to show with your current content filter
+          </p>
+          <p className="mt-1.5 text-xs leading-relaxed text-zinc-500 dark:text-zinc-400">
+            {!session ? (
+              <>
+                Anonymous visitors can only read <strong>safe</strong> posts.
+                Sketchy and unsafe posts need an account - sign in or register
+                to unlock them.
+              </>
+            ) : (
+              <>
+                Every post on this page is hidden by your rating selection.
+                Enable more ratings in your content settings.
+              </>
+            )}
+          </p>
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+            <Link
+              href="/settings#section-content-filters"
+              className="inline-flex items-center rounded-lg border border-zinc-300 px-3 py-1.5 text-xs font-medium text-zinc-700 transition-colors hover:border-purple-500 hover:text-purple-600 dark:border-zinc-600 dark:text-zinc-300 dark:hover:text-purple-300"
+            >
+              Content settings
+            </Link>
+            {!session && (
+              <Link
+                href="/register"
+                className="inline-flex items-center rounded-lg bg-purple-600 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-purple-500"
+              >
+                Create an account
+              </Link>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Loading indicator and sentinel for infinite scroll */}
       {infiniteScroll && (
         <div className="mt-6">

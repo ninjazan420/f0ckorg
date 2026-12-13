@@ -1,0 +1,100 @@
+/*
+ * Motion for the /premium page only.
+ *
+ * A CSS Module (not a global sheet) so the page owns its animation and nothing
+ * else in the app pays for it. Every effect is disabled under
+ * `prefers-reduced-motion`.
+ */
+
+@keyframes auraDrift {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.5;
+  }
+  50% {
+    transform: translate3d(2.5%, -3.5%, 0) scale(1.08);
+    opacity: 0.72;
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.5;
+  }
+}
+
+@keyframes auraPulse {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.35;
+  }
+  50% {
+    transform: translate3d(-2%, 2%, 0) scale(1.12);
+    opacity: 0.55;
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.35;
+  }
+}
+
+/* Slow, low-contrast drift behind the hero copy. */
+.aura {
+  animation: auraDrift 18s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.auraSlow {
+  animation-name: auraPulse;
+  animation-duration: 24s;
+  animation-direction: alternate;
+}
+
+/* Soft sheen that sweeps across a card on hover. */
+@keyframes cardSheen {
+  0% {
+    transform: translateX(-120%);
+  }
+  100% {
+    transform: translateX(220%);
+  }
+}
+
+.sheen {
+  position: relative;
+}
+
+.sheen::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(
+    100deg,
+    transparent 35%,
+    rgba(255, 255, 255, 0.28) 50%,
+    transparent 65%
+  );
+  transform: translateX(-120%);
+  opacity: 0;
+}
+
+.sheen:hover::after,
+.sheen:focus-within::after {
+  opacity: 1;
+  animation: cardSheen 0.9s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .aura,
+  .auraSlow {
+    animation: none;
+    opacity: 0.45;
+  }
+
+  .sheen::after,
+  .sheen:hover::after,
+  .sheen:focus-within::after {
+    animation: none;
+    opacity: 0;
+  }
+}

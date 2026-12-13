@@ -25,6 +25,7 @@ import {
   type ProfileTheme,
 } from "@/lib/premiumStyles";
 import { UserModerationPanel } from "@/components/UserModerationPanel";
+import { UserModerationTools } from "@/app/user/components/UserModerationTools";
 import { FollowButton } from "@/components/FollowButton";
 import { MessageButton } from "@/components/MessageButton";
 import { RoleBadge } from "@/components/RoleBadge";
@@ -1097,18 +1098,37 @@ export function UserProfile({
         }}
       />
 
-      {/* Recent posts - server-rendered grid, directly above the activity list
-          and inside the same profile width. Empty array → nothing rendered.
-          The grid is filtered by the visitor's rating selection on the client,
-          so it can end up empty even though the server seeded posts. */}
+      {/* Time-boxed pipelines (upload suspension, comment ban, staff rename,
+          banner/avatar removal). Renders nothing for non-staff visitors. */}
+      <UserModerationTools
+        targetUsername={userData.username}
+        targetRole={userData.role}
+        onChanged={() => {
+          // A removed banner/avatar only shows up after the profile re-renders.
+          window.location.reload();
+        }}
+      />
+
+      {/* Recent posts — same card treatment as the other profile sections so
+          the grid no longer floats between cards. Server-rendered, so the
+          links exist in the first HTML paint; the grid is filtered by the
+          visitor's rating selection on the client and can end up empty. */}
       {uploadPosts.length > 0 ? (
-        <section aria-labelledby="recent-posts-heading" className="space-y-3">
-          <h3
-            id="recent-posts-heading"
-            className="text-lg font-[family-name:var(--font-space-grotesk)] text-gray-800 dark:text-gray-400"
-          >
-            Recent posts
-          </h3>
+        <section
+          aria-labelledby="recent-posts-heading"
+          className="rounded-2xl border border-zinc-200 bg-white/50 p-4 backdrop-blur-sm dark:border-zinc-800 dark:bg-zinc-900/50 sm:p-6"
+        >
+          <div className="mb-4 flex items-center justify-between gap-3">
+            <h3
+              id="recent-posts-heading"
+              className="text-lg font-[family-name:var(--font-space-grotesk)] text-gray-800 dark:text-gray-400"
+            >
+              Recent posts
+            </h3>
+            <span className="shrink-0 rounded-full border border-zinc-200 bg-white/60 px-2 py-0.5 text-[10px] font-medium tracking-wider text-gray-500 uppercase dark:border-zinc-800 dark:bg-zinc-900/60 dark:text-gray-400">
+              {uploadPosts.length}
+            </span>
+          </div>
           {uploadsGrid ?? (
             <p className="text-sm text-gray-500 dark:text-gray-400">
               Nothing matches the current content rating filter. Switch the

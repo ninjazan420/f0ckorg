@@ -535,19 +535,6 @@ export function AccountCard() {
         </div>
       </div>
 
-      {/* Privacy Settings — same width as everything else */}
-      <div id="section-privacy" className="mb-6 scroll-mt-24">
-        <div className="p-6 rounded-2xl backdrop-blur-sm bg-white/50 dark:bg-zinc-900/50 border border-zinc-200 dark:border-zinc-800">
-          <h3 className="text-lg font-[family-name:var(--font-space-grotesk)] text-gray-800 dark:text-gray-400 mb-4">
-            Privacy
-          </h3>
-          <PrivacySettings
-            privacySettings={profile.privacySettings}
-            onSave={handlePrivacySave}
-          />
-        </div>
-      </div>
-
       {/* Password — above Login and Connections, the password is the more
           basic of the two login questions */}
       <div id="section-password" className="mb-6 scroll-mt-24">
@@ -584,6 +571,20 @@ export function AccountCard() {
         bannerVisible={profile.privacySettings.showProfileHeader}
         onBannerVisibilityChange={handleBannerVisibilityChange}
       />
+
+      {/* Privacy Settings — same width as everything else */}
+      <div id="section-privacy" className="mb-6 scroll-mt-24">
+        <div className="p-6 rounded-2xl backdrop-blur-sm bg-white/50 dark:bg-zinc-900/50 border border-zinc-200 dark:border-zinc-800">
+          <h3 className="text-lg font-[family-name:var(--font-space-grotesk)] text-gray-800 dark:text-gray-400 mb-4">
+            Privacy
+          </h3>
+          <PrivacySettings
+            privacySettings={profile.privacySettings}
+            onSave={handlePrivacySave}
+          />
+        </div>
+      </div>
+
 
       {/* Full Width User Statistics Box */}
       <div className="p-6 rounded-2xl backdrop-blur-sm bg-white/50 dark:bg-zinc-900/50 border border-zinc-200 dark:border-zinc-800 mb-8">

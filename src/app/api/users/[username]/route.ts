@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import dbConnect from "@/lib/db/mongodb";
+import { effectivePremium } from "@/lib/public-post";
 import User from "@/models/User";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
@@ -233,7 +234,9 @@ export async function GET(
       createdAt: user.createdAt,
       lastSeen: user.lastSeen,
       role: user.role,
-      premium: user.premium,
+      // Never the raw subdocument: customerId, subscriptionId and invoices
+      // stay server-side. The UI only needs the effective boolean.
+      premium: effectivePremium(user.role, user.premium),
       avatar: user.avatar,
       nicknameStyle: user.nicknameStyle || null,
       avatarFrame: user.avatarFrame || null,

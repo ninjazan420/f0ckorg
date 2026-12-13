@@ -17,7 +17,31 @@ const MAX_URL_LENGTH = 2048;
 export async function GET(request: NextRequest) {
   const session = await getServerSession(authOptions);
   if (!session?.user) {
-    return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
+    return NextResponse.json(
+      {
+        error:
+          "Sign in and upgrade to Premium to import images from a URL. Direct file uploads stay free.",
+        code: "AUTH_REQUIRED",
+      },
+      { status: 401 },
+    );
+  }
+
+  // URL imports are a Premium feature (same tier that already governs the
+  // upload limits). Staff keeps access. Checked before any network work.
+  await dbConnect();
+  const tier = await getUploaderTier(session.user.id);
+  const role = (session.user as { role?: string | null }).role ?? null;
+  const isStaff = role === "admin" || role === "moderator";
+  if (!tier.isPremium && !isStaff) {
+    return NextResponse.json(
+      {
+        error:
+          "URL uploads are a Premium feature. Upgrade to import from a link - direct file uploads stay free.",
+        code: "PREMIUM_REQUIRED",
+      },
+      { status: 403 },
+    );
   }
 
   const rateLimitResult = await rateLimit({
@@ -74,9 +98,7 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    // The tier decides the real limit (GIF: 10/50 MB, else 100 MB).
-    await dbConnect();
-    const tier = await getUploaderTier(session.user.id);
+    // The tier (resolved above) decides the real limit: GIF 10/50 MB, else 100 MB.
 
     const imageData = await downloadImageFromUrl(url, session.user.id, {
       isPremium: tier.isPremium,

@@ -215,25 +215,64 @@ tests/            Vitest suites (61 files, 1009 tests)
 
 ## API
 
-The API is public and documented with a live tester at
-[f0ck.org/f0ck/api](https://f0ck.org/f0ck/api). Authentication is a session
-cookie or an `X-API-Key` header.
+Plain JSON over HTTPS at `https://f0ck.org/api`. The full reference is served
+at [f0ck.org/api/docs](https://f0ck.org/api/docs) (HTML, readable without an
+account), the interactive tester at
+[f0ck.org/f0ck/api](https://f0ck.org/f0ck/api), and `GET /api` returns the same
+endpoint inventory as JSON.
 
-| Area | Example endpoints |
+### Authentication
+
+| Credential | Use |
 |---|---|
-| Posts | `GET /api/posts`, `GET /api/posts/[id]`, `POST /api/posts/[id]/favorite` |
-| Feed | `GET /api/feed`, `GET /api/feed/[id]` |
-| Search | `GET /api/search?q=&type=image\|gif\|video&rating=&tag=&sort=` |
+| Session cookie | Browser requests. NextAuth sets it; every session-scoped route reads it automatically. |
+| API key | `X-API-Key: f0ck_…` for scripts. Create keys in Settings → Premium (a premium account is required). Scope `read` can only read; scope `full` can also write and upload. |
+| Staff session | `/api/moderation/*` and `/api/admin/*` additionally require the `moderator` or `admin` role. |
+
+Anonymous callers need no credential: they can read every `safe` and
+`sketchy` post and write `safe` content. `unsafe` content always requires a
+session or an API key, and `sketchy` writes accept either a session/key or the
+`f0ck_age_ok=1` cookie set by the 18+ banner.
+
+### Endpoints
+
+| Area | Endpoints |
+|---|---|
+| Posts | `GET/POST /api/posts`, `GET/PATCH /api/posts/[id]`, `…/related`, `POST …/vote`, `POST/DELETE …/like`, `…/dislike`, `…/favorite` |
+| Comments | `GET/POST /api/comments`, `PATCH/DELETE /api/comments/[id]` |
+| Tags | `GET /api/tags`, `GET /api/tags/[id]`, `GET /api/tags/details`, `GET /api/tags/suggest`, `GET /api/tags/validate` |
+| Users | `GET /api/users`, `GET /api/users/[username]`, `…/activity`, `GET /api/users/search`, `GET/POST/DELETE …/follow` |
+| Search | `GET /api/search?q=&type=image\|gif\|video&rating=&tag=&sort=` — semantic when Qdrant is configured |
 | Reactions | `GET/POST /api/reactions` |
-| Previews | `GET /api/posts/[id]/og` |
-| AI | `POST /api/ai/auto-tag` (premium) |
 | Uploads | `POST /api/upload`, `POST /api/upload/chunk`, `POST /api/upload/assemble-chunks` |
-| Comments | `GET/POST /api/comments` |
-| Tags | `GET /api/tags`, `GET /api/tags?stats=true`, `GET /api/tags/details` |
-| Users | `GET /api/users`, `GET /api/user/stats` |
-| Pools / Messages | `/api/pools`, `/api/conversations` |
-| Moderation | `/api/moderation/*`, `/api/admin/*` |
-| Feeds / SEO | `/sitemap.xml`, `/api/blog/rss` |
+| Auth | `POST /api/auth/register`, `…/forgot-password`, `…/reset-password`, `/api/auth/[...nextauth]` |
+| Account | `GET/PUT /api/user`, `/api/user/avatar`, `/api/user/profile-header`, `/api/user/profile-theme`, `/api/user/premium`, `/api/user/api-keys` |
+| Stats | `GET /api/stats`, `/api/public/status`, `/api/stats/follows`, `/api/featured`, `/api/site-config` |
+| Pools | `GET/POST /api/pools`, `GET/PUT/POST/DELETE /api/pools/[id]` |
+| Versioned aliases | `GET/POST /api/v1/posts`, `GET /api/v1/tags`, `GET /api/v1/users` |
+| Blog / feeds | `GET/POST /api/blog`, `GET/PUT/DELETE /api/blog/[slug]`, `GET /api/blog/rss` |
+| Contact | `POST /api/contact`, `GET /api/contact/[ticketNumber]`, `POST …/reply` |
+| Moderation | `GET /api/moderation/public-activity`; `/api/moderation/*` and `/api/admin/*` are staff-only |
+
+`/api/feed` exists for the web client but is internal — external consumers
+should use `/api/posts`. Debug and cron routes are not part of the public API.
+
+### Uploads
+
+`POST /api/upload` takes `multipart/form-data`: one or more `file` parts, **or**
+an `imageUrl` / `url` part to import a remote image (SSRF-guarded, redirects
+capped and re-validated). Every upload needs a `tags` JSON array (3–30 tags).
+
+- GIFs: 10 MB free, 50 MB with Premium.
+- All other files: the 100 MB ceiling.
+- Video: free uploads are transcoded to 720p; Premium keeps the original
+  resolution.
+- URL imports follow the same tier limits as direct uploads.
+- Premium also unlocks auto-tagging, private pools, profile headers, profile
+  themes and API keys.
+
+Rate limits are per IP (or per identity) with a `429` response. The enforced
+values are listed in the [API reference](https://f0ck.org/api/docs#rate-limits).
 
 ## Security
 

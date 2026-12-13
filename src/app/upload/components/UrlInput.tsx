@@ -1,6 +1,8 @@
 "use client";
 import { useState, useEffect, useCallback, useRef } from "react";
 import Image from "next/image";
+import Link from "next/link";
+import { useSession } from "next-auth/react";
 
 export interface PreviewImageUrlData {
   url: string;
@@ -16,12 +18,16 @@ export function UrlInput({
   onUrlAdd,
   onImagePaste,
   initialUrl,
+  premium = false,
 }: {
   onUrlAdd: (urlData: PreviewImageUrlData) => void;
   onImagePaste?: (files: File[]) => void;
   /** Prefill (e.g. from `/upload?url=`); never auto-submits. */
   initialUrl?: string;
+  /** URL imports are a Premium feature - stated before the upload starts. */
+  premium?: boolean;
 }) {
+  const { status } = useSession();
   const [url, setUrl] = useState(initialUrl ?? "");
   const [isImageUrl, setIsImageUrl] = useState(false);
   const [isChecking, setIsChecking] = useState(false);
@@ -211,6 +217,16 @@ export function UrlInput({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    // The server enforces this too (403 PREMIUM_REQUIRED); checking here keeps
+    // the user from firing a request that can only fail.
+    if (!premium || status !== "authenticated") {
+      setError(
+        status === "authenticated"
+          ? "URL uploads are a Premium feature."
+          : "Sign in and upgrade to Premium to import from a URL.",
+      );
+      return;
+    }
     if (url.trim()) {
       if (isImageUrl) {
         try {
@@ -246,6 +262,30 @@ export function UrlInput({
 
   return (
     <div className="space-y-2">
+      {status !== "loading" && !premium && (
+        <div
+          role="note"
+          className="rounded-lg border border-purple-500/30 bg-purple-500/10 px-3 py-2 text-[11px] leading-relaxed text-purple-700 dark:text-purple-300"
+        >
+          <span className="font-semibold">URL uploads are a Premium feature.</span>{" "}
+          {status === "authenticated" ? (
+            <Link href="/premium" className="underline hover:no-underline">
+              Upgrade to import from a link
+            </Link>
+          ) : (
+            <>
+              <Link href="/login" className="underline hover:no-underline">
+                Sign in
+              </Link>{" "}
+              and{" "}
+              <Link href="/premium" className="underline hover:no-underline">
+                upgrade
+              </Link>{" "}
+              to import from a link. Direct file uploads stay free.
+            </>
+          )}
+        </div>
+      )}
       <form onSubmit={handleSubmit} className="flex gap-2">
         <div className="flex-1 relative">
           <label htmlFor="upload-url-input" className="sr-only">
@@ -257,11 +297,12 @@ export function UrlInput({
             value={url}
             onChange={(e) => setUrl(e.target.value)}
             placeholder="Paste image directlink or URL here..."
+            disabled={!premium || status !== "authenticated"}
             className={`w-full p-1 rounded-lg border ${
               isImageUrl
                 ? "border-green-300 dark:border-green-700"
                 : "border-gray-200 dark:border-gray-700"
-            } bg-white/50 dark:bg-gray-800/50 text-gray-800 dark:text-gray-200 placeholder-gray-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-purple-500`}
+            } bg-white/50 dark:bg-gray-800/50 text-gray-800 dark:text-gray-200 placeholder-gray-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-purple-500 disabled:cursor-not-allowed disabled:opacity-60`}
           />
           {isImageUrl && !isDownloading && (
             <div className="absolute right-3 top-1/2 transform -translate-y-1/2 text-green-500" aria-hidden="true">
@@ -313,11 +354,21 @@ export function UrlInput({
         </div>
         <button
           type="submit"
-          disabled={!isImageUrl || isChecking || isDownloading}
+          disabled={
+            !isImageUrl ||
+            isChecking ||
+            isDownloading ||
+            !premium ||
+            status !== "authenticated"
+          }
           aria-label={isDownloading ? "Downloading image" : "Add URL to upload list"}
           aria-busy={isDownloading || isChecking}
           className={`relative h-8 px-4 rounded-lg overflow-hidden transition-all duration-500 group focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-500 ${
-            !isImageUrl || isChecking || isDownloading
+            !isImageUrl ||
+            isChecking ||
+            isDownloading ||
+            !premium ||
+            status !== "authenticated"
               ? "bg-gray-400 cursor-not-allowed"
               : "bg-gradient-to-b from-[#654358] via-[#17092A] to-[#2F0D64]"
           }`}

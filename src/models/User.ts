@@ -71,6 +71,46 @@ export interface IPushSubscription {
   createdAt: Date;
 }
 
+/**
+ * Moderation state of an account.
+ *
+ * `role === "banned"` is the coarse account lock. The three blocks below make
+ * moderation expiring, explainable and revocable:
+ *   - `banned*` → full account ban (`bannedUntil` null = permanent)
+ *   - `uploadBan*` and `commentBan*` → independent, time-boxed pipelines
+ *   - `*ByStaffAt` → audit stamps only
+ *
+ * Every field is optional: documents written before a field existed simply
+ * read as "not restricted", so no migration is required.
+ */
+export interface IUserModeration {
+  bannedUntil?: Date | null;
+  banReason?: string | null;
+  bannedAt?: Date | null;
+  bannedBy?: mongoose.Types.ObjectId | null;
+  banNoticePending?: boolean;
+  sessionVersion?: number;
+  /** Uploads: future date = suspended, `uploadBanPermanent` = no expiry. */
+  uploadBanUntil?: Date | null;
+  uploadBanPermanent?: boolean;
+  uploadBanReason?: string | null;
+  uploadBanBy?: mongoose.Types.ObjectId | null;
+  uploadBanSetAt?: Date | null;
+  /** Comments: same rules as uploads. */
+  commentBanUntil?: Date | null;
+  commentBanPermanent?: boolean;
+  commentBanReason?: string | null;
+  commentBanBy?: mongoose.Types.ObjectId | null;
+  commentBanSetAt?: Date | null;
+  /** Audit: staff renamed this account (the name itself lives in `username`). */
+  nicknameChangedByStaffAt?: Date | null;
+  nicknameChangedByStaffBy?: mongoose.Types.ObjectId | null;
+  /** Audit: staff removed the premium profile banner. */
+  bannerRemovedByStaffAt?: Date | null;
+  /** Audit: staff removed the avatar. */
+  avatarRemovedByStaffAt?: Date | null;
+}
+
 interface IUser extends mongoose.Document {
   email: string;
   name?: string;
@@ -113,6 +153,8 @@ interface IUser extends mongoose.Document {
    */
   pushSubscriptions?: IPushSubscription[];
   premium?: IPremiumInfo;
+  /** Ban state plus the time-boxed upload/comment pipelines (see schema). */
+  moderation?: IUserModeration;
   privacySettings?: {
     isProfilePrivate: boolean;
     showBio: boolean;
@@ -472,6 +514,44 @@ const userSchema = new mongoose.Schema(
       banNoticePending: { type: Boolean, default: false },
       /** Incremented on force-logout; tokens carry the value they were issued with. */
       sessionVersion: { type: Number, default: 0 },
+      /**
+       * Time-boxed pipelines driven by
+       * `/api/moderation/users/<name>/restrictions`.
+       *
+       * `…Until` in the future = restricted, `…Permanent: true` = no expiry
+       * (the stored date is then the year-9999 sentinel). `null` / `false`
+       * means "not restricted", so legacy documents need no migration. The
+       * `*SetAt` / `*By` pairs are audit columns for the profile page.
+       */
+      uploadBanUntil: { type: Date, default: null },
+      uploadBanPermanent: { type: Boolean, default: false },
+      uploadBanReason: { type: String, default: null, maxlength: 500 },
+      uploadBanBy: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "User",
+        default: null,
+      },
+      uploadBanSetAt: { type: Date, default: null },
+      commentBanUntil: { type: Date, default: null },
+      commentBanPermanent: { type: Boolean, default: false },
+      commentBanReason: { type: String, default: null, maxlength: 500 },
+      commentBanBy: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "User",
+        default: null,
+      },
+      commentBanSetAt: { type: Date, default: null },
+      /** Audit only — a staff member renamed the account. */
+      nicknameChangedByStaffAt: { type: Date, default: null },
+      nicknameChangedByStaffBy: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "User",
+        default: null,
+      },
+      /** Audit only — staff removed the premium profile banner. */
+      bannerRemovedByStaffAt: { type: Date, default: null },
+      /** Audit only — staff removed the avatar. */
+      avatarRemovedByStaffAt: { type: Date, default: null },
     },
     /**
      * Premium profile decoration. Only rendered inside the profile header box,

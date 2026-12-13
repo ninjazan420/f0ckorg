@@ -10,13 +10,32 @@ import {
   normalizeHistory,
   normalizeSubscription,
   type MoneroTicketLike,
+  type NormalizedSubscription,
+  type PremiumStateLike,
 } from '@/lib/premium-subscription';
+import {
+  viewerHidesAds,
+  viewerKeepsOriginalVideo,
+} from '@/lib/premium-limits';
 
 export const dynamic = 'force-dynamic';
 
 /** Only these ticket fields are read; keeps the payload small. */
 const TICKET_FIELDS =
   'plan usdAmount xmrAmount status createdAt confirmedAt txHash';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** The stored `premium` subdocument fields this route reads. */
+interface StoredPremiumLike extends PremiumStateLike {
+  tier?: string | null;
+  hideAds?: boolean | null;
+  maxGifSize?: boolean | null;
+  keepOriginalVideoQuality?: boolean | null;
+  nicknameStyle?: unknown;
+  avatarFrame?: string | null;
+  font?: string | null;
+}
 
 /** Stripe period end in milliseconds, from the subscription or its item. */
 function subscriptionPeriodEndMs(subscription: any): number | null {
@@ -27,10 +46,118 @@ function subscriptionPeriodEndMs(subscription: any): number | null {
 }
 
 /**
+ * Whole days left in the current paid period, or null when no period end is
+ * on record (lifetime / manual grant). Already-expired periods report 0.
+ */
+function daysLeftUntil(iso: string | null, now: number): number | null {
+  if (!iso) return null;
+  const end = Date.parse(iso);
+  if (!Number.isFinite(end)) return null;
+  return Math.max(0, Math.ceil((end - now) / DAY_MS));
+}
+
+/**
+ * Feature keys this account can actually use right now.
+ *
+ * Every key is derived from the same helper the feature itself checks with,
+ * so the list can never promise something the product refuses:
+ *   - autoTags            `autoTagAccessDecision` (premium or staff)
+ *   - unlimitedPools      pool-limit.ts (free: 5 pools)
+ *   - privatePools        POST/PUT /api/pools (403 "Private pools require Premium")
+ *   - tagCategories       /api/user/tag-categories (403 for free)
+ *   - apiKeys             /api/user/api-keys (403 for tier "free")
+ *   - unlimitedMessages   message-limits.ts (free: 10 chats, 50 msgs/day)
+ *   - gifUploads50mb      premium-limits.ts (free: 10 MB, premium: 50 MB)
+ *   - originalVideoQuality `viewerKeepsOriginalVideo` (respects the opt-out)
+ *   - adFree              `viewerHidesAds` (respects the opt-out)
+ *   - supporterBadge      RoleBadge renders for premium-like roles
+ */
+function activeFeatureKeys(
+  granted: boolean,
+  role: string | null,
+  premium: StoredPremiumLike | null,
+): string[] {
+  const features: string[] = [];
+
+  // Capabilities gated on the effective entitlement.
+  if (granted) {
+    features.push(
+      'autoTags',
+      'unlimitedPools',
+      'privatePools',
+      'tagCategories',
+      'apiKeys',
+      'unlimitedMessages',
+      // GIF size follows the same entitlement (getUploaderTier -> isEffectivePremium).
+      'gifUploads50mb',
+      'supporterBadge',
+    );
+  }
+
+  // Perk switches that are opt-out and therefore not identical to `granted`.
+  if (viewerHidesAds(role, premium?.hideAds)) features.push('adFree');
+  if (viewerKeepsOriginalVideo(granted, premium?.keepOriginalVideoQuality)) {
+    features.push('originalVideoQuality');
+  }
+
+  return features;
+}
+
+/**
+ * Public-safe view of the premium subdocument.
+ *
+ * Stripe identifiers (`customerId`, `subscriptionId`), invoice payloads and
+ * webhook bookkeeping are deliberately dropped: the endpoint only answers
+ * "what does this account have", never "which billing objects back it".
+ */
+function publicPremiumView(premium: StoredPremiumLike | null) {
+  return {
+    isActive: premium?.isActive === true,
+    hideAds: premium?.hideAds,
+    maxGifSize: premium?.maxGifSize,
+    keepOriginalVideoQuality: premium?.keepOriginalVideoQuality,
+    plan: premium?.plan ?? null,
+    tier: premium?.tier ?? null,
+    startDate: premium?.startDate ?? null,
+    endDate: premium?.endDate ?? null,
+    cancelAtPeriodEnd: premium?.cancelAtPeriodEnd === true,
+    stripeStatus: premium?.stripeStatus ?? null,
+  };
+}
+
+/** Flat, additive convenience view derived from the normalized subscription. */
+function flatStatus(
+  subscription: NormalizedSubscription,
+  granted: boolean,
+  now: number,
+) {
+  return {
+    active: granted,
+    status: subscription.status,
+    provider: subscription.provider,
+    plan: subscription.plan,
+    planLabel: subscription.planLabel,
+    startDate: subscription.startedAt,
+    endDate: subscription.currentPeriodEnd,
+    daysLeft: daysLeftUntil(subscription.currentPeriodEnd, now),
+    cancelAtPeriodEnd: subscription.cancelAtPeriodEnd,
+    canCancel: subscription.canCancel,
+    canReactivate: subscription.canReactivate,
+  };
+}
+
+/**
  * GET /api/user/premium
  *
  * Unified, honest subscription view for the signed-in user:
- *   - `isPremium` / `premium` are kept for 6.x compatibility;
+ *   - `isPremium` / `premium` are kept for 6.x compatibility (`premium` is a
+ *     sanitised view — no Stripe ids, no invoice payloads);
+ *   - the flat fields (`role`, `active`, `status`, `provider`, `plan`, `tier`,
+ *     `startDate`, `endDate`, `daysLeft`, `cancelAtPeriodEnd`, `canCancel`,
+ *     `canReactivate`) are the same data as `subscription`, without a nested
+ *     lookup;
+ *   - `features` lists the capability keys this account can actually use, and
+ *     `styling` says which premium looks are configured;
  *   - `subscription` is the normalized live state (provider, status, plan,
  *     dates, cancel flags) derived from the Stripe state and the Monero
  *     tickets;
@@ -49,7 +176,7 @@ export async function GET() {
     // Lean so the legacy `isPremium` flag (not part of the schema) is still
     // visible to the entitlement check.
     const user = await User.findById(session.user.id)
-      .select('role isPremium premium')
+      .select('role isPremium premium profileTheme')
       .lean();
     if (!user) {
       return NextResponse.json({ error: 'User not found' }, { status: 404 });
@@ -61,7 +188,8 @@ export async function GET() {
       .limit(50)
       .lean()) as unknown as MoneroTicketLike[];
 
-    const subscription = normalizeSubscription(user, { payments });
+    const now = Date.now();
+    const subscription = normalizeSubscription(user, { payments, now });
     const history = normalizeHistory({
       invoices: user.premium?.invoices,
       payments,
@@ -69,12 +197,35 @@ export async function GET() {
       limit: 50,
     });
 
+    // Effective entitlement, not the raw role (a lapsed endDate wins).
+    const granted = isEffectivePremium(user as unknown as PremiumAccessUser, now);
+    const role = typeof user.role === 'string' ? user.role : null;
+    const storedPremium = (user.premium ??
+      null) as unknown as StoredPremiumLike | null;
+    const flat = flatStatus(subscription, granted, now);
+
     return NextResponse.json({
       // Kept for 6.x callers: effective entitlement, not the raw role.
-      isPremium: isEffectivePremium(user as unknown as PremiumAccessUser),
-      premium: user.premium || {
-        isActive: false,
+      isPremium: granted,
+      /** Account role ("user" | "premium" | "moderator" | "admin" | "banned"). */
+      role,
+      // Additive flat fields — one place for "what do I have right now".
+      ...flat,
+      tier: storedPremium?.tier ?? null,
+      /** Capability keys this account can use right now (see activeFeatureKeys). */
+      features: activeFeatureKeys(granted, role, storedPremium),
+      /**
+       * Which premium looks are actually configured, so a UI can tell
+       * "granted but unused" apart from "in use".
+       */
+      styling: {
+        nicknameStyle: !!storedPremium?.nicknameStyle,
+        avatarFrame: !!storedPremium?.avatarFrame,
+        font: !!storedPremium?.font,
+        profileHeader: !!user.profileTheme?.headerUrl,
       },
+      /** Sanitised subdocument: no Stripe ids, no invoice payloads. */
+      premium: publicPremiumView(storedPremium),
       subscription,
       history,
     });

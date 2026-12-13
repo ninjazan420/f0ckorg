@@ -21,6 +21,15 @@ base instead of chasing parity.
 
 ### Added
 
+- **Time-limited moderation pipelines.** Staff can suspend uploads or comment
+  writing for 1/7/30 days or permanently, change a nickname, and remove a
+  profile banner or avatar from the user's profile. Every action needs a reason,
+  respects the moderator/admin hierarchy and is written to the mod log with its
+  expiry. Uploads and comment creation enforce the bans server-side
+  (`UPLOAD_SUSPENDED` / `COMMENT_BANNED` with the end date).
+- **Public API reference.** `/api/docs` renders 81 endpoints in 16 groups from
+  one data structure (auth, content-rating and rate-limit notes, curl examples),
+  and `GET /api` returns the same inventory with the current version.
 - **Shuffle mode.** A dice toggle in the `/posts` filter bar randomises the
   grid; page 1..N stay part of the same shuffled order while it is active, and
   the same button restores the normal view. The post pager (top arrows and
@@ -55,6 +64,15 @@ base instead of chasing parity.
 
 ### Security
 
+- **Crawlers no longer get the 18+ gate.** Google renders the page as an
+  anonymous visitor, hit the full-screen "Age Verification Required" modal and
+  classified `/user/<name>` and many `/tag/<name>` URLs as **soft 404** (status
+  200, no visible content). The gate is skipped for crawler/automation user
+  agents; the page content is identical for them, so this is not cloaking.
+  Tag pages a visitor cannot read a single post from now return a real 404.
+- **Profile endpoint no longer leaks billing data.** `GET /api/users/<name>`
+  returned the raw `premium` subdocument (`customerId`, `subscriptionId`,
+  invoices) for every profile; it now returns the effective boolean only.
 - **Broken lockfile entry repaired (semver 7.0.0 → 6.3.2).** A version-bump
   pass rewrote the `version` field of three `package-lock.json` entries
   (`semver`, `chai`, `tinybench`) to the app version while their `resolved`
@@ -66,6 +84,19 @@ base instead of chasing parity.
 
 ### Changed
 
+- **Content filters apply everywhere.** Post-page arrows and A/D only offer
+  neighbours inside the visitor's rating selection, pool tiles and related posts
+  follow the same hide/blur rule, and an empty feed now explains itself: the
+  filter card links to the content settings (and to registration when the
+  visitor is anonymous and only enabled a rating that needs an account).
+- **The restricted-media cover is readable.** On the post page and in the
+  lightbox it now shows the reason, a `Show post` button, a `Content settings`
+  link (or `Sign in to change` when logged out) and a registration hint.
+- **Premium page and API rebuilt.** Gradient benefit cards, an animated hero,
+  a real feature list (auto-tags, banner incl. GIF, uploads, pools, tag
+  categories, messages, API keys, no ads) and a side-by-side comparison.
+  `GET /api/user/premium` reports plan, provider, start/end, `daysLeft`,
+  `cancelAtPeriodEnd` and the feature set without billing identifiers.
 - **Semantic search actually answers with vectors.** The hydration step
   re-applied the literal text filter to the vector hits, which dropped every
   purely semantic match, so search always fell back to `text`. Vector hits are
@@ -92,6 +123,16 @@ base instead of chasing parity.
 
 ### Fixed
 
+- **URL uploads work again.** The downloader pinned the first DNS answer, which
+  is an IPv6 address on this host (no IPv6 route) and Node 20+ calls the custom
+  lookup with `all: true`; both made every import fail with `502 Download
+  failed`. It now prefers IPv4, answers the `all` form and disables
+  `autoSelectFamily`. URL imports are Premium and say so before the upload
+  starts (server: `403 PREMIUM_REQUIRED`).
+- **Video uploads get a thumbnail.** ffmpeg now seeks before `-i` and retries
+  1 s → 0.5 s → 0, rejecting zero-byte frames, so short clips produce a real
+  thumbnail instead of a black tile; the upload list shows the first video frame
+  (the old preview pointed at a placeholder image that does not exist).
 - Lightbox navigation now respects the content-rating filter and the
   `blurNsfw` setting; filtered-out neighbours are no longer rendered sharp.
 - Related posts honour the same blur/hide rules as the posts grid.

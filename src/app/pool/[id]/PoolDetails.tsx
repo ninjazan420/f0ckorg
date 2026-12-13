@@ -6,6 +6,7 @@ import { PoolContentRating } from "../../pools/components/PoolsPage";
 import { useSession } from "next-auth/react";
 import { toast } from "react-hot-toast";
 import { PostLightbox } from "@/components/PostLightbox";
+import { useContentRatingFilter } from "@/hooks/useContentRatingFilter";
 import {
   CalendarDays,
   Eye,
@@ -76,6 +77,14 @@ export function PoolDetails({ poolId }: { poolId: string }) {
   const [isSaving, setIsSaving] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+
+  // Site-wide content filter: pool tiles follow the same hide/blur rule as the
+  // post grid, so a filtered rating never renders sharp here.
+  const {
+    ready: ratingsReady,
+    isVisible: isRatingVisible,
+    isBlurred: isRatingBlurred,
+  } = useContentRatingFilter();
   const [editData, setEditData] = useState({
     name: "",
     description: "",
@@ -176,6 +185,9 @@ export function PoolDetails({ poolId }: { poolId: string }) {
 
   const startIdx = (currentPage - 1) * itemsPerPage;
   const currentItems = pool.posts.slice(startIdx, startIdx + itemsPerPage);
+  const visibleItems = currentItems.filter(
+    (item) => !ratingsReady || isRatingVisible(item.contentRating),
+  );
   const totalPages = Math.ceil(pool.posts.length / itemsPerPage);
 
   const handleUpdatePool = async () => {
@@ -520,10 +532,10 @@ export function PoolDetails({ poolId }: { poolId: string }) {
                 : "space-y-3"
             }
           >
-            {currentItems.map((item, idx) => (
+            {visibleItems.map((item, idx) => (
               <div key={item.id} className="relative group">
                 <button
-                  onClick={() => setLightboxIndex(startIdx + idx)}
+                  onClick={() => setLightboxIndex(idx)}
                   aria-label={`Open ${item.title || "untitled post"}`}
                   className={
                     view === "grid"
@@ -543,7 +555,9 @@ export function PoolDetails({ poolId }: { poolId: string }) {
                       alt={item.title || "Pool item"}
                       width={view === "grid" ? 640 : 96}
                       height={view === "grid" ? 360 : 64}
-                      className="object-cover w-full h-full group-hover:scale-[1.03] transition-transform duration-500"
+                      className={`object-cover w-full h-full group-hover:scale-[1.03] transition-transform duration-500 ${
+                        isRatingBlurred(item.contentRating) ? "blur-md" : ""
+                      }`.trim()}
                       unoptimized
                     />
                   </span>
@@ -587,6 +601,26 @@ export function PoolDetails({ poolId }: { poolId: string }) {
             ))}
           </div>
 
+          {currentItems.length > 0 && visibleItems.length === 0 && (
+            <div
+              role="status"
+              className="rounded-2xl border border-zinc-200 bg-white/60 p-6 text-center dark:border-zinc-800 dark:bg-zinc-900/60"
+            >
+              <p className="text-sm font-medium text-zinc-800 dark:text-zinc-100">
+                Nothing to show with your current content filter
+              </p>
+              <p className="mt-1.5 text-xs text-zinc-500 dark:text-zinc-400">
+                These pool items have a rating you filtered out.
+              </p>
+              <a
+                href="/settings#section-content-filters"
+                className="mt-3 inline-flex rounded-lg border border-zinc-300 px-3 py-1.5 text-xs font-medium text-zinc-700 hover:border-purple-500 hover:text-purple-600 dark:border-zinc-600 dark:text-zinc-300"
+              >
+                Content settings
+              </a>
+            </div>
+          )}
+
           {totalPages > 1 && (
             <nav className="flex justify-center items-center gap-2" aria-label="Pool items pages">
               <button
@@ -612,9 +646,9 @@ export function PoolDetails({ poolId }: { poolId: string }) {
       )}
 
       {/* Lightbox */}
-      {lightboxIndex !== null && pool.posts.length > 0 && (
+      {lightboxIndex !== null && visibleItems.length > 0 && (
         <PostLightbox
-          posts={pool.posts.map((p) => {
+          posts={visibleItems.map((p) => {
             const url = p.imageUrl || p.thumbnail || "";
             const isVideo = /\.(mp4|webm|mov|avi|mkv|ogg)$/i.test(url);
             const isAnimated = /\.gif$/i.test(url);

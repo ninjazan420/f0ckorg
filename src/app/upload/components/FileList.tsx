@@ -209,18 +209,23 @@ export function FileList({
         >
           <div className="flex gap-4">
             {item.type === "file" && item.format?.startsWith("video/") ? (
-              <div className="w-24 h-24 flex-shrink-0 relative">
-                {/* Blob URL is the video itself; poster stays a real image so broken codecs show a fallback instead of spinning forever */}
-                <VideoPlayer
-                  src={item.thumbnail || ""} // Assuming thumbnail is the blob URL for the video itself for preview
-                  thumbnailSrc="/images/video-placeholder.jpg"
-                  width="96px"
-                  height="96px"
-                  controls={false}
-                  autoPlay={false}
-                  muted={true}
-                  poster="/images/video-placeholder.jpg"
+              <div className="w-24 h-24 flex-shrink-0 relative overflow-hidden rounded-lg bg-black/80">
+                {/* The blob URL is the video itself: `preload="metadata"` plus
+                    a muted, inline <video> shows its first frame as the
+                    preview. The old VideoPlayer wrapper pointed its poster at
+                    /images/video-placeholder.jpg, which does not exist, so the
+                    tile stayed black. */}
+                <video
+                  src={item.thumbnail || ""}
+                  className="absolute inset-0 h-full w-full object-cover"
+                  muted
+                  playsInline
+                  preload="metadata"
+                  aria-label={`Preview of ${item.name}`}
                 />
+                <span className="pointer-events-none absolute bottom-1 right-1 rounded bg-black/70 px-1.5 py-0.5 text-[10px] font-medium text-white">
+                  VIDEO
+                </span>
               </div>
             ) : (
               <div className="w-24 h-24 flex-shrink-0 relative">

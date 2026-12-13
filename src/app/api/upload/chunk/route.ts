@@ -23,6 +23,8 @@ import {
   isContentRating,
   resolveContentAccess,
 } from "@/lib/content-access";
+import { getActiveRestriction } from "@/lib/user-restrictions-server";
+import { restrictionErrorBody } from "@/lib/user-restrictions";
 
 // Storage location for chunks
 const CHUNKS_DIR = join(process.cwd(), "public", "uploads", "chunks");
@@ -122,6 +124,17 @@ export async function POST(request: NextRequest) {
     });
     if (!access.authenticated) {
       return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
+    }
+
+    // Upload suspension (staff action) — checked before anything is written.
+    {
+      const restriction = await getActiveRestriction(access.userId, "uploads");
+      if (restriction.active) {
+        return NextResponse.json(
+          restrictionErrorBody("uploads", restriction),
+          { status: 403 },
+        );
+      }
     }
 
     const rateLimitResult = await rateLimit({

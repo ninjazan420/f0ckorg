@@ -47,6 +47,8 @@ import {
   releaseStorageQuota,
   reserveStorageQuota,
 } from "@/lib/storage-quota";
+import { getActiveRestriction } from "@/lib/user-restrictions-server";
+import { restrictionErrorBody } from "@/lib/user-restrictions";
 
 // Multipart framing overhead (boundaries and part headers).
 const MULTIPART_OVERHEAD_BYTES = 5 * 1024 * 1024;
@@ -190,6 +192,19 @@ export async function POST(request: NextRequest) {
 
     await initializeUploadDirectories();
     await dbConnect();
+
+    // Time-boxed upload suspension (staff action, see
+    // /api/moderation/users/<name>/restrictions). Only a signed-in uploader
+    // can be suspended; anonymous uploads carry no identity to check.
+    if (ownerId) {
+      const restriction = await getActiveRestriction(ownerId, "uploads");
+      if (restriction.active) {
+        return NextResponse.json(
+          restrictionErrorBody("uploads", restriction),
+          { status: 403 },
+        );
+      }
+    }
 
     // Rate limiting (10 uploads per minute)
     const rateLimitResult = await rateLimit({
@@ -484,6 +499,22 @@ export async function POST(request: NextRequest) {
 
     // Process image from URL if provided
     if (imageUrl) {
+      // URL imports are a Premium feature. The dedicated temp-download route
+      // enforces this too; this guard closes the direct-API path, where a
+      // caller could otherwise skip that route entirely.
+      const role = access.role ?? null;
+      const isStaff = role === "admin" || role === "moderator";
+      if (!tier.isPremium && !isStaff) {
+        return NextResponse.json(
+          {
+            error:
+              "URL uploads are a Premium feature. Upgrade to import from a link - direct file uploads stay free.",
+            code: "PREMIUM_REQUIRED",
+          },
+          { status: 403 },
+        );
+      }
+
       // The temp source is always removed, success or failure.
       let tempSourcePath: string | null = null;
 

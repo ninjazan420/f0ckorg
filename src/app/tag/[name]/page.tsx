@@ -416,6 +416,13 @@ export default async function TagPage({
     notFound();
   }
 
+  // A tag page a visitor cannot read a single post from is a soft 404 for
+  // Google (status 200, no content). Return a real 404 instead; for a signed-in
+  // viewer the count already includes sketchy/unsafe posts they may read.
+  if (tagData.count === 0) {
+    notFound();
+  }
+
   // /tag/<alias> (and any non-canonical casing) permanently redirects to the
   // canonical tag URL so search engines only ever index one URL per tag.
   if (normalizeTagName(decodeTagSegment(name)) !== tagData.name) {

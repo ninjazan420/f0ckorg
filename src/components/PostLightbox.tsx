@@ -9,6 +9,7 @@ import { GifImage } from "@/components/GifImage";
 import { useSettings } from "@/hooks/useSettings";
 import { useContentRatingFilter } from "@/hooks/useContentRatingFilter";
 import { useShuffleMode } from "@/hooks/useShuffleMode";
+import { useSession } from "next-auth/react";
 
 interface LightboxPost {
   id: string;
@@ -212,6 +213,7 @@ export function PostLightbox({
   const navGenerationRef = useRef(0);
   // Before the early return (Rules of Hooks): settings for video/GIF autoplay.
   const { settings } = useSettings();
+  const { data: session } = useSession();
   const prefersReducedMotion = usePrefersReducedMotion();
   // Site-wide content-rating filter. Until the stored selection is known every
   // post counts as restricted, so excluded media is never rendered sharp for
@@ -839,30 +841,59 @@ export function PostLightbox({
 
             {/* Rating cover: a post outside the visitor's filter - or one the
                 "blur NSFW content" setting covers - stays covered until it is
-                explicitly revealed by a click. */}
+                explicitly revealed. The cover explains the reason and offers
+                the setting (or the sign-in) instead of a bare click target. */}
             {mediaHidden && (
-              <button
-                type="button"
-                onPointerDown={(e) => e.stopPropagation()}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setRevealedKey(revealKey);
-                }}
-                className="absolute inset-0 z-[5] flex select-none flex-col items-center justify-center gap-2 bg-black/30 px-6 text-center focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-white"
-                aria-label={`Show ${displayName} despite the content rating filter`}
-              >
-                <span className="rounded-full border border-white/15 bg-black/70 px-4 py-2 text-sm font-medium text-white backdrop-blur-md">
-                  Show post
+              <div className="absolute inset-0 z-[5] flex select-none flex-col items-center justify-center gap-3 bg-black/55 px-6 text-center backdrop-blur-sm">
+                <span className="rounded-full border border-white/15 bg-black/70 px-4 py-2 text-sm font-medium text-white">
+                  {currentPost.contentRating
+                    ? `${currentPost.contentRating.toUpperCase()} `
+                    : ""}
+                  {ratingFilteredOut
+                    ? "is hidden by your content filter"
+                    : "is blurred by your blur-NSFW setting"}
                 </span>
-                {ratingsReady && currentPost.contentRating && (
-                  <span className="text-[11px] text-white/70">
-                    {currentPost.contentRating.toUpperCase()}{" "}
-                    {ratingFilteredOut
-                      ? "is hidden by your content filter"
-                      : "is blurred by your blur-NSFW setting"}
-                  </span>
+                <p className="max-w-xs text-xs leading-relaxed text-white/75">
+                  {ratingFilteredOut
+                    ? "This rating is switched off in your content settings."
+                    : "“Blur NSFW content” is on. Reveal this one post, or change the setting."}
+                </p>
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  <button
+                    type="button"
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setRevealedKey(revealKey);
+                    }}
+                    className="rounded-lg bg-white px-4 py-2 text-sm font-semibold text-black transition-colors hover:bg-zinc-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                    aria-label={`Show ${displayName} despite the content rating filter`}
+                  >
+                    Show post
+                  </button>
+                  <Link
+                    href={session ? "/settings#section-content-filters" : "/login"}
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onClick={(e) => e.stopPropagation()}
+                    className="rounded-lg border border-white/25 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-white/10"
+                  >
+                    {session ? "Content settings" : "Sign in to change"}
+                  </Link>
+                </div>
+                {!session && (
+                  <p className="text-[11px] text-white/60">
+                    Anonymous visitors only see safe posts.{" "}
+                    <Link
+                      href="/register"
+                      onPointerDown={(e) => e.stopPropagation()}
+                      onClick={(e) => e.stopPropagation()}
+                      className="underline hover:text-white"
+                    >
+                      Create an account
+                    </Link>
+                  </p>
                 )}
-              </button>
+              </div>
             )}
           </div>
 

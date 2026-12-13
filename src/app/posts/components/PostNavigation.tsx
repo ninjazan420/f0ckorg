@@ -24,7 +24,7 @@ function toNeighbourId(value: unknown): string | null {
   return null;
 }
 
-interface RandomNeighbours {
+interface FetchedNeighbours {
   prev: string | null;
   next: string | null;
 }
@@ -41,25 +41,35 @@ export function PostNavigation({
   previousPostId,
 }: PostNavigationProps) {
   const router = useRouter();
+  const searchParams = useSearchParams();
   // Shuffle mode: the top arrows must land on random posts too, not on the
-  // chronological neighbours the server rendered. The random pair is fetched on
-  // mount / post change; the server ids stay the fallback until it arrives.
+  // chronological neighbours the server rendered.
   const { shuffle, ready: shuffleReady, seed } = useShuffleMode();
-  const { ratings } = useContentRatingFilter();
-  const [randomFor, setRandomFor] = useState<
-    (RandomNeighbours & { key: string }) | null
-  >(null);
+  const { ratings, ready: ratingsReady } = useContentRatingFilter();
   const ratingKey = ratings.join(",");
-  // A random pair belongs to one post + filter + seed. Keying it (instead of
-  // resetting it in an effect) means the previous post's random ids are never
-  // applied to the next one.
-  const randomKey = `${currentId}:${ratingKey}:${seed}`;
+
+  // The ratings the server used for the SSR neighbours (`?ratings=` in the
+  // current URL). When they match the visitor's filter, the server ids are
+  // already filtered and can be shown immediately.
+  const urlRatings = searchParams.get("ratings") ?? "";
+  const ssrMatchesFilter = urlRatings === ratingKey;
+
+  const [fetchedFor, setFetchedFor] = useState<
+    (FetchedNeighbours & { key: string }) | null
+  >(null);
+  // A neighbour pair belongs to one post + filter + seed. Keying it (instead of
+  // resetting it in an effect) means the previous post's ids are never applied
+  // to the next one.
+  const neighboursKey = `${currentId}:${ratingKey}:${seed}:${shuffle ? "s" : "c"}`;
 
   useEffect(() => {
-    if (!shuffleReady || !shuffle) return;
+    // Wait until both device-local values are known; otherwise the request
+    // would be sent with the defaults and cache a wrong pair.
+    if (!shuffleReady || !ratingsReady) return;
 
     let cancelled = false;
-    const params = new URLSearchParams({ shuffle: "1" });
+    const params = new URLSearchParams();
+    if (shuffle) params.set("shuffle", "1");
     if (ratingKey) params.set("ratings", ratingKey);
 
     fetch(
@@ -68,33 +78,46 @@ export function PostNavigation({
       .then((response) => (response.ok ? response.json() : null))
       .then((data) => {
         if (cancelled || !data) return;
-        setRandomFor({
-          key: randomKey,
+        setFetchedFor({
+          key: neighboursKey,
           prev: toNeighbourId(data.previous),
           next: toNeighbourId(data.next),
         });
       })
       .catch(() => {
-        // Keep the server-rendered (chronological) ids as the fallback.
+        // Keep the server-rendered ids as the fallback.
       });
 
     return () => {
       cancelled = true;
     };
-  }, [currentId, randomKey, ratingKey, seed, shuffle, shuffleReady]);
+  }, [currentId, neighboursKey, ratingKey, seed, shuffle, shuffleReady, ratingsReady]);
 
-  const randomNeighbours =
-    shuffleReady && shuffle && randomFor?.key === randomKey ? randomFor : null;
-  const shuffleActive = randomNeighbours !== null;
-  const effectivePreviousId = shuffleActive
-    ? randomNeighbours?.prev ?? null
-    : previousPostId ?? null;
-  const effectiveNextId = shuffleActive
-    ? randomNeighbours?.next ?? null
-    : nextPostId ?? null;
+  const fetched = fetchedFor?.key === neighboursKey ? fetchedFor : null;
 
-  const prevHref = effectivePreviousId ? `/post/${effectivePreviousId}` : undefined;
-  const nextHref = effectiveNextId ? `/post/${effectiveNextId}` : undefined;
+  // Filtered neighbours are never offered: without a filtered answer we only
+  // fall back to the SSR ids when the server already used the same filter.
+  const canUseSsr = ssrMatchesFilter && (shuffleReady ? !shuffle : false);
+  const effectivePreviousId = fetched
+    ? fetched.prev
+    : canUseSsr
+      ? previousPostId ?? null
+      : null;
+  const effectiveNextId = fetched
+    ? fetched.next
+    : canUseSsr
+      ? nextPostId ?? null
+      : null;
+
+  const hrefFor = (id: string) => {
+    const params = new URLSearchParams();
+    if (ratingKey) params.set("ratings", ratingKey);
+    const query = params.toString();
+    return `/post/${id}${query ? `?${query}` : ""}`;
+  };
+
+  const prevHref = effectivePreviousId ? hrefFor(effectivePreviousId) : undefined;
+  const nextHref = effectiveNextId ? hrefFor(effectiveNextId) : undefined;
 
   const [swipeOffset, setSwipeOffset] = useState(0);
   const [swipeDirection, setSwipeDirection] = useState<"left" | "right" | null>(null);
@@ -200,9 +223,9 @@ export function PostNavigation({
           transition: swipeOffset === 0 ? "transform 0.2s ease-out" : "none",
         }}
       >
-        {effectivePreviousId ? (
+        {prevHref ? (
           <Link
-            href={prevHref!}
+            href={prevHref}
             onClick={() => window.scrollTo({ top: 0, behavior: "instant" })}
             className="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-600 dark:text-gray-400"
           >
@@ -220,9 +243,9 @@ export function PostNavigation({
           Back to Posts
         </Link>
 
-        {effectiveNextId ? (
+        {nextHref ? (
           <Link
-            href={nextHref!}
+            href={nextHref}
             onClick={() => window.scrollTo({ top: 0, behavior: "instant" })}
             className="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-600 dark:text-gray-400"
           >

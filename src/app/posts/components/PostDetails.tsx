@@ -915,24 +915,52 @@ export function PostDetails({
               // Restricted inline media: the media element is not rendered at
               // all until the visitor reveals it (a CSS blur alone was a
               // bypass - the URL was in the DOM and the request was made).
-              <div className="relative flex h-[320px] w-full items-center justify-center bg-black/50 sm:h-[420px]">
-                <button
-                  type="button"
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    setMediaRevealKey(mediaRevealId);
-                  }}
-                  className="flex flex-col items-center gap-2 rounded-xl border border-white/20 bg-black/60 px-6 py-4 text-center text-white transition-colors hover:bg-black/75 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
-                  aria-label={`Show ${post.title || "this post"} despite the content rating filter`}
-                >
-                  <span className="text-sm font-medium">Show post</span>
-                  <span className="text-[11px] text-white/70">
-                    {post.contentRating.toUpperCase()}{" "}
-                    {!ratingsReady || isRatingFilteredOut(post.contentRating)
-                      ? "is hidden by your content filter"
-                      : "is blurred by your blur-NSFW setting"}
-                  </span>
-                </button>
+              <div className="relative flex h-[320px] w-full flex-col items-center justify-center gap-3 bg-black/60 px-6 text-center sm:h-[420px]">
+                <span className="rounded-full border border-white/15 bg-black/70 px-4 py-1.5 text-sm font-medium text-white">
+                  {post.contentRating.toUpperCase()}{" "}
+                  {!ratingsReady || isRatingFilteredOut(post.contentRating)
+                    ? "is hidden by your content filter"
+                    : "is blurred by your blur-NSFW setting"}
+                </span>
+                <p className="max-w-sm text-xs leading-relaxed text-white/70">
+                  {!ratingsReady || isRatingFilteredOut(post.contentRating)
+                    ? "This rating is switched off in your content settings."
+                    : "“Blur NSFW content” is on. You can reveal this one post, or change the setting."}
+                </p>
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  <button
+                    type="button"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      setMediaRevealKey(mediaRevealId);
+                    }}
+                    className="rounded-lg bg-white px-4 py-2 text-sm font-semibold text-black transition-colors hover:bg-zinc-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                    aria-label={`Show ${post.title || "this post"} despite the content rating filter`}
+                  >
+                    Show post
+                  </button>
+                  <Link
+                    href={
+                      session ? "/settings#section-content-filters" : "/login"
+                    }
+                    onClick={(event) => event.stopPropagation()}
+                    className="rounded-lg border border-white/25 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-white/10"
+                  >
+                    {session ? "Content settings" : "Sign in to change"}
+                  </Link>
+                </div>
+                {!session && (
+                  <p className="text-[11px] text-white/60">
+                    Anonymous visitors only see safe posts.{" "}
+                    <Link
+                      href="/register"
+                      onClick={(event) => event.stopPropagation()}
+                      className="underline hover:text-white"
+                    >
+                      Create an account
+                    </Link>
+                  </p>
+                )}
               </div>
             ) : post.meta?.isVideo ? (
               <div

@@ -27,6 +27,8 @@ import {
   isContentRating,
   resolveContentAccess,
 } from "@/lib/content-access";
+import { getActiveRestriction } from "@/lib/user-restrictions-server";
+import { restrictionErrorBody } from "@/lib/user-restrictions";
 
 // Directories for chunks and temporary files
 const CHUNKS_DIR = join(process.cwd(), "public", "uploads", "chunks");
@@ -83,6 +85,18 @@ export async function POST(request: NextRequest) {
 
     const userId = access.userId as string;
     ownerId = userId;
+
+    // Upload suspension (staff action) — the assembly is the step that
+    // actually produces a post, so the gate belongs here as well.
+    {
+      const restriction = await getActiveRestriction(userId, "uploads");
+      if (restriction.active) {
+        return NextResponse.json(
+          restrictionErrorBody("uploads", restriction),
+          { status: 403 },
+        );
+      }
+    }
 
     // Reject oversized JSON bodies before parsing.
     const declaredLength = Number.parseInt(
