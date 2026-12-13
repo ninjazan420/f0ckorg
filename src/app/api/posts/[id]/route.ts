@@ -68,7 +68,7 @@ export async function GET(
         .populate({
           path: "author",
           select:
-            "username avatar bio role createdAt premium.isActive premium.endDate premium.nicknameStyle premium.avatarFrame premium.font",
+            "username avatar bio role createdAt premium.isActive premium.endDate premium.nicknameStyle premium.avatarFrame premium.font profileTheme privacySettings.showProfileHeader",
         })
         .select("+hasCommentsDisabled +isPinned +isAd");
     } else if (!isNaN(numericId)) {
@@ -76,7 +76,7 @@ export async function GET(
         .populate({
           path: "author",
           select:
-            "username avatar bio role createdAt premium.isActive premium.endDate premium.nicknameStyle premium.avatarFrame premium.font",
+            "username avatar bio role createdAt premium.isActive premium.endDate premium.nicknameStyle premium.avatarFrame premium.font profileTheme privacySettings.showProfileHeader",
         })
         .select("+hasCommentsDisabled +isPinned +isAd");
       if (!post) {
@@ -84,7 +84,7 @@ export async function GET(
           .populate({
             path: "author",
             select:
-              "username avatar bio role createdAt premium.isActive premium.endDate premium.nicknameStyle premium.avatarFrame premium.font",
+              "username avatar bio role createdAt premium.isActive premium.endDate premium.nicknameStyle premium.avatarFrame premium.font profileTheme privacySettings.showProfileHeader",
           })
           .select("+hasCommentsDisabled +isPinned +isAd");
       }
@@ -264,6 +264,7 @@ export async function GET(
         nicknameStyle: publicAuthor.nicknameStyle,
         avatarFrame: publicAuthor.avatarFrame,
         font: publicAuthor.font,
+        header: publicAuthor.header,
         admin: publicAuthor.role === "admin",
         moderator: publicAuthor.role === "moderator",
         member: publicAuthor.role === "member",

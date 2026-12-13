@@ -10,6 +10,7 @@ import { PremiumAvatar } from "@/components/PremiumAvatar";
 import { PremiumUsername } from "@/components/PremiumUsername";
 import {
   DEFAULT_PROFILE_THEME,
+  PROFILE_HEADER_ACCEPTED_MIME,
   PROFILE_HEADER_MAX_BYTES,
   PROFILE_HEADER_OVERLAYS,
   PROFILE_HEADER_OVERLAY_LABELS,
@@ -24,7 +25,7 @@ import {
 import { ProfileHeaderBackdrop } from "./ProfileHeaderBackdrop";
 
 const MAX_MB = Math.round(PROFILE_HEADER_MAX_BYTES / (1024 * 1024));
-const ACCEPTED_TYPES = ["image/jpeg", "image/png", "image/webp"];
+const ACCEPTED_TYPES = [...PROFILE_HEADER_ACCEPTED_MIME];
 
 interface PreviewIdentity {
   username: string;
@@ -50,7 +51,15 @@ interface ThemeResponse {
  * result. Slider/select changes stay local until "Save"; the upload itself is
  * committed immediately because the file has to live on disk anyway.
  */
-export function ProfileThemeEditor() {
+export function ProfileThemeEditor({
+  bannerVisible = true,
+  onBannerVisibilityChange,
+}: {
+  /** `privacySettings.showProfileHeader` — banner on /users and /post. */
+  bannerVisible?: boolean;
+  /** Persists that flag; owned by the account card (it holds privacy state). */
+  onBannerVisibilityChange?: (visible: boolean) => void | Promise<void>;
+} = {}) {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [retryCount, setRetryCount] = useState(0);
@@ -134,7 +143,7 @@ export function ProfileThemeEditor() {
 
   const handleUpload = async (file: File) => {
     if (!ACCEPTED_TYPES.includes(file.type.toLowerCase())) {
-      toast.error("Only JPG, PNG and WebP images are allowed.");
+      toast.error("Only JPG, PNG, WebP and GIF images are allowed.");
       return;
     }
     if (file.size > PROFILE_HEADER_MAX_BYTES) {
@@ -357,6 +366,30 @@ export function ProfileThemeEditor() {
             Preview only — your real card sits at <code>/user/{identity.username}</code>.
           </p>
 
+          {/* Banner privacy — belongs to this section, because it controls
+              exactly this image on the compact public surfaces. */}
+          <div className="flex items-start justify-between gap-4 rounded-xl border border-zinc-200/70 dark:border-zinc-800 bg-white/40 dark:bg-zinc-900/40 p-3">
+            <div className="min-w-0">
+              <p className="text-sm font-medium text-gray-800 dark:text-gray-200">
+                Show banner on public pages
+              </p>
+              <p className="text-[11px] text-gray-500 dark:text-gray-400 mt-0.5 leading-relaxed">
+                Behind your identity block on <code>/users</code> cards and under
+                your posts. Your profile page always shows it.
+              </p>
+            </div>
+            <label className="relative inline-flex items-center cursor-pointer shrink-0 mt-0.5">
+              <input
+                type="checkbox"
+                className="sr-only peer"
+                checked={bannerVisible}
+                onChange={() => void onBannerVisibilityChange?.(!bannerVisible)}
+                aria-label="Show banner on public pages"
+              />
+              <div className="w-9 h-5 bg-gray-200 peer-focus:outline-hidden peer-focus:ring-4 peer-focus:ring-purple-300 dark:peer-focus:ring-purple-800 rounded-full peer dark:bg-gray-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all dark:border-gray-600 peer-checked:bg-purple-600"></div>
+            </label>
+          </div>
+
           {/* Image source */}
           <div>
             <span className="block text-sm font-medium text-gray-800 dark:text-gray-200 mb-2">
@@ -396,7 +429,8 @@ export function ProfileThemeEditor() {
               </div>
             ) : (
               <p className="text-xs text-gray-500 dark:text-gray-400 mb-3">
-                No header image yet. Upload a JPG, PNG or WebP (max {MAX_MB} MB).
+                No header image yet. Upload a JPG, PNG, WebP or animated GIF
+                (max {MAX_MB} MB).
               </p>
             )}
 
@@ -434,7 +468,7 @@ export function ProfileThemeEditor() {
                 {uploading ? "Uploading…" : draft.headerUrl ? "Replace image" : "Upload image"}
               </button>
               <span className="text-xs text-gray-500 dark:text-gray-400">
-                JPG, PNG or WebP · max {MAX_MB} MB · resized to max 1600 px wide
+                JPG, PNG, WebP or GIF · max {MAX_MB} MB · resized to max 1600 px wide
               </span>
             </div>
           </div>

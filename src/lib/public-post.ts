@@ -11,6 +11,11 @@
  * three display fields the UI needs (nicknameStyle / avatarFrame / font).
  */
 
+import {
+  normalizeProfileTheme,
+  type ProfileHeaderOverlay,
+} from "@/lib/premiumStyles";
+
 export type PublicNicknameStyle = {
   type: "solid" | "gradient" | "animated";
   value: string | string[];
@@ -46,6 +51,22 @@ export interface PublicAuthor {
   nicknameStyle: PublicNicknameStyle | string | null;
   avatarFrame: PublicAvatarFrame;
   font: string | null;
+  /**
+   * Premium profile banner, already normalised for rendering on the compact
+   * surfaces (/users cards, the uploader box on /post/<id>). `null` when the
+   * user has none, the subscription is not active, or the owner turned
+   * `privacySettings.showProfileHeader` off.
+   */
+  header: PublicProfileHeader | null;
+}
+
+/** Banner display data; a strict subset of `ProfileTheme`. */
+export interface PublicProfileHeader {
+  url: string;
+  overlay: ProfileHeaderOverlay;
+  opacity: number;
+  position: string;
+  blur: number;
 }
 
 /** Billing-safe subset of the `premium` subdocument. */
@@ -71,6 +92,9 @@ export interface PublicAuthorSource {
   nicknameStyle?: unknown;
   avatarFrame?: unknown;
   font?: unknown;
+  /** Stored premium banner (`User.profileTheme`). */
+  profileTheme?: unknown;
+  privacySettings?: { showProfileHeader?: unknown } | null;
 }
 
 export const PREMIUM_ROLES = ["premium", "admin", "moderator"] as const;
@@ -197,6 +221,35 @@ export function anonymousPublicAuthor(): PublicAuthor {
     nicknameStyle: null,
     avatarFrame: null,
     font: null,
+    header: null,
+  };
+}
+
+/**
+ * Banner projection for the compact public surfaces.
+ *
+ * Only `/uploads/profile-headers/*` URLs survive `normalizeProfileTheme`, so a
+ * stored junk value can never reach an `<img src>`. The owner's privacy flag
+ * and an active premium state both have to hold; anything else is `null`, and
+ * the caller renders the plain card exactly as before.
+ */
+export function toPublicHeader(
+  source: PublicAuthorSource | null | undefined,
+  isPremium: boolean,
+): PublicProfileHeader | null {
+  if (!source || typeof source !== "object") return null;
+  if (!isPremium) return null;
+  if (source.privacySettings?.showProfileHeader === false) return null;
+
+  const theme = normalizeProfileTheme(source.profileTheme);
+  if (!theme.headerUrl) return null;
+
+  return {
+    url: theme.headerUrl,
+    overlay: theme.headerOverlay,
+    opacity: theme.headerOpacity,
+    position: theme.headerPosition,
+    blur: theme.headerBlur,
   };
 }
 
@@ -220,16 +273,18 @@ export function toPublicAuthor(
   // Legacy boolean grants only apply when no billing subdocument is on record
   // (the subdocument then governs, so an expired one fails closed).
   const legacyPremium = !info && user.isPremium === true;
+  const isPremium = effectivePremium(role, user.premium) || legacyPremium;
 
   return {
     username: normalizeString(user.username) ?? "anonymous",
     avatar: normalizeString(user.avatar),
     role,
-    isPremium: effectivePremium(role, user.premium) || legacyPremium,
+    isPremium,
     nicknameStyle: normalizeNicknameStyle(
       info?.nicknameStyle ?? user.nicknameStyle,
     ),
     avatarFrame: normalizeFrame(info?.avatarFrame ?? user.avatarFrame),
     font: normalizeString(info?.font ?? user.font),
+    header: toPublicHeader(user, isPremium),
   };
 }

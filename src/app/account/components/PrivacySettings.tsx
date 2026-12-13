@@ -13,6 +13,12 @@ interface PrivacySettingsData {
   // Search-engine visibility. Same key as everywhere else
   // (PUT /api/user privacySettings.allowSearchIndexing) — only the placement moved here.
   allowSearchIndexing?: boolean;
+  /**
+   * Banner on /users cards and the /post uploader box. Edited in the
+   * "Profile header" section, not here - it is listed only so the shared
+   * privacy payload keeps its shape.
+   */
+  showProfileHeader?: boolean;
 }
 
 interface PrivacySettingsProps {
@@ -74,10 +80,9 @@ export function PrivacySettings({
     };
   }, []);
 
-  const labels: Record<
-    Exclude<keyof PrivacySettingsData, "isProfilePrivate" | "allowSearchIndexing">,
-    string
-  > = {
+  // Labels for the flags shown here. `showProfileHeader` is edited in the
+  // Profile header section, so it is deliberately absent (the grid filters it).
+  const labels: Record<string, string> = {
     showBio: "Show bio",
     showComments: "Show comments",
     showLikes: "Show likes",
@@ -126,7 +131,9 @@ export function PrivacySettings({
       </div>
       <div className="grid grid-cols-2 gap-2 text-sm">
         {Object.entries(settings)
-          .filter(([key]) => key !== "isProfilePrivate" && key !== "allowSearchIndexing")
+          .filter(([key]) => key !== "isProfilePrivate" &&
+            key !== "allowSearchIndexing" &&
+            key !== "showProfileHeader")
           .map(([key, value]) => (
             <label key={key} className="flex items-center gap-2">
               <input
@@ -137,14 +144,7 @@ export function PrivacySettings({
                 className="w-4 h-4 rounded border-gray-300 dark:border-gray-600 text-purple-600 focus:ring-purple-500 dark:focus:ring-purple-600 dark:bg-gray-700 transition-colors cursor-pointer"
               />
               <span className="text-gray-600 dark:text-gray-400">
-                {
-                  labels[
-                    key as Exclude<
-                      keyof PrivacySettingsData,
-                      "isProfilePrivate" | "allowSearchIndexing"
-                    >
-                  ]
-                }
+                {labels[key]}
               </span>
             </label>
           ))}

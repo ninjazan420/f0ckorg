@@ -24,7 +24,18 @@ import { ReportModal } from "@/components/ReportModal";
 import { PostLightbox } from "@/components/PostLightbox";
 import { GifImage } from "@/components/GifImage";
 import { useContentRatingFilter } from "@/hooks/useContentRatingFilter";
-import { effectivePremium, type PremiumLike, type PublicAuthor } from "@/lib/public-post";
+import {
+  effectivePremium,
+  type PremiumLike,
+  type PublicAuthor,
+  type PublicProfileHeader,
+} from "@/lib/public-post";
+import {
+  getHeaderTextClasses,
+  normalizeProfileTheme,
+  type ProfileTheme,
+} from "@/lib/premiumStyles";
+import { ProfileHeaderBackdrop } from "@/app/account/components/ProfileHeaderBackdrop";
 
 export interface PostData {
   /** Optional: server-rendered props carry the canonical public id only. */
@@ -52,6 +63,8 @@ export interface PostData {
       | null;
     avatarFrame?: "glow" | "fire" | "ice" | "emerald" | "neon" | "gold" | "rainbow" | null;
     font?: string | null;
+    /** Premium banner (already normalised server-side); null = no banner. */
+    header?: PublicProfileHeader | null;
     admin: boolean;
     moderator: boolean;
     member: boolean;
@@ -162,6 +175,8 @@ type UploaderSource = {
   nicknameStyle?: unknown;
   avatarFrame?: unknown;
   font?: unknown;
+  header?: unknown;
+  profileTheme?: unknown;
   admin?: unknown;
   moderator?: unknown;
   member?: unknown;
@@ -219,6 +234,13 @@ function normalizeUploader(
   const frameSource =
     premiumInfo?.avatarFrame ?? source.avatarFrame ?? fallback?.avatarFrame;
 
+  // Banner: the API sends the normalised header; the SSR fallback author
+  // carries the same shape, so prefer the payload and fall back to it.
+  const header = normalizeUploaderHeader(
+    source.header ?? fallback?.header ?? null,
+    isPremium,
+  );
+
   return {
     id: typeof source.id === "string" ? source.id : "",
     name,
@@ -234,6 +256,7 @@ function normalizeUploader(
     avatarFrame:
       (frameSource as PostData["uploader"]["avatarFrame"]) ?? null,
     font: typeof fontSource === "string" && fontSource ? fontSource : null,
+    header,
     admin: source.admin === true || role === "admin",
     moderator: source.moderator === true || role === "moderator",
     member: source.member === true || role === "member",
@@ -248,6 +271,34 @@ function normalizeUploader(
       xp: 0,
       xpNeeded: 100,
     },
+  };
+}
+
+/**
+ * Banner for the compact uploader card. Accepts either the public header
+ * shape (`{url, overlay, ...}`) or a raw profile theme (`{headerUrl, ...}`) and
+ * returns a `ProfileTheme` the shared backdrop component understands.
+ */
+function normalizeUploaderHeader(
+  raw: unknown,
+  isPremium: boolean,
+): PublicProfileHeader | null {
+  if (!isPremium || !raw || typeof raw !== "object") return null;
+  const source = raw as Record<string, unknown>;
+  const theme = normalizeProfileTheme({
+    headerUrl: source.url ?? source.headerUrl,
+    headerOverlay: source.overlay ?? source.headerOverlay,
+    headerOpacity: source.opacity ?? source.headerOpacity,
+    headerPosition: source.position ?? source.headerPosition,
+    headerBlur: source.blur ?? source.headerBlur,
+  });
+  if (!theme.headerUrl) return null;
+  return {
+    url: theme.headerUrl,
+    overlay: theme.headerOverlay,
+    opacity: theme.headerOpacity,
+    position: theme.headerPosition,
+    blur: theme.headerBlur,
   };
 }
 
@@ -751,6 +802,19 @@ export function PostDetails({
   const hasUploaderJoinDate =
     !!uploaderJoinDate && !Number.isNaN(uploaderJoinDate.getTime());
 
+  // Premium banner behind the uploader's identity block. The stats row below
+  // the divider deliberately stays on the plain card background.
+  const uploaderHeaderTheme: ProfileTheme | null = post.uploader.header
+    ? {
+        headerUrl: post.uploader.header.url,
+        headerOverlay: post.uploader.header.overlay,
+        headerOpacity: post.uploader.header.opacity,
+        headerPosition: post.uploader.header.position,
+        headerBlur: post.uploader.header.blur,
+      }
+    : null;
+  const uploaderHeaderText = getHeaderTextClasses(Boolean(uploaderHeaderTheme));
+
   // `next/image` rejects 0 dimensions; posts imported without metadata still
   // need a crawlable <img> instead of throwing during SSR.
   const mediaWidth =
@@ -1002,90 +1066,107 @@ export function PostDetails({
 
         {/* Right Column - Metadata and Tags */}
         <div className="w-full lg:w-80 space-y-6">
-          {/* Uploader Info - with correct links */}
-          <div className="p-4 rounded-xl bg-gray-50/80 dark:bg-gray-900/50 backdrop-blur-sm border border-gray-100 dark:border-gray-800">
-            <div className="flex gap-3">
-              {/* Avatar column - only link if not anonymous upload */}
-              {post.uploader.name !== "Anonymous" ? (
-                <Link
-                  href={`/user/${post.uploader.name}`}
-                  className="flex-shrink-0"
-                >
-                  <PremiumAvatar
-                    src={
-                      post.uploader.avatar
-                        ? getImageUrlWithCacheBuster(post.uploader.avatar)
-                        : null
-                    }
-                    alt={post.uploader.name}
-                    size={64}
-                    isPremium={post.uploader.isPremium}
-                    frame={post.uploader.avatarFrame || null}
-                  />
-                </Link>
-              ) : (
-                <div className="flex-shrink-0">
-                  <div className="w-16 h-16 rounded-lg overflow-hidden border border-gray-200 dark:border-gray-700 bg-gray-100 dark:bg-gray-800 flex items-center justify-center">
-                    <div className="text-2xl text-gray-400">?</div>
+          {/* Uploader Info — the premium banner sits behind the identity
+              block only; the stats row stays free-standing below the divider. */}
+          <div className="overflow-hidden rounded-xl bg-gray-50/80 dark:bg-gray-900/50 backdrop-blur-sm border border-gray-100 dark:border-gray-800">
+            <div className="relative p-4">
+              {uploaderHeaderTheme ? (
+                <ProfileHeaderBackdrop theme={uploaderHeaderTheme} />
+              ) : null}
+              <div
+                className="relative z-10 flex gap-3"
+                style={
+                  uploaderHeaderTheme
+                    ? { textShadow: "0 1px 3px rgba(0,0,0,0.55)" }
+                    : undefined
+                }
+              >
+                {/* Avatar column - only link if not anonymous upload */}
+                {post.uploader.name !== "Anonymous" ? (
+                  <Link
+                    href={`/user/${post.uploader.name}`}
+                    className="flex-shrink-0"
+                  >
+                    <PremiumAvatar
+                      src={
+                        post.uploader.avatar
+                          ? getImageUrlWithCacheBuster(post.uploader.avatar)
+                          : null
+                      }
+                      alt={post.uploader.name}
+                      size={64}
+                      isPremium={post.uploader.isPremium}
+                      frame={post.uploader.avatarFrame || null}
+                    />
+                  </Link>
+                ) : (
+                  <div className="flex-shrink-0">
+                    <div className="w-16 h-16 rounded-lg overflow-hidden border border-gray-200 dark:border-gray-700 bg-gray-100 dark:bg-gray-800 flex items-center justify-center">
+                      <div className="text-2xl text-gray-400">?</div>
+                    </div>
                   </div>
-                </div>
-              )}
+                )}
 
-              {/* User info column */}
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-2">
-                  {post.uploader.name !== "Anonymous" ? (
-                    <Link
-                      href={`/user/${post.uploader.name}`}
-                      className="text-lg font-medium hover:underline"
-                    >
-                      <PremiumUsername
-                        username={post.uploader.name}
-                        isPremium={post.uploader.isPremium}
-                        nicknameStyle={post.uploader.nicknameStyle || null}
-                        font={post.uploader.font || null}
-                        className="font-semibold"
-                      />
-                    </Link>
-                  ) : (
-                    <span className="text-lg font-medium">
-                      {post.uploader.name}
-                    </span>
-                  )}
-                  {post.uploader.name !== "Anonymous" &&
-                    getRoleBadge(
-                      post.uploader.admin,
-                      post.uploader.moderator,
-                      post.uploader.isPremium,
+                {/* User info column */}
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-2">
+                    {post.uploader.name !== "Anonymous" ? (
+                      <Link
+                        href={`/user/${post.uploader.name}`}
+                        className={`text-lg font-medium hover:underline ${uploaderHeaderText.heading}`.trim()}
+                      >
+                        <PremiumUsername
+                          username={post.uploader.name}
+                          isPremium={post.uploader.isPremium}
+                          nicknameStyle={post.uploader.nicknameStyle || null}
+                          font={post.uploader.font || null}
+                          className="font-semibold"
+                        />
+                      </Link>
+                    ) : (
+                      <span className="text-lg font-medium">
+                        {post.uploader.name}
+                      </span>
                     )}
-                </div>
-
-                {/* Bio line if exists and not anonymous */}
-                {post.uploader.name !== "Anonymous" && post.uploader.bio && (
-                  <p className="text-sm text-gray-600 dark:text-gray-300 mt-1">
-                    {post.uploader.bio}
-                  </p>
-                )}
-
-                {/* Member since line - only show if not anonymous */}
-                {post.uploader.name !== "Anonymous" && hasUploaderJoinDate && (
-                  <div className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                    Member since{" "}
-                    {uploaderJoinDate?.toLocaleDateString("en-US", {
-                      year: "numeric",
-                      month: "long",
-                      day: "numeric",
-                      // Deterministic on server + client (no TZ hydration drift).
-                      timeZone: "UTC",
-                    })}
+                    {post.uploader.name !== "Anonymous" &&
+                      getRoleBadge(
+                        post.uploader.admin,
+                        post.uploader.moderator,
+                        post.uploader.isPremium,
+                      )}
                   </div>
-                )}
+
+                  {/* Bio line if exists and not anonymous */}
+                  {post.uploader.name !== "Anonymous" && post.uploader.bio && (
+                    <p
+                      className={`text-sm mt-1 line-clamp-2 ${uploaderHeaderText.body}`.trim()}
+                    >
+                      {post.uploader.bio}
+                    </p>
+                  )}
+
+                  {/* Member since line - only show if not anonymous */}
+                  {post.uploader.name !== "Anonymous" && hasUploaderJoinDate && (
+                    <div
+                      className={`text-xs mt-1 ${uploaderHeaderText.meta}`.trim()}
+                    >
+                      Member since{" "}
+                      {uploaderJoinDate?.toLocaleDateString("en-US", {
+                        year: "numeric",
+                        month: "long",
+                        day: "numeric",
+                        // Deterministic on server + client (no TZ hydration drift).
+                        timeZone: "UTC",
+                      })}
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
 
-            {/* User Stats - same colors as /account */}
+            {/* User Stats - same colors as /account, never under the banner */}
             {post.uploader.name !== "Anonymous" && (
-              <div className="flex items-center mt-2 text-xs space-x-3 border-t pt-2 border-gray-200 dark:border-gray-700">
+              <div className="flex items-center px-4 py-2 text-xs space-x-3 border-t border-gray-200 dark:border-gray-700">
                 <Link
                   href={`/posts?uploader=${post.uploader.name}`}
                   className="hover:text-purple-600 dark:hover:text-purple-400"

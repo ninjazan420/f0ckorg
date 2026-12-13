@@ -213,45 +213,49 @@ describe("API payload shape", () => {
 });
 
 describe("reaction identity hashes", () => {
-  it("is stable for the same scope and value", () => {
-    expect(hashReactionIdentity("cookie", VALID_RID)).toBe(
-      hashReactionIdentity("cookie", VALID_RID),
+  it("is stable for the same scope and value", async () => {
+    expect(await hashReactionIdentity("cookie", VALID_RID)).toBe(
+      await hashReactionIdentity("cookie", VALID_RID),
     );
-    expect(hashReactionIdentity("cookie", VALID_RID)).toMatch(/^[0-9a-f]{64}$/);
+    expect(await hashReactionIdentity("cookie", VALID_RID)).toMatch(
+      /^[0-9a-f]{64}$/,
+    );
   });
 
-  it("never contains the raw value", () => {
-    const hash = hashReactionIdentity("cookie", VALID_RID);
+  it("never contains the raw value", async () => {
+    const hash = await hashReactionIdentity("cookie", VALID_RID);
     expect(hash).not.toContain(VALID_RID);
-    expect(signedInReactionIdentity("user-1").identityHash).not.toContain("user-1");
+    expect((await signedInReactionIdentity("user-1")).identityHash).not.toContain(
+      "user-1",
+    );
   });
 
-  it("separates the scopes so a user id cannot collide with a rid", () => {
+  it("separates the scopes so a user id cannot collide with a rid", async () => {
     const value = "same-value";
     const hashes = new Set([
-      hashReactionIdentity("user", value),
-      hashReactionIdentity("cookie", value),
-      hashReactionIdentity("fingerprint", value),
+      await hashReactionIdentity("user", value),
+      await hashReactionIdentity("cookie", value),
+      await hashReactionIdentity("fingerprint", value),
     ]);
     expect(hashes.size).toBe(3);
   });
 
-  it("changes when the salt changes", () => {
-    const before = hashReactionIdentity("cookie", VALID_RID);
+  it("changes when the salt changes", async () => {
+    const before = await hashReactionIdentity("cookie", VALID_RID);
     process.env[REACTION_IDENTITY_SALT_ENV] = "test-salt-one";
-    const after = hashReactionIdentity("cookie", VALID_RID);
+    const after = await hashReactionIdentity("cookie", VALID_RID);
     expect(after).not.toBe(before);
-    expect(hashReactionIdentity("cookie", VALID_RID)).toBe(after);
+    expect(await hashReactionIdentity("cookie", VALID_RID)).toBe(after);
   });
 
-  it("is a keyed hash, not a plain salted sha256 (CodeQL #19)", () => {
+  it("is a slow KDF, not a plain salted sha256 (CodeQL #19/#20)", async () => {
     process.env[REACTION_IDENTITY_SALT_ENV] = "keyed-test-salt";
     const salt = reactionIdentitySalt();
     const plain = crypto
       .createHash("sha256")
       .update(`${salt}:cookie:${VALID_RID}`)
       .digest("hex");
-    expect(hashReactionIdentity("cookie", VALID_RID)).not.toBe(plain);
+    expect(await hashReactionIdentity("cookie", VALID_RID)).not.toBe(plain);
   });
 
   it("falls back to a derived salt when no salt is configured", () => {
@@ -260,9 +264,9 @@ describe("reaction identity hashes", () => {
     expect(reactionIdentitySalt()).toBe(reactionIdentitySalt());
   });
 
-  it("maps a signed-in user to a user-scoped hash", () => {
-    const first = signedInReactionIdentity("user-1");
-    const second = signedInReactionIdentity("user-2");
+  it("maps a signed-in user to a user-scoped hash", async () => {
+    const first = await signedInReactionIdentity("user-1");
+    const second = await signedInReactionIdentity("user-2");
     expect(first.source).toBe("user");
     expect(first.ridToSet).toBeUndefined();
     expect(first.identityHash).not.toBe(second.identityHash);
@@ -311,8 +315,8 @@ describe("anonymous visitor id (f0ck_rid)", () => {
     ).toBeNull();
   });
 
-  it("uses the cookie identity when a valid rid is presented", () => {
-    const identity = anonymousReactionIdentity({
+  it("uses the cookie identity when a valid rid is presented", async () => {
+    const identity = await anonymousReactionIdentity({
       rid: VALID_RID,
       cookieHeader: `${REACTION_COOKIE_NAME}=${VALID_RID}`,
       ip: "203.0.113.7",
@@ -320,10 +324,12 @@ describe("anonymous visitor id (f0ck_rid)", () => {
     });
     expect(identity.source).toBe("cookie");
     expect(identity.ridToSet).toBeUndefined();
-    expect(identity.identityHash).toBe(hashReactionIdentity("cookie", VALID_RID));
+    expect(identity.identityHash).toBe(
+      await hashReactionIdentity("cookie", VALID_RID),
+    );
 
     // ip/user-agent must not influence a cookie identity.
-    const same = anonymousReactionIdentity({
+    const same = await anonymousReactionIdentity({
       rid: VALID_RID,
       cookieHeader: `${REACTION_COOKIE_NAME}=${VALID_RID}`,
       ip: "198.51.100.9",
@@ -332,8 +338,8 @@ describe("anonymous visitor id (f0ck_rid)", () => {
     expect(same.identityHash).toBe(identity.identityHash);
   });
 
-  it("mints a rid for a first visit that has other cookies", () => {
-    const identity = anonymousReactionIdentity({
+  it("mints a rid for a first visit that has other cookies", async () => {
+    const identity = await anonymousReactionIdentity({
       rid: null,
       cookieHeader: "next-auth.session-token=x",
       ip: "203.0.113.7",
@@ -344,18 +350,18 @@ describe("anonymous visitor id (f0ck_rid)", () => {
     // The hash belongs to the rid that is about to be stored, so the next
     // request (with the cookie) resolves to the same identity.
     expect(identity.identityHash).toBe(
-      hashReactionIdentity("cookie", identity.ridToSet as string),
+      await hashReactionIdentity("cookie", identity.ridToSet as string),
     );
   });
 
-  it("falls back to a stable ip+user-agent hash when no cookie is sent at all", () => {
-    const first = anonymousReactionIdentity({
+  it("falls back to a stable ip+user-agent hash when no cookie is sent at all", async () => {
+    const first = await anonymousReactionIdentity({
       rid: null,
       cookieHeader: null,
       ip: "203.0.113.7",
       userAgent: "Mozilla/5.0 (Linux; Android 14)",
     });
-    const second = anonymousReactionIdentity({
+    const second = await anonymousReactionIdentity({
       rid: null,
       cookieHeader: null,
       ip: "203.0.113.7",
@@ -367,13 +373,13 @@ describe("anonymous visitor id (f0ck_rid)", () => {
     // A double click from a cookie-less client cannot become two identities.
     expect(second.identityHash).toBe(first.identityHash);
 
-    const otherIp = anonymousReactionIdentity({
+    const otherIp = await anonymousReactionIdentity({
       rid: null,
       cookieHeader: null,
       ip: "198.51.100.9",
       userAgent: "Mozilla/5.0 (Linux; Android 14)",
     });
-    const otherUa = anonymousReactionIdentity({
+    const otherUa = await anonymousReactionIdentity({
       rid: null,
       cookieHeader: null,
       ip: "203.0.113.7",
@@ -399,9 +405,9 @@ describe("anonymous visitor id (f0ck_rid)", () => {
     expect(options.maxAge).toBe(31536000);
   });
 
-  it("keeps different visitors apart", () => {
-    const a = anonymousReactionIdentity({ rid: VALID_RID, cookieHeader: "c=1" });
-    const b = anonymousReactionIdentity({ rid: OTHER_RID, cookieHeader: "c=1" });
+  it("keeps different visitors apart", async () => {
+    const a = await anonymousReactionIdentity({ rid: VALID_RID, cookieHeader: "c=1" });
+    const b = await anonymousReactionIdentity({ rid: OTHER_RID, cookieHeader: "c=1" });
     expect(a.identityHash).not.toBe(b.identityHash);
   });
 });

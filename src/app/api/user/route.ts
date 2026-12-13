@@ -20,6 +20,7 @@ const DEFAULT_PRIVACY_SETTINGS = {
   showDislikes: true,
   showFavorites: true,
   showUploads: true,
+  showProfileHeader: true,
 };
 
 export const DEFAULT_DISPLAY_SETTINGS = {
@@ -308,6 +309,7 @@ export async function PUT(req: Request) {
         "showUploads",
         "showPools",
         "allowSearchIndexing",
+        "showProfileHeader",
       ] as const;
       for (const key of privacyKeys) {
         if (typeof privacySettings[key] === "boolean") {

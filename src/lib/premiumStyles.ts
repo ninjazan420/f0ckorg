@@ -431,6 +431,7 @@ export const PROFILE_HEADER_ACCEPTED_MIME: readonly string[] = [
   "image/jpeg",
   "image/png",
   "image/webp",
+  "image/gif",
 ];
 /** Only files this app wrote itself may be rendered as a header. */
 export const PROFILE_HEADER_URL_PREFIX = "/uploads/profile-headers/";
@@ -459,7 +460,7 @@ export function normalizeHeaderUrl(value: unknown): string | null {
   const url = value.trim();
   if (!url.startsWith(PROFILE_HEADER_URL_PREFIX)) return null;
   const file = url.slice(PROFILE_HEADER_URL_PREFIX.length);
-  if (!/^[A-Za-z0-9][A-Za-z0-9._-]*\.(?:jpe?g|png|webp)$/i.test(file)) return null;
+  if (!/^[A-Za-z0-9][A-Za-z0-9._-]*\.(?:jpe?g|png|webp|gif)$/i.test(file)) return null;
   return PROFILE_HEADER_URL_PREFIX + file;
 }
 

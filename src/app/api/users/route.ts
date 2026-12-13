@@ -5,6 +5,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { rateLimitLegacy } from "@/lib/rateLimit";
 import { followCountExpression } from "@/lib/follow";
+import { toPublicHeader } from "@/lib/public-post";
 
 interface UserQuery {
   $and?: Array<Record<string, unknown>>; // Statt any einen spezifischeren Typ verwenden
@@ -198,6 +199,7 @@ export async function GET(request: Request) {
             font: "$premium.font",
             avatar: 1,
             privacySettings: 1,
+            profileTheme: 1,
             // Live follow counts in the same aggregation (no N+1): unique
             // ids, self-follows excluded. Masked below like every other stat.
             followers: followCountExpression("followers"),
@@ -269,6 +271,9 @@ export async function GET(request: Request) {
           isProfilePrivate: !!privacy.isProfilePrivate,
           visibilityRestricted: restricted,
         },
+        // Premium banner for the card; hidden for private profiles and when
+        // the owner turned `showProfileHeader` off.
+        header: toPublicHeader(user, user.premium === true && !restricted),
       };
     });
 

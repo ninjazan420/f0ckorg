@@ -123,6 +123,8 @@ interface IUser extends mongoose.Document {
     showUploads: boolean;
     showPools: boolean;
     allowSearchIndexing: boolean;
+    /** Banner visibility on /users cards and the /post uploader box. */
+    showProfileHeader: boolean;
   };
   /**
    * Verhaltens-Settings (Wiedergabe/Darstellung). EINE klare Quelle:
@@ -339,6 +341,12 @@ const userSchema = new mongoose.Schema(
       showUploads: { type: Boolean, default: true },
       showPools: { type: Boolean, default: true },
       allowSearchIndexing: { type: Boolean, default: true },
+      /**
+       * Premium profile header (banner) visibility on the compact public
+       * surfaces: /users cards and the uploader box on /post/<id>. The full
+       * profile page keeps rendering it - that page IS the profile.
+       */
+      showProfileHeader: { type: Boolean, default: true },
     },
     displaySettings: {
       blurNsfw: { type: Boolean, default: true },

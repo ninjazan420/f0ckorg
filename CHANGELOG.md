@@ -83,6 +83,12 @@ base instead of chasing parity.
   premium card: premium/staff get the switch, free users get an "Unlock" link to
   `/premium`. The upload limits note that auto-tagging fills 7-8 tags and skips
   the 3-tag minimum.
+- **Profile banners everywhere a profile is shown.** The premium header now also
+  renders on `/users` cards and behind the uploader box on `/post/<id>`: the
+  identity text and join date sit on the banner, the stats stay on the plain
+  card below the divider. Banners accept animated GIFs (still premium, 5 MB cap,
+  animation preserved), and a new "Show banner on public pages" privacy toggle
+  in the Profile header section hides it from those compact surfaces.
 
 ### Fixed
 

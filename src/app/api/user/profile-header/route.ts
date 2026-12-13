@@ -37,11 +37,12 @@ import {
 const HEADER_SUBDIR = ["uploads", "profile-headers"] as const;
 const MAX_UPLOAD_OVERSIZE_BYTES = 200 * 1024; // multipart framing slack
 
-/** `image/jpeg` → "jpg", … — the extension that matches the re-encoder. */
+/** `image/jpeg` → "jpg", … - the extension that matches the re-encoder. */
 const EXTENSION_BY_MIME: Record<string, string> = {
   "image/jpeg": "jpg",
   "image/png": "png",
   "image/webp": "webp",
+  "image/gif": "gif",
 };
 
 function headersDir(): string {
@@ -202,14 +203,14 @@ export async function POST(req: NextRequest) {
     const mime = detected?.mime ?? null;
     if (!mime || !PROFILE_HEADER_ACCEPTED_MIME.includes(mime)) {
       return NextResponse.json(
-        { error: "Only JPG, PNG and WebP images are allowed.", success: false },
+        { error: "Only JPG, PNG, WebP and GIF images are allowed.", success: false },
         { status: 415 },
       );
     }
     const extension = EXTENSION_BY_MIME[mime];
     if (!extension) {
       return NextResponse.json(
-        { error: "Only JPG, PNG and WebP images are allowed.", success: false },
+        { error: "Only JPG, PNG, WebP and GIF images are allowed.", success: false },
         { status: 415 },
       );
     }
@@ -233,13 +234,27 @@ export async function POST(req: NextRequest) {
         });
       }
 
-      // Re-encode without `.withMetadata()` → EXIF/ICC/XMP are dropped.
-      reencoded =
-        extension === "png"
-          ? await pipeline.png({ compressionLevel: 9 }).toBuffer()
-          : extension === "webp"
-            ? await pipeline.webp({ quality: 82 }).toBuffer()
-            : await pipeline.jpeg({ quality: 82, mozjpeg: true }).toBuffer();
+      if (extension === "gif") {
+        // Animated banners: only re-encode when a resize is actually needed,
+        // and do it with `animated: true` so every frame survives. Otherwise
+        // the verified bytes are stored as-is - sharp would keep just the
+        // first frame of an animated GIF.
+        reencoded =
+          width > PROFILE_HEADER_MAX_WIDTH
+            ? await sharp(buffer, { animated: true, limitInputPixels: 40_000_000 })
+                .resize({ width: PROFILE_HEADER_MAX_WIDTH, withoutEnlargement: true })
+                .gif()
+                .toBuffer()
+            : buffer;
+      } else {
+        // Re-encode without `.withMetadata()` → EXIF/ICC/XMP are dropped.
+        reencoded =
+          extension === "png"
+            ? await pipeline.png({ compressionLevel: 9 }).toBuffer()
+            : extension === "webp"
+              ? await pipeline.webp({ quality: 82 }).toBuffer()
+              : await pipeline.jpeg({ quality: 82, mozjpeg: true }).toBuffer();
+      }
     } catch (error) {
       console.error("Profile header processing failed:", error);
       return NextResponse.json(

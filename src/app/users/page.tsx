@@ -10,6 +10,7 @@ import { Suspense } from "react";
 import dbConnect from "@/lib/db/mongodb";
 import User from "@/models/User";
 import { followCountExpression } from "@/lib/follow";
+import { toPublicHeader } from "@/lib/public-post";
 
 export const metadata: Metadata = baseMetadata({
   title: "Users",
@@ -147,6 +148,7 @@ async function getInitialUsers(): Promise<InitialUsers> {
             font: "$premium.font",
             avatar: 1,
             privacySettings: 1,
+            profileTheme: 1,
             followers: followCountExpression("followers"),
             following: followCountExpression("following"),
             stats: {
@@ -209,6 +211,7 @@ async function getInitialUsers(): Promise<InitialUsers> {
           isProfilePrivate: !!privacy.isProfilePrivate,
           visibilityRestricted: restricted,
         },
+        header: toPublicHeader(user, user.premium === true && !restricted),
       };
     });
 

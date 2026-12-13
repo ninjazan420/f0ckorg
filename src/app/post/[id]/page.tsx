@@ -148,7 +148,7 @@ async function loadPostData(id: string) {
     const post = await findPostByAnyId(Post, resolvedId, (q: unknown) =>
       (q as { populate: (...a: unknown[]) => unknown }).populate(
         "author",
-        "username avatar bio role premium.isActive premium.endDate premium.nicknameStyle premium.avatarFrame premium.font",
+        "username avatar bio role premium.isActive premium.endDate premium.nicknameStyle premium.avatarFrame premium.font profileTheme privacySettings.showProfileHeader",
       ),
     );
 
@@ -351,6 +351,7 @@ function toInitialPost(post: PostPageData): PostData {
       nicknameStyle: author?.nicknameStyle ?? null,
       avatarFrame: author?.avatarFrame ?? null,
       font: author?.font ?? null,
+      header: author?.header ?? null,
       admin: author?.role === "admin",
       moderator: author?.role === "moderator",
       member: author?.role === "member",

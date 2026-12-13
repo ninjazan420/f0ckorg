@@ -11,10 +11,13 @@
  *      client, not just a first visit) → `ip + user-agent`
  *
  * Privacy rules (non-negotiable):
- * - Only `HMAC-SHA256(salt, scope + ":" + value)` is ever persisted; the raw rid,
- *   IP and user-agent never reach the database, the API response or the logs.
- *   The salt is the HMAC key, so a leaked database hash cannot be brute-forced
- *   without the deployment secret (a plain salted SHA-256 could).
+ * - Only a keyed, deliberately slow derivation is ever persisted:
+ *   `scrypt(scope + ":" + value, salt, 32)` rendered as hex. The raw rid, IP and
+ *   user-agent never reach the database, the API response or the logs.
+ * - A slow KDF (scrypt), not `sha256(salt + value)`: identity material can be
+ *   derived from an API key or a fingerprint, so a leaked hash must be
+ *   expensive to attack offline. Results are cached per process for a few
+ *   minutes because the inputs repeat on every request.
  * - `identityHash` is stable across requests, so the unique index on
  *   `(targetType, targetId, kind, identityHash)` can enforce "one per kind".
  * - The salt comes from `REACTION_IDENTITY_SALT`, derived from
@@ -95,28 +98,75 @@ export function reactionIdentitySalt(): string {
 }
 
 /**
- * `HMAC-SHA256(salt, scope + ":" + value)` — the one hashing function. `scope`
- * keeps the three identity spaces apart, so a user id can never collide with a
- * rid.
+ * `scrypt(scope + ":" + value, salt)` as 64 hex characters — the one hashing
+ * function. `scope` keeps the three identity spaces apart, so a user id can
+ * never collide with a rid.
  *
- * A keyed hash, not a plain `sha256(salt + value)`: the salt is the key, so a
- * stolen hash cannot be attacked offline without the deployment secret. The
- * output stays 64 hex characters, so stored identities keep their shape.
+ * Why scrypt and not `sha256(salt + value)`: identity material can be derived
+ * from an API key or from `ip|user-agent`, so a stolen hash must be expensive
+ * to attack offline. scrypt is the KDF the static analysis wants for that
+ * class of input; the 32-byte output keeps the stored shape unchanged.
+ *
+ * The per-process cache is what makes it affordable: a visitor repeats the
+ * same identity on every reaction-bar request, and a cache hit costs nothing.
+ * The cache key includes the salt, so rotating the salt cannot serve a stale
+ * hash. Promises are cached, not just results, so a burst of identical
+ * requests runs the KDF once.
+ *
+ * `crypto.scrypt` (async) rather than `scryptSync`: the work happens on the
+ * libuv threadpool, so a flood of distinct identities cannot block the event
+ * loop for every other request.
  */
+const IDENTITY_HASH_CACHE_LIMIT = 4096;
+const IDENTITY_HASH_CACHE_TTL_MS = 5 * 60 * 1000;
+const identityHashCache = new Map<
+  string,
+  { value: Promise<string>; expires: number }
+>();
+
+function scryptIdentity(password: string, salt: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    crypto.scrypt(password, salt, 32, { N: 16384, r: 8, p: 1 }, (error, derived) => {
+      if (error) reject(error);
+      else resolve((derived as Buffer).toString("hex"));
+    });
+  });
+}
+
 export function hashReactionIdentity(
   scope: ReactionIdentitySource,
   value: string,
-): string {
-  return crypto
-    .createHmac("sha256", reactionIdentitySalt())
-    .update(`${scope}:${value}`)
-    .digest("hex");
+): Promise<string> {
+  const salt = reactionIdentitySalt();
+  const key = `${salt}:${scope}:${value}`;
+  const now = Date.now();
+
+  const entry = identityHashCache.get(key);
+  if (entry && entry.expires > now) return entry.value;
+  if (entry) identityHashCache.delete(key);
+
+  const pending = scryptIdentity(`${scope}:${value}`, salt).catch((error) => {
+    identityHashCache.delete(key);
+    throw error;
+  });
+
+  if (identityHashCache.size >= IDENTITY_HASH_CACHE_LIMIT) {
+    const oldest = identityHashCache.keys().next();
+    if (!oldest.done) identityHashCache.delete(oldest.value);
+  }
+  identityHashCache.set(key, {
+    value: pending,
+    expires: now + IDENTITY_HASH_CACHE_TTL_MS,
+  });
+  return pending;
 }
 
 /** Identity for a signed-in caller (`user:<id>`). */
-export function signedInReactionIdentity(userId: string): ReactionIdentity {
+export async function signedInReactionIdentity(
+  userId: string,
+): Promise<ReactionIdentity> {
   return {
-    identityHash: hashReactionIdentity("user", userId),
+    identityHash: await hashReactionIdentity("user", userId),
     source: "user",
   };
 }
@@ -141,17 +191,20 @@ export function fingerprintMaterial(
 }
 
 /** Anonymous identity from the rid cookie, or the fingerprint fallback. */
-export function anonymousReactionIdentity(input: {
+export async function anonymousReactionIdentity(input: {
   /** Value of `f0ck_rid` from the request, if any. */
   rid?: string | null;
   /** Raw `Cookie` header (or null when the client sent none). */
   cookieHeader?: string | null;
   ip?: string | null;
   userAgent?: string | null;
-}): ReactionIdentity {
+}): Promise<ReactionIdentity> {
   const rid = isValidReactionRid(input.rid) ? input.rid : null;
   if (rid) {
-    return { identityHash: hashReactionIdentity("cookie", rid), source: "cookie" };
+    return {
+      identityHash: await hashReactionIdentity("cookie", rid),
+      source: "cookie",
+    };
   }
 
   // No Cookie header at all: the client does not return cookies, so a freshly
@@ -160,7 +213,7 @@ export function anonymousReactionIdentity(input: {
   // and still hand out a rid for clients that do keep it.
   if (!input.cookieHeader) {
     return {
-      identityHash: hashReactionIdentity(
+      identityHash: await hashReactionIdentity(
         "fingerprint",
         fingerprintMaterial(input.ip, input.userAgent),
       ),
@@ -173,7 +226,7 @@ export function anonymousReactionIdentity(input: {
   // hash *that*, so the identity stays the same as soon as the cookie lands.
   const minted = createReactionRid();
   return {
-    identityHash: hashReactionIdentity("cookie", minted),
+    identityHash: await hashReactionIdentity("cookie", minted),
     source: "cookie",
     ridToSet: minted,
   };

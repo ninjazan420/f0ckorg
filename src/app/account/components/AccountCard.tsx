@@ -57,6 +57,8 @@ interface ProfileData {
     showUploads: boolean;
     // Same key as /settings used before the move — only the placement changed.
     allowSearchIndexing: boolean;
+    /** Premium banner on /users cards and the /post uploader box. */
+    showProfileHeader: boolean;
   };
   recentActivity: ActivityItem[];
   email: string;
@@ -89,6 +91,7 @@ export function AccountCard() {
       showFavorites: true,
       showUploads: true,
       allowSearchIndexing: true,
+      showProfileHeader: true,
     },
     recentActivity: [],
     email: "",
@@ -170,6 +173,7 @@ export function AccountCard() {
             showFavorites: userData.privacySettings?.showFavorites !== false,
             showUploads: userData.privacySettings?.showUploads !== false,
             allowSearchIndexing: userData.privacySettings?.allowSearchIndexing !== false,
+            showProfileHeader: userData.privacySettings?.showProfileHeader !== false,
           },
         }));
 
@@ -334,6 +338,7 @@ export function AccountCard() {
               showFavorites: userData.privacySettings?.showFavorites !== false,
               showUploads: userData.privacySettings?.showUploads !== false,
               allowSearchIndexing: userData.privacySettings?.allowSearchIndexing !== false,
+              showProfileHeader: userData.privacySettings?.showProfileHeader !== false,
             },
           }));
         })
@@ -347,15 +352,23 @@ export function AccountCard() {
   };
 
   const handlePrivacySave = async (
-    newSettings: Omit<ProfileData["privacySettings"], "allowSearchIndexing"> & {
+    newSettings: Omit<
+      ProfileData["privacySettings"],
+      "allowSearchIndexing" | "showProfileHeader"
+    > & {
       allowSearchIndexing?: boolean;
+      showProfileHeader?: boolean;
     },
   ) => {
-    // Normalize the optional search-visibility flag (backend + ProfileData
-    // treat missing as enabled: `!== false`).
+    // Normalize the optional flags (backend + ProfileData treat missing as
+    // enabled: `!== false`). `showProfileHeader` is edited in the Profile
+    // header section; a partial save keeps whatever is stored.
     const normalized: ProfileData["privacySettings"] = {
       ...newSettings,
       allowSearchIndexing: newSettings.allowSearchIndexing !== false,
+      showProfileHeader:
+        newSettings.showProfileHeader ??
+        profile.privacySettings.showProfileHeader,
     };
     const response = await fetch("/api/user", {
       method: "PUT",
@@ -374,6 +387,36 @@ export function AccountCard() {
       ...prev,
       privacySettings: normalized,
     }));
+  };
+
+  // Banner visibility (privacySettings.showProfileHeader). Lives in the
+  // "Profile header" section, so the toggle and the image it controls are
+  // never apart.
+  const handleBannerVisibilityChange = async (visible: boolean) => {
+    const previous = profile.privacySettings.showProfileHeader;
+    setProfile((prev) => ({
+      ...prev,
+      privacySettings: { ...prev.privacySettings, showProfileHeader: visible },
+    }));
+
+    try {
+      const response = await fetch("/api/user", {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-cache",
+        },
+        body: JSON.stringify({ privacySettings: { showProfileHeader: visible } }),
+      });
+      if (!response.ok) throw new Error("Failed to save banner visibility");
+    } catch (error) {
+      console.error("Error saving banner visibility:", error);
+      setProfile((prev) => ({
+        ...prev,
+        privacySettings: { ...prev.privacySettings, showProfileHeader: previous },
+      }));
+      toast.error("Could not save the banner setting. Try again.");
+    }
   };
 
   // Avatar functions
@@ -537,7 +580,10 @@ export function AccountCard() {
 
       {/* Premium profile header — upload + live preview (honest upsell for
           non-premium accounts instead of a dead UI). */}
-      <ProfileThemeEditor />
+      <ProfileThemeEditor
+        bannerVisible={profile.privacySettings.showProfileHeader}
+        onBannerVisibilityChange={handleBannerVisibilityChange}
+      />
 
       {/* Full Width User Statistics Box */}
       <div className="p-6 rounded-2xl backdrop-blur-sm bg-white/50 dark:bg-zinc-900/50 border border-zinc-200 dark:border-zinc-800 mb-8">
