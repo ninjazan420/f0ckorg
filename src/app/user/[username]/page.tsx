@@ -155,8 +155,12 @@ async function getUser(username: string): Promise<ProfileUser | null> {
         : null,
     };
   } catch (error) {
+    // A database/network hiccup is NOT "user not found": rethrowing lets Next
+    // render a real error page (5xx, retried by crawlers) instead of a 404 that
+    // would drop the profile from the index. The genuine "no such user" path
+    // returns null above.
     console.error("Error fetching user:", error);
-    return null;
+    throw error;
   }
 }
 

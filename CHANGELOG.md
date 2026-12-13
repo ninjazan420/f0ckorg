@@ -133,6 +133,15 @@ base instead of chasing parity.
   1 s → 0.5 s → 0, rejecting zero-byte frames, so short clips produce a real
   thumbnail instead of a black tile; the upload list shows the first video frame
   (the old preview pointed at a placeholder image that does not exist).
+- **Stale pages from the service worker.** `/sw.js` cached API responses and
+  whole HTML documents and replayed them on any network error, so a profile
+  could show an older build - or "User not found" - until a hard reload. Only
+  static assets are cached now (`f0ck-v4`, old caches purged on activate); HTML
+  and API always come from the network, with `/offline` as the only fallback.
+- **A failed profile refresh no longer says "User not found".** Only a real 404
+  sets that state; 5xx/429/network errors retry twice and otherwise keep the
+  server-rendered profile. The server page rethrows database errors instead of
+  rendering a 404, so a hiccup cannot drop a real profile from the index.
 - Lightbox navigation now respects the content-rating filter and the
   `blurNsfw` setting; filtered-out neighbours are no longer rendered sharp.
 - Related posts honour the same blur/hide rules as the posts grid.

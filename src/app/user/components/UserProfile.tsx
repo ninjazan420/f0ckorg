@@ -505,14 +505,43 @@ export function UserProfile({
 
   useEffect(() => {
     const fetchUserData = async () => {
-      try {
-        const response = await fetch(`/api/users/${username}`);
-        const data = await response.json();
+      // A failed refresh must never destroy the server-rendered profile: the
+      // page already shipped this user's header, stats and uploads. Before,
+      // ANY error (a 5xx during a deploy, a 429, a network blip) called
+      // setNotFound(true) and the page showed "User not found" - sticky until a
+      // reload, and Googlebot would index that. Only a real 404 means "gone".
+      const attemptLoad = async (attempt: number): Promise<void> => {
+        let response: Response;
+        try {
+          response = await fetch(`/api/users/${username}`, {
+            cache: "no-store",
+          });
+        } catch (error) {
+          console.warn("Error fetching user:", error);
+          if (attempt < 2) {
+            await new Promise((resolve) => setTimeout(resolve, 400 * (attempt + 1)));
+            return attemptLoad(attempt + 1);
+          }
+          return;
+        }
 
-        if (!response.ok) {
+        if (response.status === 404) {
           setNotFound(true);
           return;
         }
+
+        if (!response.ok) {
+          // Transient server-side problem: keep what we have and try once more.
+          if (attempt < 2) {
+            await new Promise((resolve) => setTimeout(resolve, 400 * (attempt + 1)));
+            return attemptLoad(attempt + 1);
+          }
+          console.warn("User refresh failed:", response.status);
+          return;
+        }
+
+        const data = await response.json().catch(() => null);
+        if (!data) return;
 
         setUserData({
           username: data.username,
@@ -545,10 +574,9 @@ export function UserProfile({
         fetchActivity();
         // Load extended stats (top tags, weekly uploads)
         fetchStats();
-      } catch (error) {
-        console.error("Error fetching user:", error);
-        setNotFound(true);
-      }
+      };
+
+      await attemptLoad(0);
     };
 
     // Function to load the extended dashboard stats (works anonymously on

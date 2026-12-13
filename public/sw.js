@@ -1,5 +1,5 @@
-const CACHE_NAME = "f0ck-v3";
-const STATIC_ASSETS = ["/", "/favicon.ico", "/manifest.json"];
+const CACHE_NAME = "f0ck-v4";
+const STATIC_ASSETS = ["/favicon.ico", "/manifest.json", "/offline"];
 const OFFLINE_PAGE = "/offline";
 
 self.addEventListener("install", (event) => {
@@ -22,41 +22,30 @@ self.addEventListener("activate", (event) => {
   self.clients.claim();
 });
 
+/**
+ * Caching policy (v4) - deliberately narrow.
+ *
+ * v3 cached API responses AND whole HTML documents. A transient network error
+ * then replayed a stale document (an older build with old chunk hashes) and a
+ * stale API payload, which surfaced as "User not found" on a profile that
+ * exists. Only static assets are cached now; HTML and API always come from the
+ * network, with /offline as the single offline document.
+ */
 self.addEventListener("fetch", (event) => {
   const { request } = event;
   const url = new URL(request.url);
 
-  // CRITICAL: Skip ALL external requests immediately — never intercept them
-  if (url.origin !== self.location.origin) {
-    return; // Let browser handle external requests normally
-  }
-
-  // Skip non-GET requests
+  // External requests are never intercepted.
+  if (url.origin !== self.location.origin) return;
   if (request.method !== "GET") return;
 
-  // Network-first for API calls
-  if (url.pathname.startsWith("/api/")) {
-    event.respondWith(
-      fetch(request)
-        .then((response) => {
-          if (response.ok) {
-            const cloned = response.clone();
-            caches.open(CACHE_NAME).then((cache) => {
-              cache.put(request, cloned);
-            });
-          }
-          return response;
-        })
-        .catch(() => {
-          return caches.match(request);
-        })
-    );
-    return;
-  }
+  // API: network only. A stale response must never drive the UI.
+  if (url.pathname.startsWith("/api/")) return;
 
-  // Cache-first for same-origin static assets only
+  // Static assets: cache-first (safe, content-addressed or immutable).
   if (
     url.pathname.match(/\.(woff2?|ttf|eot|otf|png|jpg|jpeg|gif|webp|svg|ico|css)$/) ||
+    url.pathname.startsWith("/_next/static/") ||
     url.pathname.startsWith("/fonts/") ||
     url.pathname.startsWith("/images/") ||
     url.pathname.startsWith("/logos/") ||
@@ -79,26 +68,14 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Network-first for HTML pages with offline fallback
+  // Documents: network only, offline page as the only fallback. Never a cached
+  // copy of an older build.
   event.respondWith(
-    fetch(request)
-      .then((response) => {
-        if (response.ok) {
-          const cloned = response.clone();
-          caches.open(CACHE_NAME).then((cache) => {
-            cache.put(request, cloned);
-          });
-        }
-        return response;
-      })
-      .catch(() => {
-        return caches.match(request).then((cached) => {
-          return cached || caches.match(OFFLINE_PAGE);
-        });
-      })
+    fetch(request).catch(() =>
+      caches.match(OFFLINE_PAGE).then((offline) => offline || Response.error())
+    )
   );
 });
-
 // ---------------------------------------------------------------------------
 // Web Push (browser notifications)
 //
