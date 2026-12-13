@@ -264,6 +264,7 @@ export function PostsPage({
     // as soon as one is set, the grid reads `/api/search` instead of `/api/feed`.
     mediaType: "all" as PostsMediaType,
     semantic: false,
+    following: false,
   });
 
   // Track whether initial URL params have been consumed
@@ -365,6 +366,7 @@ export function PostsPage({
     // contract; the same parser is used for back/forward and for writing the
     // URL back, so all three paths agree.
     const urlSearch = parsePostsSearchParams(searchParams);
+    const followingParam = searchParams.get("following") === "1";
 
     setFilters((prev) => ({
       ...prev,
@@ -375,6 +377,7 @@ export function PostsPage({
       searchText: urlSearch.searchText,
       mediaType: urlSearch.mediaType,
       semantic: urlSearch.semantic,
+      following: followingParam,
       tags: urlSearch.tags.length > 0 ? urlSearch.tags : prev.tags,
     }));
 
@@ -386,6 +389,7 @@ export function PostsPage({
       favoritedByParam ||
       dislikedByParam ||
       urlSearch.tags.length > 0 ||
+      followingParam ||
       isSearchModeActive(urlSearch)
     ) {
       setInitialViewActive(false);
@@ -450,6 +454,7 @@ export function PostsPage({
         searchText: urlSearch.searchText,
         mediaType: urlSearch.mediaType,
         semantic: urlSearch.semantic,
+        following: params.get("following") === "1",
         tags: urlSearch.tags,
       }));
     };
@@ -484,6 +489,7 @@ export function PostsPage({
     mediaType: PostsMediaType;
     semantic: boolean;
     tags: string[];
+    following?: boolean;
   }) => {
     if (typeof window === "undefined") return;
     // Never write before the initial URL has been read into `filters`.
@@ -495,6 +501,11 @@ export function PostsPage({
     // offset) must not survive as a stale parameter in the shared URL.
     base.delete("page");
     base.delete("offset");
+    if (next.following) {
+      base.set("following", "1");
+    } else {
+      base.delete("following");
+    }
 
     const nextQuery = serializePostsSearchParams(next, base).replace(
       /^\?/,

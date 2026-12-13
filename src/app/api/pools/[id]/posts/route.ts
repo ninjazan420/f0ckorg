@@ -10,6 +10,12 @@ import {
   resolveContentAccess,
 } from "@/lib/content-access";
 import { rateLimitLegacy } from "@/lib/rateLimit";
+import {
+  collectMissingPostIds,
+  statsForPool,
+  withPostAddedAt,
+  withoutPostAddedAt,
+} from "@/lib/pool-stats";
 
 export async function POST(
   req: Request,
@@ -67,6 +73,12 @@ export async function POST(
             )
           ) {
             pool.posts.push(postObjectId);
+            // Stamp the admission time for the new-item counters; re-adding
+            // an existing member (handled above) keeps its original stamp.
+            pool.postsWithMeta = withPostAddedAt(pool.postsWithMeta, {
+              postId: postObjectId,
+              addedAt: new Date(),
+            }) as typeof pool.postsWithMeta;
             // Track as contributor if not creator and not already a contributor
             if (!isCreator && !isContributor) {
               pool.contributors.push(
@@ -80,6 +92,10 @@ export async function POST(
           pool.posts = pool.posts.filter(
             (p: mongoose.Types.ObjectId) => p.toString() !== postId,
           );
+          pool.postsWithMeta = withoutPostAddedAt(
+            pool.postsWithMeta,
+            postId,
+          ) as typeof pool.postsWithMeta;
           await pool.save();
           return { message: "Post removed from pool", poolId: pool._id };
         } else {
@@ -171,8 +187,27 @@ export async function GET(
       canReadRating(access, p.contentRating),
     );
 
+    // Same counters (and definition) as the pool list/detail routes, over
+    // the whole membership — not just this page of posts. Legacy entries
+    // without an addedAt stamp fall back to Post.createdAt.
+    const missingIds = collectMissingPostIds(pool);
+    const createdAtById = new Map<string, Date>();
+    if (missingIds.length > 0) {
+      const legacyPosts = await Post.find({ _id: { $in: missingIds } })
+        .select("createdAt")
+        .lean();
+      for (const post of legacyPosts) {
+        if (post.createdAt) {
+          createdAtById.set(post._id.toString(), post.createdAt);
+        }
+      }
+    }
+    const newItems = statsForPool(pool, createdAtById);
+
     return NextResponse.json({
       posts: visiblePosts,
+      newItemsToday: newItems.newItemsToday,
+      newItemsThisWeek: newItems.newItemsThisWeek,
       pagination: {
         total: pool.posts?.length || 0,
         page,

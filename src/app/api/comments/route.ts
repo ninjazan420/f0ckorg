@@ -23,7 +23,9 @@ import {
   unauthorizedWriteResponse,
 } from "@/lib/content-access";
 import { getActiveRestriction } from "@/lib/user-restrictions-server";
-import { restrictionErrorBody } from "@/lib/user-restrictions";
+import { commentEditBlock, restrictionErrorBody } from "@/lib/user-restrictions";
+import { awardPoints } from "@/lib/premium-points-server";
+import { commentPointKey } from "@/lib/premium-points";
 
 const DEFAULT_PRIVACY_SETTINGS = {
   isProfilePrivate: false,
@@ -526,6 +528,28 @@ export async function POST(req: Request) {
         await CommentStatsService.updatePostCommentStats(postObjectId);
       }
 
+      // Premium points (best-effort, after the comment is saved): only an
+      // identified author earns. Anonymous comments (no session, API-key
+      // only, or posted anonymously — `comment.author` is null for all of
+      // them) earn nothing, because no account can be credited safely.
+      if (comment.author) {
+        await awardPoints(
+          comment.author.toString(),
+          "comment",
+          {
+            relatedType: "comment",
+            relatedId: comment._id.toString(),
+            actorId: comment.author.toString(),
+          },
+          commentPointKey(comment._id.toString()),
+        ).catch((error) =>
+          console.warn(
+            "Premium points award failed for comment:",
+            error instanceof Error ? error.message : "Unknown error",
+          ),
+        );
+      }
+
       // Send notifications
       try {
         if (replyTo) {
@@ -704,6 +728,16 @@ export async function PATCH(req: Request) {
           { error: "Not authorized to edit this comment" },
           { status: 403 },
         );
+      }
+
+      // Editing is a comment write: an active comment ban blocks it exactly
+      // like creating one (403 COMMENT_BANNED with the end instant). The ban
+      // binds the proven editor identity — including staff editing someone
+      // else's comment — while the approve/reject moderation branch above and
+      // deleting an own comment stay untouched.
+      const editBlock = commentEditBlock(user.moderation ?? null);
+      if (editBlock) {
+        return NextResponse.json(editBlock, { status: 403 });
       }
 
       // Rate limiting für normale Benutzer (nicht für Staff)

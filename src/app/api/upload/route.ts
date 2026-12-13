@@ -47,8 +47,9 @@ import {
   releaseStorageQuota,
   reserveStorageQuota,
 } from "@/lib/storage-quota";
-import { getActiveRestriction } from "@/lib/user-restrictions-server";
-import { restrictionErrorBody } from "@/lib/user-restrictions";
+import { getUploadGate } from "@/lib/user-restrictions-server";
+import { awardPoints } from "@/lib/premium-points-server";
+import { uploadPointKey } from "@/lib/premium-points";
 
 // Multipart framing overhead (boundaries and part headers).
 const MULTIPART_OVERHEAD_BYTES = 5 * 1024 * 1024;
@@ -161,6 +162,30 @@ async function reconcileReservation(
   }
 }
 
+/**
+ * Premium points for a successful upload (best-effort): credited only when
+ * a signed-in user is the proven uploader — anonymous uploads and uploads
+ * flagged "upload anonymously" (`userId` null at the call sites) earn
+ * nothing. Never throws; a points failure must not fail the upload.
+ */
+async function awardUploadPremiumPoints(
+  userId: string | null,
+  postId: number,
+): Promise<void> {
+  if (!userId) return;
+  await awardPoints(
+    userId,
+    "upload",
+    { relatedType: "post", relatedId: String(postId), actorId: userId },
+    uploadPointKey(postId),
+  ).catch((error) =>
+    console.warn(
+      "Premium points award failed for upload:",
+      error instanceof Error ? error.message : "Unknown error",
+    ),
+  );
+}
+
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
   const uploadId = searchParams.get("uploadId");
@@ -193,16 +218,15 @@ export async function POST(request: NextRequest) {
     await initializeUploadDirectories();
     await dbConnect();
 
-    // Time-boxed upload suspension (staff action, see
-    // /api/moderation/users/<name>/restrictions). Only a signed-in uploader
-    // can be suspended; anonymous uploads carry no identity to check.
-    if (ownerId) {
-      const restriction = await getActiveRestriction(ownerId, "uploads");
-      if (restriction.active) {
-        return NextResponse.json(
-          restrictionErrorBody("uploads", restriction),
-          { status: 403 },
-        );
+    // Upload gate (staff actions, see
+    // /api/moderation/users/<name>/restrictions): a freshly read
+    // `role: "banned"` lock (403 ACCOUNT_BANNED) or an active time-boxed
+    // upload suspension (403 UPLOAD_SUSPENDED). Anonymous uploads carry no
+    // identity to check and stay allowed (safe policy).
+    {
+      const gate = await getUploadGate(ownerId);
+      if (!gate.allowed) {
+        return NextResponse.json(gate.body, { status: 403 });
       }
     }
 
@@ -490,6 +514,9 @@ export async function POST(request: NextRequest) {
           duplicateOf: processedUpload.duplicateOf ?? null,
           spamScore: processedUpload.spamScore ?? 0,
         });
+
+        // Premium points (best-effort): the file is stored, credit the uploader.
+        await awardUploadPremiumPoints(userId, processedUpload.id);
       } catch (err) {
         console.error(`Error processing file ${file.name}:`, err);
         await releaseStorageQuota(userId ?? "", reservedBytes);
@@ -702,6 +729,9 @@ export async function POST(request: NextRequest) {
           duplicateOf: processedUpload.duplicateOf ?? null,
           spamScore: processedUpload.spamScore ?? 0,
         });
+
+        // Premium points (best-effort): the URL import is stored, credit the uploader.
+        await awardUploadPremiumPoints(userId, processedUpload.id);
       } catch (error) {
         console.error("Error processing image URL:", error);
         if (error instanceof ApplicationError && error.statusCode < 500) {

@@ -11,6 +11,7 @@ import {
   DEFAULT_NOTIFICATION_SETTINGS,
   sanitizeNotificationSettings,
 } from "@/lib/notificationSettings";
+import { readOwnRestrictions } from "@/lib/user-restrictions";
 
 const DEFAULT_PRIVACY_SETTINGS = {
   isProfilePrivate: false,
@@ -21,6 +22,8 @@ const DEFAULT_PRIVACY_SETTINGS = {
   showFavorites: true,
   showUploads: true,
   showProfileHeader: true,
+  showVisitors: true,
+  invisibleBrowsing: false,
 };
 
 export const DEFAULT_DISPLAY_SETTINGS = {
@@ -211,6 +214,11 @@ export async function GET() {
           ? user.premium?.keepOriginalVideoQuality !== false
           : false,
       },
+      // Own time-boxed restrictions (upload suspension / comment ban) so the
+      // account UI can show a banner. This document was matched by the
+      // session id above, so it can only ever be the caller's own record —
+      // no foreign restriction data can leak through this endpoint.
+      restrictions: readOwnRestrictions(user.moderation ?? null),
       stats,
     };
 
@@ -310,6 +318,8 @@ export async function PUT(req: Request) {
         "showPools",
         "allowSearchIndexing",
         "showProfileHeader",
+        "showVisitors",
+        "invisibleBrowsing",
       ] as const;
       for (const key of privacyKeys) {
         if (typeof privacySettings[key] === "boolean") {

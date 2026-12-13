@@ -3,12 +3,48 @@
 <p align="center">
   <img src="https://img.shields.io/badge/keep-a--changelog-blue" alt="Keep a Changelog" />
   <img src="https://img.shields.io/badge/semantic--versioning-green" alt="Semantic Versioning" />
-  <img src="https://img.shields.io/badge/current-7.0.0-blue" alt="Current Version" />
+  <img src="https://img.shields.io/badge/current-7.1.0-blue" alt="Current Version" />
 </p>
 
 All notable changes to this project are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+---
+
+## [7.1.0] - 2026-12-13
+
+### Added
+
+- **Semantic related posts.** "Related" now ranks by CLIP similarity
+  (`mode: "semantic"`) and falls back to the tag score when the sidecar is
+  unavailable.
+- **Real pool counters.** `newItemsToday` / `newItemsThisWeek` count when posts
+  were added to the pool (stamped going forward, legacy pools fall back to the
+  post's creation date).
+- **Follow feed.** `/posts?following=1` shows posts from followed users and
+  tags, with a "since your last visit" lower bound.
+- **Profile visitors.** The last eight signed-in visitors are shown on the
+  profile (avatar, nickname style, premium badge). Visits are stored
+  permanently, shown only if the owner allows it, and Premium users can browse
+  invisibly. Settings live under Privacy on the account page.
+- **Premium points.** Uploads, comments, likes and favorites slowly earn points
+  (dislikes never do, daily caps apply). 250 points buy one Premium day —
+  redeem 1, 7 or 30 days from the account page. Rules are documented in the
+  Premium FAQ and the balance lives in the account.
+
+### Fixed
+
+- Comment bans now also block editing comments, banned accounts are refused at
+  upload, and the restrictions endpoint is rate-limited. Every moderation action
+  (nickname change, banner/avatar removal, suspensions) writes a sanitized
+  previous/new state to the mod log.
+- The account page shows active upload/comment restrictions with their end date
+  instead of only failing at the next attempt.
+- [`/llms.txt`](https://f0ck.org/llms.txt) (plus `/llm.txt` and
+  `/llms-full.txt`) describes the site, its content policy and key pages for
+  AI/search crawlers; robots rules now explicitly allow the major AI crawlers
+  on public content.
 
 ---
 

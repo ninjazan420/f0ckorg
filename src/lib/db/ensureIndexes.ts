@@ -4,6 +4,8 @@ import Tag from "../../models/Tag";
 import Pool from "../../models/Pool";
 import Comment from "../../models/Comment";
 import MoneroPayment from "../../models/MoneroPayment";
+import ProfileVisit from "../../models/ProfileVisit";
+import PremiumPointTransaction from "../../models/PremiumPointTransaction";
 import { CreateIndexesOptions } from "mongodb";
 interface IndexInfo {
   name: string;
@@ -253,6 +255,38 @@ const MONERO_PAYMENT_INDEXES: IndexInfo[] = [
   },
 ];
 
+
+const PROFILE_VISIT_INDEXES: IndexInfo[] = [
+  {
+    name: "profile_visit_profile_recent",
+    fields: { profileId: 1, visitedAt: -1 },
+    options: {},
+  },
+  {
+    name: "profile_visit_visitor_recent",
+    fields: { visitorId: 1, visitedAt: -1 },
+    options: { sparse: true },
+  },
+];
+
+const PREMIUM_POINT_INDEXES: IndexInfo[] = [
+  {
+    name: "premium_points_user_recent",
+    fields: { userId: 1, createdAt: -1 },
+    options: {},
+  },
+  {
+    name: "premium_points_user_action_recent",
+    fields: { userId: 1, action: 1, createdAt: -1 },
+    options: {},
+  },
+  {
+    name: "premium_points_idempotency",
+    fields: { idempotencyKey: 1 },
+    options: { unique: true, sparse: true },
+  },
+];
+
 export async function ensureIndexes() {
   try {
     console.log("Checking database indexes...");
@@ -274,6 +308,12 @@ export async function ensureIndexes() {
 
     // Ensure MoneroPayment indexes
     await ensureCollectionIndexes(MoneroPayment, MONERO_PAYMENT_INDEXES);
+
+    // Ensure ProfileVisit indexes (public visitor list + history queries)
+    await ensureCollectionIndexes(ProfileVisit, PROFILE_VISIT_INDEXES);
+
+    // Ensure PremiumPointTransaction indexes (balance + caps + idempotency)
+    await ensureCollectionIndexes(PremiumPointTransaction, PREMIUM_POINT_INDEXES);
 
     console.log("Database indexes verified successfully");
   } catch (error) {

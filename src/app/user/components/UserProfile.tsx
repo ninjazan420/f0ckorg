@@ -638,6 +638,51 @@ export function UserProfile({
     }
   }, [username, ratingsReady, activityRatingParam]);
 
+  // Recent visitors: record this visit (signed-in only, server-side deduped)
+  // and load the public last-8 strip. Failures are silent by design.
+  const [recentVisitors, setRecentVisitors] = useState<
+    Array<{
+      username: string;
+      avatar: string | null;
+      role: string;
+      isPremium: boolean;
+      nicknameStyle: UserData["nicknameStyle"];
+      avatarFrame: string | null;
+      visitedAt: string | null;
+    }>
+  >([]);
+  useEffect(() => {
+    if (!username) return;
+    // Never show the previous profile's visitors under a new username.
+    setRecentVisitors([]);
+    let cancelled = false;
+
+    const loadVisitors = async () => {
+      try {
+        if (session?.user && !isOwnProfile) {
+          await fetch(`/api/users/${encodeURIComponent(username)}/visits`, {
+            method: "POST",
+          }).catch(() => undefined);
+        }
+        const response = await fetch(
+          `/api/users/${encodeURIComponent(username)}/visits`,
+        ).catch(() => null);
+        if (!response?.ok || cancelled) return;
+        const data = await response.json().catch(() => null);
+        if (!cancelled && data && Array.isArray(data.visitors)) {
+          setRecentVisitors(data.visitors);
+        }
+      } catch {
+        // The visitors strip is decoration; never break the profile.
+      }
+    };
+
+    void loadVisitors();
+    return () => {
+      cancelled = true;
+    };
+  }, [username, session?.user, isOwnProfile]);
+
   const getRoleBadge = (role: string, premium?: boolean) => (
     <RoleBadge role={role} premium={premium} />
   );
@@ -891,6 +936,57 @@ export function UserProfile({
           </div>
         </div>
       </div>
+
+      {/* Recent visitors — compact public strip (last 8, signed-in visits only). */}
+      {recentVisitors.length > 0 && (
+        <section
+          aria-label="Recent visitors"
+          className="rounded-2xl border border-zinc-200 bg-white/50 p-4 backdrop-blur-sm dark:border-zinc-800 dark:bg-zinc-900/50"
+        >
+          <div className="flex items-baseline justify-between gap-2">
+            <h3 className="text-sm font-semibold text-zinc-800 dark:text-zinc-100">
+              Recent visitors
+            </h3>
+            <span className="text-[11px] text-zinc-500 dark:text-zinc-400">
+              Last {recentVisitors.length}
+            </span>
+          </div>
+          <ul className="mt-2.5 flex flex-wrap gap-1.5">
+            {recentVisitors.map((visitor) => (
+              <li key={visitor.username}>
+                <Link
+                  href={`/user/${encodeURIComponent(visitor.username)}`}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-zinc-200 bg-white/60 py-0.5 pl-0.5 pr-2 transition-colors hover:border-purple-300 dark:border-zinc-700 dark:bg-zinc-800/60 dark:hover:border-purple-500/40"
+                  title={`${visitor.username} — visited ${visitor.visitedAt ? new Date(visitor.visitedAt).toLocaleDateString("en-US") : "recently"}`}
+                >
+                  <PremiumAvatar
+                    src={
+                      visitor.avatar
+                        ? getImageUrlWithCacheBuster(visitor.avatar)
+                        : null
+                    }
+                    alt=""
+                    size={20}
+                    isPremium={visitor.isPremium}
+                    frame={(visitor.avatarFrame as any) || null}
+                  />
+                  <PremiumUsername
+                    username={visitor.username}
+                    isPremium={visitor.isPremium}
+                    nicknameStyle={visitor.nicknameStyle as any}
+                    className="text-[11px] font-medium"
+                  />
+                  {visitor.isPremium && (
+                    <span className="rounded-full bg-purple-500/15 px-1 py-px text-[8px] font-bold tracking-wide text-purple-700 dark:text-purple-300">
+                      PRO
+                    </span>
+                  )}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {/* Statistics dashboard — numbered sections, real aggregates from
           /api/user/stats (public scope + privacy flags for foreign profiles,

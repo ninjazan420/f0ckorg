@@ -12,10 +12,13 @@ const DEFAULT_LIMIT = 6;
 /**
  * GET /api/posts/[id]/related?limit=6
  *
- * Returns posts that share tags with the given post (scored by the number of
- * shared tags, newest first on ties), excluding the post itself, ad posts and
- * anything the caller may not read. The read policy lives in
- * `src/lib/content-access.ts` via `loadRelatedPosts`.
+ * Returns related posts — CLIP/Qdrant nearest neighbours when semantic search
+ * is configured (`mode: "semantic"`), otherwise posts that share tags with
+ * the given post (scored by the number of shared tags, newest first on ties,
+ * `mode: "tags"`) — excluding the post itself, ad posts and anything the
+ * caller may not read. The read policy lives in
+ * `src/lib/content-access.ts` via `loadRelatedPosts`. Existing consumers may
+ * ignore `mode`.
  */
 export async function GET(
   request: Request,
@@ -49,7 +52,7 @@ export async function GET(
       return restrictedContentResponse(RESTRICTED_VIEW_MESSAGE, result.rating);
     }
 
-    return NextResponse.json({ posts: result.posts });
+    return NextResponse.json({ posts: result.posts, mode: result.mode ?? "tags" });
   } catch (error) {
     console.error("Error fetching related posts:", error);
     return NextResponse.json(

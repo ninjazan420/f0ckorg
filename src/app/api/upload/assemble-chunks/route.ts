@@ -4,6 +4,8 @@ import fs from "fs/promises";
 import path from "path";
 import crypto from "crypto";
 import { validateAndSanitizePath } from "@/lib/path-utils";
+import { awardPoints } from "@/lib/premium-points-server";
+import { uploadPointKey } from "@/lib/premium-points";
 import { processUpload } from "@/lib/upload";
 import {
   TAG_MAX_COUNT,
@@ -27,8 +29,7 @@ import {
   isContentRating,
   resolveContentAccess,
 } from "@/lib/content-access";
-import { getActiveRestriction } from "@/lib/user-restrictions-server";
-import { restrictionErrorBody } from "@/lib/user-restrictions";
+import { getUploadGate } from "@/lib/user-restrictions-server";
 
 // Directories for chunks and temporary files
 const CHUNKS_DIR = join(process.cwd(), "public", "uploads", "chunks");
@@ -86,15 +87,14 @@ export async function POST(request: NextRequest) {
     const userId = access.userId as string;
     ownerId = userId;
 
-    // Upload suspension (staff action) — the assembly is the step that
-    // actually produces a post, so the gate belongs here as well.
+    // Upload gate (staff actions) — the assembly is the step that actually
+    // produces a post, so the gate belongs here as well: a freshly read
+    // `role: "banned"` lock (403 ACCOUNT_BANNED) or an active upload
+    // suspension (403 UPLOAD_SUSPENDED).
     {
-      const restriction = await getActiveRestriction(userId, "uploads");
-      if (restriction.active) {
-        return NextResponse.json(
-          restrictionErrorBody("uploads", restriction),
-          { status: 403 },
-        );
+      const gate = await getUploadGate(userId);
+      if (!gate.allowed) {
+        return NextResponse.json(gate.body, { status: 403 });
       }
     }
 
@@ -433,6 +433,23 @@ export async function POST(request: NextRequest) {
 
     // Keep the reservation: the bytes are now on disk.
     reservationCommitted = true;
+
+    // Premium points for the finished upload (best-effort, never blocks).
+    await awardPoints(
+      userId,
+      "upload",
+      {
+        relatedType: "post",
+        relatedId: String(processedUpload.id),
+        actorId: userId,
+      },
+      uploadPointKey(processedUpload.id),
+    ).catch((error) =>
+      console.warn(
+        "Premium points award failed for assembled upload:",
+        error instanceof Error ? error.message : "Unknown error",
+      ),
+    );
 
     return NextResponse.json({
       success: true,

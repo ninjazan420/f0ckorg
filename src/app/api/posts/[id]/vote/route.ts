@@ -7,6 +7,11 @@ import User from "@/models/User";
 import ModLog from "@/models/ModLog";
 import { NotificationService } from "@/lib/services/notificationService";
 import mongoose from "mongoose";
+import { awardPoints } from "@/lib/premium-points-server";
+import {
+  likeGivenPointKey,
+  likeReceivedPointKey,
+} from "@/lib/premium-points";
 
 export async function POST(
   request: NextRequest,
@@ -171,6 +176,50 @@ export async function POST(
       });
     } finally {
       await session_db.endSession();
+    }
+
+    // Premium points (best-effort, after the vote is committed): only a
+    // newly added like earns (like_given / like_received). Dislikes earn
+    // nothing for either side, and removing a vote never claws points
+    // back. The lifetime idempotency keys stop toggle cycles from paying
+    // twice for the same like.
+    if (currentVote === "like") {
+      const postMongoId = post._id.toString();
+      const postAuthorId = post.author ? post.author.toString() : null;
+      const isSelfLike = postAuthorId === session.user.id;
+      await awardPoints(
+        session.user.id,
+        "like_given",
+        {
+          relatedType: "post",
+          relatedId: postMongoId,
+          actorId: session.user.id,
+        },
+        likeGivenPointKey(postMongoId, session.user.id),
+        { isSelfAction: isSelfLike },
+      ).catch((error) =>
+        console.warn(
+          "Premium points award failed for like_given:",
+          error instanceof Error ? error.message : "Unknown error",
+        ),
+      );
+      if (postAuthorId && !isSelfLike) {
+        await awardPoints(
+          postAuthorId,
+          "like_received",
+          {
+            relatedType: "post",
+            relatedId: postMongoId,
+            actorId: session.user.id,
+          },
+          likeReceivedPointKey(postMongoId, session.user.id, postAuthorId),
+        ).catch((error) =>
+          console.warn(
+            "Premium points award failed for like_received:",
+            error instanceof Error ? error.message : "Unknown error",
+          ),
+        );
+      }
     }
 
     return NextResponse.json({

@@ -1,20 +1,29 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  accountBannedErrorBody,
   canModerateUser,
+  commentEditBlock,
   describeRestriction,
+  evaluateUploadGate,
+  isBannedRole,
   isRestrictionDuration,
   normalizeRestriction,
   PERMANENT_RESTRICTION_UNTIL,
   planRestriction,
   readAllRestrictions,
+  readOwnRestrictions,
   readRestriction,
+  restrictionBlockBody,
   restrictionErrorBody,
   restrictionErrorCode,
   restrictionTimestamp,
+  RESTRICTIONS_RATE_LIMITS,
+  restrictionsRateLimitKey,
   RESTRICTION_DURATION_DAYS,
   RESTRICTION_FIELDS,
 } from "@/lib/user-restrictions";
+import { rateLimitLegacy } from "@/lib/rateLimit";
 
 /**
  * The upload-suspension and comment-ban pipelines are enforced in three places
@@ -278,5 +287,236 @@ describe("canModerateUser", () => {
   it("requires both ids to resolve the target", () => {
     expect(canModerateUser({ id: null, role: "admin" }, user).allowed).toBe(false);
     expect(canModerateUser(admin, { id: null, role: "user" }).allowed).toBe(false);
+  });
+});
+
+describe("comment edit ban (PATCH)", () => {
+  const activeCommentBan = {
+    commentBanUntil: inDays(3),
+    commentBanPermanent: false,
+  };
+
+  it("blocks editing while a timed comment ban is active", () => {
+    const block = commentEditBlock(activeCommentBan, NOW);
+    expect(block).not.toBeNull();
+    expect(block?.code).toBe("COMMENT_BANNED");
+    expect(block?.until).toBe(inDays(3).toISOString());
+    expect(block?.permanent).toBe(false);
+  });
+
+  it("blocks editing under a permanent comment ban", () => {
+    const block = commentEditBlock(
+      { commentBanUntil: PERMANENT_RESTRICTION_UNTIL, commentBanPermanent: true },
+      NOW,
+    );
+    expect(block?.code).toBe("COMMENT_BANNED");
+    expect(block?.until).toBeNull();
+    expect(block?.permanent).toBe(true);
+  });
+
+  it("allows editing once the comment ban has expired", () => {
+    expect(
+      commentEditBlock(
+        { commentBanUntil: inDays(-1), commentBanPermanent: false },
+        NOW,
+      ),
+    ).toBeNull();
+    expect(commentEditBlock(null, NOW)).toBeNull();
+    expect(commentEditBlock({}, NOW)).toBeNull();
+  });
+
+  it("does not block editing for an upload-only suspension", () => {
+    const moderation = {
+      uploadBanUntil: inDays(5),
+      uploadBanPermanent: false,
+      commentBanUntil: null,
+      commentBanPermanent: false,
+    };
+    expect(commentEditBlock(moderation, NOW)).toBeNull();
+    // ...while the same state still blocks uploads via the shared helper.
+    expect(restrictionBlockBody(moderation, "uploads", NOW)?.code).toBe(
+      "UPLOAD_SUSPENDED",
+    );
+  });
+});
+
+describe("banned role at the upload gate", () => {
+  it("recognises only the exact banned role", () => {
+    expect(isBannedRole("banned")).toBe(true);
+    expect(isBannedRole("user")).toBe(false);
+    expect(isBannedRole("Banned")).toBe(false);
+    expect(isBannedRole(null)).toBe(false);
+    expect(isBannedRole(undefined)).toBe(false);
+  });
+
+  it("reports ACCOUNT_BANNED for a banned account", () => {
+    const body = accountBannedErrorBody();
+    expect(body.code).toBe("ACCOUNT_BANNED");
+    expect(body.error).toContain("banned");
+  });
+
+  it("blocks a signed-in banned user even without any timed restriction", () => {
+    const gate = evaluateUploadGate({ userId: "user-1", role: "banned" });
+    expect(gate.allowed).toBe(false);
+    if (!gate.allowed) expect(gate.body.code).toBe("ACCOUNT_BANNED");
+  });
+
+  it("reports the banned role ahead of a timed upload suspension", () => {
+    const gate = evaluateUploadGate({
+      userId: "user-1",
+      role: "banned",
+      moderation: { uploadBanUntil: inDays(2), uploadBanPermanent: false },
+      now: NOW,
+    });
+    expect(gate.allowed).toBe(false);
+    if (!gate.allowed) expect(gate.body.code).toBe("ACCOUNT_BANNED");
+  });
+
+  it("still applies the upload suspension to non-banned roles", () => {
+    const gate = evaluateUploadGate({
+      userId: "user-1",
+      role: "user",
+      moderation: { uploadBanUntil: inDays(2), uploadBanPermanent: false },
+      now: NOW,
+    });
+    expect(gate.allowed).toBe(false);
+    if (!gate.allowed) {
+      expect(gate.body.code).toBe("UPLOAD_SUSPENDED");
+      if (gate.body.code === "UPLOAD_SUSPENDED") {
+        expect(gate.body.until).toBe(inDays(2).toISOString());
+      }
+    }
+  });
+
+  it("allows expired suspensions and ordinary roles", () => {
+    expect(
+      evaluateUploadGate({
+        userId: "user-1",
+        role: "user",
+        moderation: { uploadBanUntil: inDays(-2), uploadBanPermanent: false },
+        now: NOW,
+      }).allowed,
+    ).toBe(true);
+    expect(
+      evaluateUploadGate({ userId: "user-1", role: "premium", moderation: {} })
+        .allowed,
+    ).toBe(true);
+  });
+
+  it("keeps anonymous uploads allowed (no proven identity, safe policy)", () => {
+    expect(evaluateUploadGate({ userId: null, role: null }).allowed).toBe(true);
+    expect(evaluateUploadGate({}).allowed).toBe(true);
+  });
+});
+
+describe("own restrictions view (GET /api/user)", () => {
+  const setAt = new Date(NOW - DAY);
+
+  it("exposes reason and set-at while a timed restriction is active", () => {
+    const own = readOwnRestrictions(
+      {
+        uploadBanUntil: inDays(4),
+        uploadBanPermanent: false,
+        uploadBanReason: "Repeated spam uploads",
+        uploadBanSetAt: setAt,
+      },
+      NOW,
+    );
+
+    expect(own.uploads).toEqual({
+      active: true,
+      permanent: false,
+      until: inDays(4).toISOString(),
+      reason: "Repeated spam uploads",
+      setAt: setAt.toISOString(),
+    });
+    expect(own.comments.active).toBe(false);
+    expect(own.comments.reason).toBeNull();
+  });
+
+  it("exposes the reason for a permanent restriction with no end date", () => {
+    const own = readOwnRestrictions(
+      {
+        commentBanUntil: PERMANENT_RESTRICTION_UNTIL,
+        commentBanPermanent: true,
+        commentBanReason: "Harassment",
+        commentBanSetAt: setAt,
+      },
+      NOW,
+    );
+
+    expect(own.comments).toEqual({
+      active: true,
+      permanent: true,
+      until: null,
+      reason: "Harassment",
+      setAt: setAt.toISOString(),
+    });
+  });
+
+  it("hides stale reasons once a restriction has expired", () => {
+    const own = readOwnRestrictions(
+      {
+        uploadBanUntil: inDays(-1),
+        uploadBanPermanent: false,
+        uploadBanReason: "Old reason",
+        uploadBanSetAt: setAt,
+      },
+      NOW,
+    );
+
+    expect(own.uploads).toEqual({
+      active: false,
+      permanent: false,
+      until: null,
+      reason: null,
+      setAt: null,
+    });
+  });
+
+  it("reports both pipelines inactive for a legacy document", () => {
+    const own = readOwnRestrictions(null, NOW);
+    expect(own.uploads.active).toBe(false);
+    expect(own.comments.active).toBe(false);
+    expect(own.uploads.reason).toBeNull();
+    expect(own.comments.setAt).toBeNull();
+  });
+});
+
+describe("restrictions endpoint rate limits", () => {
+  it("budgets reads looser than writes within one minute", () => {
+    expect(RESTRICTIONS_RATE_LIMITS.GET).toEqual({ limit: 60, windowSeconds: 60 });
+    expect(RESTRICTIONS_RATE_LIMITS.POST).toEqual({
+      limit: 30,
+      windowSeconds: 60,
+    });
+  });
+
+  it("keys counters by method, proven user and client IP", () => {
+    const getKey = restrictionsRateLimitKey("GET", "mod-1", "203.0.113.7");
+    const postKey = restrictionsRateLimitKey("POST", "mod-1", "203.0.113.7");
+    expect(getKey).toContain("mod-1");
+    expect(getKey).toContain("203.0.113.7");
+    expect(getKey).not.toBe(postKey);
+    expect(restrictionsRateLimitKey("GET", "mod-2", "203.0.113.7")).not.toBe(getKey);
+    expect(restrictionsRateLimitKey("GET", "mod-1", "198.51.100.9")).not.toBe(getKey);
+  });
+
+  it("lets the budgeted number of hits through, then answers 429", () => {
+    // Unique key: the limiter is process-local, so this bucket starts empty.
+    const key = restrictionsRateLimitKey(
+      "POST",
+      `rate-test-${Date.now()}`,
+      "203.0.113.99",
+    );
+    const { limit, windowSeconds } = RESTRICTIONS_RATE_LIMITS.POST;
+
+    for (let i = 0; i < limit; i += 1) {
+      expect(rateLimitLegacy(key, limit, windowSeconds)).toBeNull();
+    }
+
+    const blocked = rateLimitLegacy(key, limit, windowSeconds);
+    expect(blocked).not.toBeNull();
+    expect(blocked?.status).toBe(429);
   });
 });

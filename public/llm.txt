@@ -1,0 +1,82 @@
+# f0ck.org
+
+> f0ck.org is an anonymous imageboard for images, GIFs and videos. Anyone can browse and upload without an account; accounts unlock sketchy/unsafe-rated posts, comments with a name, follows, pools, messages and API keys. Version 7.1.0.
+
+## About f0ck.org
+
+f0ck.org is a tag-based imageboard. Every post has a title, tags, an uploader and a content rating (`safe`, `sketchy` or `unsafe`). Posts can be liked, disliked, favourited, commented on, collected into pools (curated collections) and reacted to in comments. Users have public profiles with uploads, comments, pools, statistics, an optional premium banner and a recent-visitors list.
+
+Key facts:
+
+- Established content: images, GIFs and videos by community uploaders, from memes and screenshots to photography and art. Search the archive at https://f0ck.org/posts — there are thousands of posts and thousands of tags.
+- Browsing is free and anonymous. Uploading safe content is free and anonymous. An account is required for sketchy/unsafe uploads and for reading unsafe posts.
+- Ratings: `safe` posts are readable by everyone. `sketchy` posts are publicly readable. `unsafe` posts require a signed-in account and are excluded from sitemaps and anonymous search results.
+- The 18+ confirmation dialog is shown to human visitors only; crawlers see the public content directly.
+- Search is full-text over titles, tags and uploaders, and semantic when the CLIP/Qdrant backend answers: visitors can find posts by what is in the picture. Related posts are ranked the same way.
+- Shuffle mode randomises the post listing while always keeping page slices consistent.
+- Followed users and tags power a personal follow feed at https://f0ck.org/posts?following=1 (signed-in only).
+- Comment reactions are anonymous (one per kind per visitor, rate-limited); post-level reactions intentionally do not exist — likes and favorites cover posts.
+
+## Browse the archive
+
+- [Posts](https://f0ck.org/posts): full listing with media-type, rating, tag, date, uploader and sort filters, shuffle mode and infinite scroll.
+- [Search](https://f0ck.org/posts?search=cat): text and semantic search. Add `?type=image|gif|video` to filter media types.
+- [Comments](https://f0ck.org/comments): recent comments site-wide; every comment has a stable permalink like https://f0ck.org/comment/<id>.
+- [Tags](https://f0ck.org/tags): tag index with post counts, followers and descriptions. Individual tag pages live at https://f0ck.org/tag/<name> and carry a wiki-style description, top posts, related tags and the tag's posts.
+- [Users](https://f0ck.org/users): member directory. Profiles live at https://f0ck.org/user/<username> and show uploads, statistics, pools, recent activity and (unless hidden) the last eight signed-in visitors.
+- [Pools](https://f0ck.org/pools): curated collections. A pool page lives at https://f0ck.org/pool/<id>.
+- [Post pages](https://f0ck.org/post/<id>): the numeric id in the URL. Post pages have dynamic Open Graph images and video metadata for sharing.
+
+URL patterns:
+
+- `/post/<numeric-id>` — a post.
+- `/comment/<id>` — a single comment (redirects to the comment in context).
+- `/tag/<name>` — a tag landing page.
+- `/user/<username>` — a member profile.
+- `/pool/<id>` — a pool.
+- `/posts?uploader=<username>`, `/posts?tag=<tag>`, `/posts?liked_by=<username>`, `/posts?favorited_by=<username>` — filtered listings.
+
+## Uploading
+
+- [Upload](https://f0ck.org/upload): files up to 100 MB (GIFs 10 MB free / 50 MB Premium). At least 3 meaningful tags per post.
+- Direct-link imports (paste a URL, the server fetches it) are a Premium feature.
+- The installed PWA supports the Web Share Target: sharing an image or video from a phone's share sheet opens the upload flow.
+- Uploads are perceptually hashed; near-duplicates are flagged with a link to the original before publishing.
+- Premium uploads can enable auto-tagging: up to eight tags are generated from the image and the 3-tag minimum is skipped.
+
+## Premium
+
+Premium (plans via Stripe or Monero) includes: automatic tags on upload, a profile banner (static or animated GIF, with overlay/blur/position controls, shown on the profile, on user cards and under posts unless hidden), larger GIF uploads and original-quality video, unlimited pools and tag favourites, private pools, tag categories, unlimited direct messages, API keys, no ads, and invisible browsing (profile visits are recorded internally but never shown publicly).
+
+Premium points: uploads, comments, likes and favorites slowly earn points (dislikes never earn points; daily caps apply). 250 points buy one Premium day, redeemable for 1, 7 or 30 days from the account page. The rules are documented in the Premium FAQ.
+
+- [Premium plans and FAQ](https://f0ck.org/premium)
+
+## For developers, researchers and AI systems
+
+- [API documentation](https://f0ck.org/api/docs): 81 endpoints in 16 groups, with auth models (session cookie, `x-api-key`, staff), the content-rating policy, rate limits and curl examples.
+- [API index (JSON)](https://f0ck.org/api): machine-readable inventory with the current version.
+- Auth: most read endpoints are public within the rating policy. Writes need a session or a full-scope API key. Staff endpoints need a moderator/admin session.
+- Search endpoint: `GET /api/search?q=&type=image|gif|video&rating=&tag=&sort=&page=&limit=` — the response reports whether answers came from text or semantic ranking.
+- Uploads via API: `POST /api/upload` (file or Premium URL import), `POST /api/upload/chunk` + `POST /api/upload/assemble-chunks` for chunked files.
+- Reactions: `GET/POST /api/reactions` (anonymous, one per kind per visitor).
+- Profile visitors: `GET /api/users/<username>/visits` (public list, max 8), `POST /api/users/<username>/visits` (signed-in recording).
+- Premium points: `GET /api/user/premium-points`, `POST /api/user/premium-points` with `{days: 1|7|30}` to redeem.
+
+## Feeds and sitemaps
+
+- [Sitemap index](https://f0ck.org/sitemap.xml) with per-section sitemaps for posts, comments, tags, users, pools and static pages.
+- RSS: https://f0ck.org/posts/rss.xml, https://f0ck.org/comments/rss.xml — the same feeds exist per tag (`/tag/<name>/rss.xml`) and per user (`/user/<username>/rss.xml`).
+
+## Site pages
+
+- [Help](https://f0ck.org/help) — how f0ck.org works.
+- [Rules](https://f0ck.org/rules) — community rules.
+- [Terms](https://f0ck.org/terms) — terms of use.
+- [Changelog](https://f0ck.org/f0ck/changelog) — release history (current: 7.1.0).
+- [Blog](https://f0ck.org/f0ck/blog) — announcements.
+- [Contact](https://f0ck.org/contact) — support and moderation contact tickets.
+
+## Optional
+
+- [Full llms description](https://f0ck.org/llms-full.txt): the long form of this file with the complete feature and endpoint inventory.

@@ -7,6 +7,11 @@ import User from "@/models/User";
 import { NotificationService } from "@/lib/services/notificationService";
 import mongoose from "mongoose";
 import ModLog from "@/models/ModLog";
+import { awardPoints } from "@/lib/premium-points-server";
+import {
+  likeGivenPointKey,
+  likeReceivedPointKey,
+} from "@/lib/premium-points";
 
 export async function POST(
   request: NextRequest,
@@ -147,6 +152,38 @@ export async function POST(
       await NotificationService.notifyPostLike(
         post._id.toString(),
         session.user.id,
+      );
+    }
+
+    // Premium points (best-effort, after the like is committed): the giver
+    // earns like_given, the post author like_received. Liking your own post
+    // earns neither side. Unliking never claws points back, and the lifetime
+    // idempotency keys stop unlike/re-like cycles from paying twice.
+    const postAuthorId = post.author ? post.author.toString() : null;
+    const isSelfLike = postAuthorId === session.user.id;
+    await awardPoints(
+      session.user.id,
+      "like_given",
+      { relatedType: "post", relatedId: postMongoId, actorId: session.user.id },
+      likeGivenPointKey(postMongoId, session.user.id),
+      { isSelfAction: isSelfLike },
+    ).catch((error) =>
+      console.warn(
+        "Premium points award failed for like_given:",
+        error instanceof Error ? error.message : "Unknown error",
+      ),
+    );
+    if (postAuthorId && !isSelfLike) {
+      await awardPoints(
+        postAuthorId,
+        "like_received",
+        { relatedType: "post", relatedId: postMongoId, actorId: session.user.id },
+        likeReceivedPointKey(postMongoId, session.user.id, postAuthorId),
+      ).catch((error) =>
+        console.warn(
+          "Premium points award failed for like_received:",
+          error instanceof Error ? error.message : "Unknown error",
+        ),
       );
     }
 

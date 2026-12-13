@@ -7,6 +7,11 @@ import User from "@/models/User";
 import ModLog from "@/models/ModLog";
 import { NotificationService } from "@/lib/services/notificationService";
 import mongoose from "mongoose";
+import { awardPoints } from "@/lib/premium-points-server";
+import {
+  favoriteGivenPointKey,
+  favoriteReceivedPointKey,
+} from "@/lib/premium-points";
 
 export async function POST(
   request: Request,
@@ -103,6 +108,39 @@ export async function POST(
       await NotificationService.notifyPostFavorite(postId, session.user.id);
     } catch (notifyError) {
       console.error("Error sending favorite notification:", notifyError);
+    }
+
+    // Premium points (best-effort, after the favorite is committed): the
+    // giver earns favorite_given, the post author favorite_received.
+    // Favoriting your own post earns neither side. Removing a favorite
+    // never claws points back, and the lifetime idempotency keys stop
+    // unfavorite/re-favorite cycles from paying twice.
+    const postAuthorId = post.author ? post.author.toString() : null;
+    const isSelfFavorite = postAuthorId === session.user.id;
+    await awardPoints(
+      session.user.id,
+      "favorite_given",
+      { relatedType: "post", relatedId: postId, actorId: session.user.id },
+      favoriteGivenPointKey(postId, session.user.id),
+      { isSelfAction: isSelfFavorite },
+    ).catch((error) =>
+      console.warn(
+        "Premium points award failed for favorite_given:",
+        error instanceof Error ? error.message : "Unknown error",
+      ),
+    );
+    if (postAuthorId && !isSelfFavorite) {
+      await awardPoints(
+        postAuthorId,
+        "favorite_received",
+        { relatedType: "post", relatedId: postId, actorId: session.user.id },
+        favoriteReceivedPointKey(postId, session.user.id, postAuthorId),
+      ).catch((error) =>
+        console.warn(
+          "Premium points award failed for favorite_received:",
+          error instanceof Error ? error.message : "Unknown error",
+        ),
+      );
     }
 
     return NextResponse.json({

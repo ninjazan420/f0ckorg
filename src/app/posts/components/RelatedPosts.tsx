@@ -12,6 +12,13 @@ import {
   type ContentAccessIdentity,
   type ContentRating,
 } from "@/lib/content-access";
+import {
+  embedImage,
+  isSemanticSearchEnabled,
+  postEmbeddingMediaUrl,
+  postVectorId,
+  searchVectors,
+} from "@/lib/embeddings";
 
 /**
  * Minimal card shape of the related-posts API and the server-rendered
@@ -29,18 +36,29 @@ export interface RelatedPostCard {
   };
 }
 
+/** How the related list was ranked: CLIP/Qdrant similarity or shared tags. */
+export type RelatedPostsMode = "semantic" | "tags";
+
 export type RelatedPostsResult =
   | { status: "not-found" }
   | { status: "forbidden"; rating: ContentRating }
-  | { status: "ok"; posts: RelatedPostCard[] };
+  | { status: "ok"; posts: RelatedPostCard[]; mode?: RelatedPostsMode };
 
 const DEFAULT_RELATED_LIMIT = 6;
 const MAX_RELATED_LIMIT = 12;
 /** The sidebar box stays compact: 2 columns × 3 rows. */
 const SIDEBAR_RELATED_LIMIT = 6;
 
+/**
+ * Nearest-neighbour oversampling for the semantic stage: the base post itself
+ * is (near-)always the top hit, and hydration drops ads/unreadable/stale
+ * vectors, so ask Qdrant for more candidates than the caller wants cards.
+ */
+const SEMANTIC_CANDIDATE_MULTIPLIER = 4;
+const SEMANTIC_CANDIDATE_CAP = 48;
+
 const CARD_FIELDS =
-  "id numericId title thumbnailUrl imageUrl contentRating stats";
+  "id numericId title thumbnailUrl imageUrl contentRating stats isAd";
 
 interface RelatedSourcePost {
   _id: Types.ObjectId;
@@ -48,16 +66,20 @@ interface RelatedSourcePost {
   numericId?: number | string | null;
   tags?: string[];
   contentRating?: string;
+  imageUrl?: string;
+  thumbnailUrl?: string;
+  meta?: { isVideo?: unknown; format?: unknown } | null;
 }
 
-interface RelatedCandidate {
-  _id: Types.ObjectId;
+export interface RelatedCandidate {
+  _id?: Types.ObjectId;
   id?: number | string | null;
   numericId?: number | string | null;
   title?: string;
   thumbnailUrl?: string;
   imageUrl?: string;
   contentRating?: string;
+  isAd?: boolean;
   stats?: { likes?: number; comments?: number };
 }
 
@@ -94,10 +116,125 @@ function toCard(candidate: RelatedCandidate): RelatedPostCard | null {
   };
 }
 
+/** Loose vector-hit shape accepted by `selectSemanticHitIds`. */
+export interface SemanticVectorHitLike {
+  postId: number;
+  score: number;
+}
+
+/**
+ * Normalizes raw Qdrant hits into the ordered numeric post ids to hydrate:
+ * highest score first (stable for equal scores, Qdrant order otherwise),
+ * invalid ids and duplicates dropped and the base post itself removed (the
+ * source image is trivially its own nearest neighbour).
+ */
+export function selectSemanticHitIds(
+  hits: readonly SemanticVectorHitLike[] | null | undefined,
+  excludePostId: number | null,
+  limit: number,
+): number[] {
+  if (!hits || hits.length === 0) return [];
+  const safeLimit = Number.isFinite(limit) ? Math.trunc(limit) : 0;
+  if (safeLimit <= 0) return [];
+
+  const decorated = hits.map((hit, index) => {
+    const rawScore = Number(
+      (hit as SemanticVectorHitLike | null | undefined)?.score,
+    );
+    return {
+      postId: Number(
+        (hit as SemanticVectorHitLike | null | undefined)?.postId,
+      ),
+      score: Number.isFinite(rawScore) ? rawScore : Number.NEGATIVE_INFINITY,
+      index,
+    };
+  });
+
+  decorated.sort((a, b) => b.score - a.score || a.index - b.index);
+
+  const selected: number[] = [];
+  const seen = new Set<number>();
+  for (const hit of decorated) {
+    if (selected.length >= safeLimit) break;
+    if (!Number.isInteger(hit.postId) || hit.postId <= 0) continue;
+    if (hit.postId === excludePostId || seen.has(hit.postId)) continue;
+    seen.add(hit.postId);
+    selected.push(hit.postId);
+  }
+  return selected;
+}
+
+/**
+ * Canonical image URL handed to the embedding sidecar for the semantic stage.
+ * Reuses the indexing helper (thumbnail preferred, absolutized against
+ * `PUBLIC_URL`), with one guard: a video post without its poster thumbnail
+ * yields null instead of an MP4 URL the sidecar could not embed anyway.
+ */
+export function semanticImageUrlFor(source: {
+  thumbnailUrl?: unknown;
+  imageUrl?: unknown;
+  meta?: { isVideo?: unknown; format?: unknown } | null;
+}): string | null {
+  const hasThumbnail =
+    typeof source?.thumbnailUrl === "string" &&
+    source.thumbnailUrl.trim().length > 0;
+  if (source?.meta?.isVideo === true && !hasThumbnail) return null;
+  return postEmbeddingMediaUrl(source);
+}
+
+/**
+ * Puts hydrated Mongo documents back into vector-score order and re-applies
+ * every access rule in JS (defense in depth — the Mongo query already filters,
+ * but a stale vector or a query/driver surprise must never widen access):
+ * ads, unreadable ratings, the base post and duplicate cards are dropped.
+ * Candidates without a canonical public id never become cards (`toCard`).
+ */
+export function hydrateSemanticCards(
+  candidates: readonly RelatedCandidate[] | null | undefined,
+  orderedPostIds: readonly number[],
+  readable: readonly ContentRating[],
+  excludeCanonicalId?: string | null,
+): RelatedPostCard[] {
+  if (!candidates || candidates.length === 0 || orderedPostIds.length === 0) {
+    return [];
+  }
+
+  const readableSet = new Set<ContentRating>(readable);
+  const byVectorId = new Map<number, RelatedCandidate>();
+  for (const candidate of candidates) {
+    const vectorId = postVectorId(candidate);
+    if (vectorId !== null && !byVectorId.has(vectorId)) {
+      byVectorId.set(vectorId, candidate);
+    }
+  }
+
+  const cards: RelatedPostCard[] = [];
+  const seen = new Set<string>();
+  if (excludeCanonicalId) seen.add(excludeCanonicalId);
+
+  for (const postId of orderedPostIds) {
+    const candidate = byVectorId.get(postId);
+    if (!candidate) continue;
+    if (candidate.isAd === true) continue;
+    if (!readableSet.has(normalizeContentRating(candidate.contentRating))) {
+      continue;
+    }
+    const card = toCard(candidate);
+    if (!card || seen.has(card.id)) continue;
+    seen.add(card.id);
+    cards.push(card);
+  }
+  return cards;
+}
+
 /**
  * Loads related posts for a single post.
  *
  * Order:
+ *  0. When semantic search is configured, the CLIP/Qdrant nearest neighbours
+ *     of the base post's image (score order, access-filtered). Any sidecar
+ *     problem, missing embedding URL or empty/stale result silently falls
+ *     through to the tag ranking below — this stage never fails the request.
  *  1. Posts sharing at least one tag, scored by the number of shared tags
  *     (tie-break: newest first). Ads, the post itself and anything the caller
  *     may not read are excluded.
@@ -124,7 +261,7 @@ export async function loadRelatedPosts(
     postId,
     (query) =>
       (query as { select: (fields: string) => unknown }).select(
-        "_id id numericId tags contentRating",
+        "_id id numericId tags contentRating imageUrl thumbnailUrl meta",
       ),
   );
 
@@ -157,9 +294,73 @@ export async function loadRelatedPosts(
       if (!card || seen.has(card.id)) continue;
       seen.add(card.id);
       posts.push(card);
-      excludedIds.push(candidate._id);
+      if (candidate._id) excludedIds.push(candidate._id);
     }
   };
+
+  // Semantic stage: CLIP embedding of the base image (its thumbnail/poster
+  // for video posts) + Qdrant nearest neighbours. Both client calls are
+  // timeout-bounded and return null instead of throwing on any sidecar
+  // problem; the try/catch is a second net so this stage can never turn a
+  // working tag-based box into a 500. Ratings are filtered inside Qdrant
+  // AND re-applied during hydration — never trusted from the vector store.
+  if (isSemanticSearchEnabled()) {
+    try {
+      const imageUrl = semanticImageUrlFor(basePost);
+      const baseVectorId = postVectorId(basePost);
+      if (imageUrl && baseVectorId !== null) {
+        const vector = await embedImage(imageUrl);
+        const candidateWindow = Math.min(
+          safeLimit * SEMANTIC_CANDIDATE_MULTIPLIER,
+          SEMANTIC_CANDIDATE_CAP,
+        );
+        const hits = vector
+          ? await searchVectors(vector, {
+              limit: candidateWindow,
+              filter: { ratings: readable },
+            })
+          : null;
+        const orderedIds = selectSemanticHitIds(
+          hits,
+          baseVectorId,
+          candidateWindow,
+        );
+
+        if (orderedIds.length > 0) {
+          const docs = (await Post.find({
+            _id: { $ne: basePost._id },
+            isAd: { $ne: true },
+            contentRating: ratingsQueryFilter(readable),
+            $or: [
+              { id: { $in: orderedIds } },
+              { numericId: { $in: orderedIds } },
+            ],
+          })
+            .select(CARD_FIELDS)
+            .lean()) as unknown as RelatedCandidate[];
+
+          const cards = hydrateSemanticCards(
+            docs,
+            orderedIds,
+            readable,
+            getCanonicalPostId(basePost),
+          );
+          if (cards.length > 0) {
+            return {
+              status: "ok",
+              posts: cards.slice(0, safeLimit),
+              mode: "semantic",
+            };
+          }
+        }
+      }
+    } catch (error) {
+      console.warn(
+        "Semantic related-posts lookup failed; falling back to tag-based related posts:",
+        error,
+      );
+    }
+  }
 
   if (baseTags.length > 0) {
     const shared = await Post.aggregate<RelatedCandidate>([
@@ -240,7 +441,7 @@ export async function loadRelatedPosts(
     addCandidates(newestReadable);
   }
 
-  return { status: "ok", posts };
+  return { status: "ok", posts, mode: "tags" };
 }
 
 /**

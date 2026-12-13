@@ -19,11 +19,17 @@ interface PrivacySettingsData {
    * privacy payload keeps its shape.
    */
   showProfileHeader?: boolean;
+  /** Show the recent-visitors list on my public profile. */
+  showVisitors?: boolean;
+  /** Premium: browse profiles invisibly (visits never shown publicly). */
+  invisibleBrowsing?: boolean;
 }
 
 interface PrivacySettingsProps {
   privacySettings: PrivacySettingsData;
   onSave: (settings: PrivacySettingsData) => Promise<void>;
+  /** Effective premium state; gates the invisible-browsing toggle. */
+  premium?: boolean;
 }
 
 type SaveStatus = "idle" | "saving" | "saved" | "error";
@@ -31,6 +37,7 @@ type SaveStatus = "idle" | "saving" | "saved" | "error";
 export function PrivacySettings({
   privacySettings,
   onSave,
+  premium = false,
 }: PrivacySettingsProps) {
   const [settings, setSettings] =
     useState<PrivacySettingsData>(privacySettings);
@@ -133,7 +140,9 @@ export function PrivacySettings({
         {Object.entries(settings)
           .filter(([key]) => key !== "isProfilePrivate" &&
             key !== "allowSearchIndexing" &&
-            key !== "showProfileHeader")
+            key !== "showProfileHeader" &&
+            key !== "showVisitors" &&
+            key !== "invisibleBrowsing")
           .map(([key, value]) => (
             <label key={key} className="flex items-center gap-2">
               <input
@@ -148,6 +157,62 @@ export function PrivacySettings({
               </span>
             </label>
           ))}
+      </div>
+
+      {/* Profile visitors — who appears on the public profile. */}
+      <div className="mt-5 pt-4 border-t border-gray-200/70 dark:border-gray-700/50">
+        <p className="text-sm font-medium text-gray-700 dark:text-gray-200 mb-1">
+          Profile visitors
+        </p>
+        <p className="text-xs text-gray-500 dark:text-gray-400 leading-relaxed mb-3">
+          Your profile page shows the last eight recent visitors. Visits are
+          always recorded internally; these toggles only control what is shown
+          publicly.
+        </p>
+        <div className="space-y-3">
+          <div className="flex items-center justify-between gap-4">
+            <p className="text-xs text-gray-500 dark:text-gray-400 leading-relaxed">
+              Show recent visitors on my profile
+            </p>
+            <label className="relative inline-flex items-center cursor-pointer shrink-0">
+              <input
+                type="checkbox"
+                className="sr-only peer"
+                checked={settings.showVisitors !== false}
+                onChange={() => toggleSetting("showVisitors")}
+                aria-label="Show recent visitors on my profile"
+              />
+              <div className="w-9 h-5 bg-gray-200 peer-focus:outline-hidden peer-focus:ring-4 peer-focus:ring-purple-300 dark:peer-focus:ring-purple-800 rounded-full peer dark:bg-gray-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all dark:border-gray-600 peer-checked:bg-purple-600"></div>
+            </label>
+          </div>
+          <div className="flex items-center justify-between gap-4">
+            <p className="text-xs text-gray-500 dark:text-gray-400 leading-relaxed">
+              Browse profiles invisibly
+              <span className="ml-1.5 rounded-full border border-purple-500/30 bg-purple-500/15 px-1.5 py-0.5 text-[9px] font-bold tracking-wide text-purple-700 dark:text-purple-300">
+                PREMIUM
+              </span>
+              {!premium && (
+                <span className="block mt-0.5">
+                  Needs an active subscription.{" "}
+                  <a href="/premium" className="underline hover:no-underline">
+                    See Premium
+                  </a>
+                </span>
+              )}
+            </p>
+            <label className="relative inline-flex items-center cursor-pointer shrink-0">
+              <input
+                type="checkbox"
+                className="sr-only peer"
+                checked={settings.invisibleBrowsing === true}
+                onChange={() => toggleSetting("invisibleBrowsing")}
+                disabled={!premium}
+                aria-label="Browse profiles invisibly (Premium)"
+              />
+              <div className="w-9 h-5 bg-gray-200 peer-focus:outline-hidden peer-focus:ring-4 peer-focus:ring-purple-300 dark:peer-focus:ring-purple-800 rounded-full peer dark:bg-gray-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all dark:border-gray-600 peer-checked:bg-purple-600 peer-disabled:opacity-40"></div>
+            </label>
+          </div>
+        </div>
       </div>
 
       {/* Search visibility — own group, same key (privacySettings.allowSearchIndexing) */}

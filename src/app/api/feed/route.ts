@@ -2,6 +2,7 @@ import dbConnect from "@/lib/db/mongodb";
 import Post from "@/models/Post";
 import { NextRequest, NextResponse } from "next/server";
 import User from "@/models/User";
+import Tag from "@/models/Tag";
 import Comment from "@/models/Comment";
 import { rateLimitLegacy } from "@/lib/rateLimit";
 import { generateAdToken } from "@/lib/ad-token";
@@ -173,6 +174,11 @@ export async function GET(req: Request) {
     const dateFrom = url.searchParams.get("dateFrom") || "";
     const dateTo = url.searchParams.get("dateTo") || "";
     const sortBy = url.searchParams.get("sortBy") || "newest";
+    const followingFeed = url.searchParams.get("following") === "1";
+    const sinceRaw = url.searchParams.get("since") || "";
+    const sinceDate = sinceRaw && !Number.isNaN(Date.parse(sinceRaw))
+      ? new Date(sinceRaw)
+      : null;
     const contentRating = url.searchParams.getAll("contentRating");
     const tags = url.searchParams.getAll("tag");
     // `/posts` shuffle mode. Missing or invalid seed => normal sorted view, so
@@ -293,6 +299,60 @@ export async function GET(req: Request) {
       mergeIdConstraint(query, postsWithComments as any[]);
     }
 
+    // Following feed: posts by followed users OR carrying a followed tag.
+    // Requires a signed-in viewer; anonymous callers get an empty page (the
+    // grid explains that a sign-in is needed instead of a hard error).
+    if (followingFeed) {
+      if (!isAuthenticatedViewer || !ownUserId) {
+        return NextResponse.json({
+          posts: [],
+          pagination: { total: 0, page: 1, perPage: limit, totalPages: 0 },
+          followingFeed: { requiresAuth: true },
+        });
+      }
+
+      const viewer = await User.findById(ownUserId)
+        .select("following tags")
+        .lean();
+      const followingIds = (viewer?.following || []).filter(Boolean);
+      // `User.tags` holds Tag ObjectIds, while Post.tags holds tag NAMES -
+      // resolve the names first or the tag condition can never match.
+      const followedTagIds = (viewer?.tags || []).filter(Boolean);
+      let followedTags: string[] = [];
+      if (followedTagIds.length > 0) {
+        const tagDocs = await Tag.find({ _id: { $in: followedTagIds } })
+          .select("name")
+          .lean();
+        followedTags = tagDocs
+          .map((tag) =>
+            String(tag.name || "")
+              .trim()
+              .toLowerCase()
+              .replace(/\s+/g, "_"),
+          )
+          .filter(Boolean);
+      }
+
+      const conditions: Record<string, unknown>[] = [];
+      if (followingIds.length > 0) {
+        conditions.push({ author: { $in: followingIds } });
+      }
+      if (followedTags.length > 0) {
+        conditions.push({ tags: { $in: followedTags } });
+        conditions.push({ "tags.name": { $in: followedTags } });
+      }
+
+      if (conditions.length === 0) {
+        return NextResponse.json({
+          posts: [],
+          pagination: { total: 0, page: 1, perPage: limit, totalPages: 0 },
+          followingFeed: { empty: true },
+        });
+      }
+
+      query.$and = [...(query.$and || []), { $or: conditions }];
+    }
+
     // Content rating filter
     // The readable set is decided once by `readableRatings()`: session/API key
     // → every rating, anonymous → safe + sketchy (sketchy is public, only
@@ -323,11 +383,15 @@ export async function GET(req: Request) {
       query["stats.likes"] = { $gte: minLikes };
     }
 
-    // Date range filter
-    if (dateFrom || dateTo) {
+    // Date range filter (+ optional "since" lower bound for the follow feed)
+    if (dateFrom || dateTo || sinceDate) {
       query.createdAt = {};
-      if (dateFrom) {
-        query.createdAt.$gte = new Date(dateFrom);
+      const lowerBound = [dateFrom, sinceDate?.toISOString()]
+        .filter((value): value is string => Boolean(value))
+        .sort()
+        .at(-1);
+      if (lowerBound) {
+        query.createdAt.$gte = new Date(lowerBound);
       }
       if (dateTo) {
         query.createdAt.$lte = new Date(dateTo);

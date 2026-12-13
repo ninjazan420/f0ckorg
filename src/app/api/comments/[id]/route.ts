@@ -8,6 +8,7 @@ import mongoose from "mongoose";
 import { CommentStatsService } from "@/lib/services/commentStatsService";
 import DOMPurify from "isomorphic-dompurify";
 import { revalidatePath } from "next/cache";
+import { commentEditBlock } from "@/lib/user-restrictions";
 
 // DELETE /api/comments/[id]
 export async function DELETE(
@@ -198,6 +199,15 @@ export async function PATCH(
         { error: "Not authorized to edit this comment" },
         { status: 403 },
       );
+    }
+
+    // Editing is a comment write: an active comment ban blocks it exactly
+    // like creating one (403 COMMENT_BANNED with the end instant). The ban
+    // binds the proven editor identity — including staff editing someone
+    // else's comment. Deleting an own comment (DELETE above) stays allowed.
+    const editBlock = commentEditBlock(user.moderation ?? null);
+    if (editBlock) {
+      return NextResponse.json(editBlock, { status: 403 });
     }
 
     // Update comment — normalize line breaks exactly like POST/PATCH in

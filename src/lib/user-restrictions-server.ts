@@ -3,34 +3,57 @@ import mongoose from "mongoose";
 import dbConnect from "@/lib/db/mongodb";
 import User from "@/models/User";
 import {
+  evaluateUploadGate,
   INACTIVE_RESTRICTION,
   readAllRestrictions,
   readRestriction,
   type ModerationRestrictionState,
   type RestrictionKind,
   type RestrictionStatus,
+  type UploadGateDecision,
 } from "@/lib/user-restrictions";
 
 /**
  * Database side of the time-boxed restriction pipelines. The rules themselves
  * live in `@/lib/user-restrictions` (pure, unit-tested); this module only
- * reads the `moderation` sub-document of one user.
+ * reads the `moderation` sub-document (and the `role`, for the coarse account
+ * lock) of one user.
  */
 
-/** The only field these checks need — keeps the query (and the payload) small. */
-const RESTRICTION_SELECT = "moderation";
+/** The only fields these checks need — keeps the query (and the payload) small. */
+const RESTRICTION_SELECT = "moderation role";
 
-async function loadModerationState(
+interface RestrictionContext {
+  moderation: ModerationRestrictionState | null;
+  role: string | null;
+}
+
+async function loadRestrictionContext(
   userId: string | null | undefined,
-): Promise<ModerationRestrictionState | null> {
-  if (!userId || !mongoose.Types.ObjectId.isValid(userId)) return null;
+): Promise<RestrictionContext> {
+  if (!userId || !mongoose.Types.ObjectId.isValid(userId)) {
+    return { moderation: null, role: null };
+  }
 
   await dbConnect();
   const user = await User.findById(userId)
     .select(RESTRICTION_SELECT)
-    .lean<{ moderation?: ModerationRestrictionState | null }>();
+    .lean<{
+      moderation?: ModerationRestrictionState | null;
+      role?: string | null;
+    }>();
 
-  return user?.moderation ?? null;
+  return {
+    moderation: user?.moderation ?? null,
+    role: user?.role ?? null,
+  };
+}
+
+async function loadModerationState(
+  userId: string | null | undefined,
+): Promise<ModerationRestrictionState | null> {
+  const context = await loadRestrictionContext(userId);
+  return context.moderation;
 }
 
 /**
@@ -66,4 +89,39 @@ export async function getUserRestrictions(
 ): Promise<Record<RestrictionKind, RestrictionStatus>> {
   const moderation = await loadModerationState(userId);
   return readAllRestrictions(moderation, now);
+}
+
+/**
+ * The full upload gate for one proven identity: `role: "banned"` and an
+ * active upload suspension, decided from ONE database read so the two locks
+ * can never disagree about which user document was current. The role is read
+ * fresh here instead of trusting the session claim, which can lag behind a
+ * ban that was applied mid-session.
+ *
+ * Fail-open mirrors `getActiveRestriction`: a caller with no identity is
+ * allowed without a query (anonymous safe uploads stay open), and a storage
+ * hiccup yields "allowed" — the upload itself still needs the database for
+ * everything it writes, so it cannot succeed against a broken store anyway.
+ */
+export async function getUploadGate(
+  userId: string | null | undefined,
+  now: number = Date.now(),
+): Promise<UploadGateDecision> {
+  if (!userId) return { allowed: true };
+
+  try {
+    const context = await loadRestrictionContext(userId);
+    return evaluateUploadGate({
+      userId,
+      role: context.role,
+      moderation: context.moderation,
+      now,
+    });
+  } catch (error) {
+    console.warn(
+      "[user-restrictions] Could not read the upload gate:",
+      error instanceof Error ? error.message : error,
+    );
+    return { allowed: true };
+  }
 }

@@ -5,6 +5,7 @@ import { ContentRating } from "./PostsPage";
 import { useSearchParams } from "next/navigation";
 import { ModernSearchInput } from "@/components/ui/ModernSearchInput";
 import { useContentRatingFilter } from "@/hooks/useContentRatingFilter";
+import { useSession } from "next-auth/react";
 import { useSemanticSearchAvailability } from "@/hooks/useSemanticSearchAvailability";
 import type { PostsMediaType } from "@/lib/posts-search-ui";
 
@@ -44,6 +45,8 @@ interface FilterState {
   mediaType: PostsMediaType;
   /** Semantic (CLIP + Qdrant) ranking; only offered when the API reports it. */
   semantic: boolean;
+  /** Follow feed: posts by followed users/tags (browse mode only). */
+  following: boolean;
 }
 
 interface PostFilterProps {
@@ -75,6 +78,8 @@ export function PostFilter({
   searchModeActive,
 }: PostFilterProps) {
   const [showAdvanced, setShowAdvanced] = useState(false);
+  const { data: session, status } = useSession();
+  const isAuthenticated = status === "authenticated" && !!session;
   const [showDatePicker, setShowDatePicker] = useState(false);
   const searchParams = useSearchParams();
   // Probes `/api/search` once per session; hidden when the deployment has no
@@ -245,6 +250,32 @@ export function PostFilter({
             </button>
           );
         })}
+
+          <button
+            type="button"
+            aria-pressed={filters.following && !searchModeActive}
+            aria-disabled={!isAuthenticated || searchModeActive || undefined}
+            title={
+              !isAuthenticated
+                ? "Sign in to see posts from users and tags you follow."
+                : searchModeActive
+                ? "The follow feed is a browsing mode and pauses while a search filter is active."
+                : filters.following
+                  ? "Following feed on: posts from users and tags you follow. Click to show everything."
+                  : "Show only posts from users and tags you follow."
+            }
+            onClick={() => {
+              if (!isAuthenticated || searchModeActive) return;
+              onFilterChange({ ...filters, following: !filters.following });
+            }}
+            className={`px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium cursor-pointer transition-all whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-500 ${
+              filters.following && !searchModeActive
+                ? "bg-purple-100 dark:bg-purple-900/30 text-purple-700 dark:text-purple-300"
+                : "bg-gray-100/80 dark:bg-gray-700/80 text-gray-600 dark:text-gray-300 hover:bg-gray-200/80 dark:hover:bg-gray-700"
+            }`}
+          >
+            Following
+          </button>
 
         <button
           onClick={() => onToggleInfiniteScroll(!infiniteScroll)}

@@ -23,8 +23,7 @@ import {
   isContentRating,
   resolveContentAccess,
 } from "@/lib/content-access";
-import { getActiveRestriction } from "@/lib/user-restrictions-server";
-import { restrictionErrorBody } from "@/lib/user-restrictions";
+import { getUploadGate } from "@/lib/user-restrictions-server";
 
 // Storage location for chunks
 const CHUNKS_DIR = join(process.cwd(), "public", "uploads", "chunks");
@@ -126,14 +125,13 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
     }
 
-    // Upload suspension (staff action) — checked before anything is written.
+    // Upload gate (staff actions) — checked before anything is written: a
+    // freshly read `role: "banned"` lock (403 ACCOUNT_BANNED) or an active
+    // upload suspension (403 UPLOAD_SUSPENDED).
     {
-      const restriction = await getActiveRestriction(access.userId, "uploads");
-      if (restriction.active) {
-        return NextResponse.json(
-          restrictionErrorBody("uploads", restriction),
-          { status: 403 },
-        );
+      const gate = await getUploadGate(access.userId);
+      if (!gate.allowed) {
+        return NextResponse.json(gate.body, { status: 403 });
       }
     }
 

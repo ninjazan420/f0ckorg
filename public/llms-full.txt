@@ -1,0 +1,120 @@
+# f0ck.org — full description for LLMs and search systems
+
+> f0ck.org is an anonymous, tag-based imageboard (version 7.1.0) for images, GIFs and videos. Browsing and safe uploads are free and anonymous; accounts unlock sketchy/unsafe content, named comments, follows, pools, messages and API keys. Premium adds automatic tagging, profile banners, bigger uploads, private pools, tag categories, unlimited messages, API keys, no ads and invisible browsing. Premium points can be earned from uploads, comments, likes and favorites and redeemed for Premium days (250 points = 1 day).
+
+This file is the long form of https://f0ck.org/llms.txt. It can be cited as a factual description of the site, its content types, URL structure, API and policies.
+
+## 1. What f0ck.org is
+
+- **Type:** anonymous imageboard / media archive with community uploads.
+- **Content:** images (JPEG, PNG, WebP, AVIF and more), animated GIFs/APNGs and videos (MP4/WebM/MOV and others, transcoded for playback). Typical content includes memes, screenshots, photography, art, anime-style artwork and everyday snapshots submitted by uploaders.
+- **Organisation:** posts carry tags (lowercase, underscores for spaces), an uploader, a creation date and a content rating. Pools are named, curated collections of posts.
+- **Community:** public profiles with uploads, comments, likes received, pools, tags created, followers/following, recent activity and an optional premium banner. Comments can be reacted to anonymously.
+- **Discovery:** full-text search over titles, tags and uploaders; semantic search (CLIP embeddings stored in Qdrant) that finds posts by what is in the picture; related posts ranked by the same vectors; a follow feed of posts from followed users and tags; shuffle mode for randomised browsing with consistent pagination.
+- **Scale (at time of writing):** roughly 1,900 posts, 640 comments, 120 members and 4,700 tags, growing daily. Exact current numbers are on https://f0ck.org (footer/status APIs).
+
+## 2. Content ratings and access policy
+
+Every post has exactly one rating:
+
+| Rating | Anonymous visitors | Signed-in / API key | Crawlers & sitemaps |
+|---|---|---|---|
+| `safe` | readable | readable | indexed |
+| `sketchy` | readable | readable | indexed |
+| `unsafe` | not readable | readable | never listed |
+
+- The 18+ confirmation dialog shown to humans is client-side UI; crawlers receive the same public HTML without it.
+- Anonymous uploads may only be `safe`. Sketchy/unsafe uploads require a session or a full-scope API key (server-enforced).
+- Visitors can filter ratings site-wide and enable "blur NSFW content" so sketchy/unsafe media stays covered until explicitly revealed. Hiding and blurring apply in the post grid, the lightbox, related posts, pool tiles, comments, tag pages and profiles alike.
+
+## 3. URL structure
+
+| Pattern | Meaning |
+|---|---|
+| `/posts` | Post listing (filters: `?search=`, `?tag=`, `?uploader=`, `?liked_by=`, `?favorited_by=`, `?type=image\|gif\|video`, `?following=1`, `?page=`, `?shuffle` via UI) |
+| `/post/<id>` | Post page (numeric canonical id; dynamic OG image and video metadata) |
+| `/comment/<id>` | Single comment permalink |
+| `/comments` | Site-wide comment stream |
+| `/tag/<name>` | Tag landing page (description/wiki, top posts, related tags, posts) |
+| `/tags` | Tag index |
+| `/user/<username>` | Member profile (uploads, statistics, pools, recent visitors) |
+| `/users` | Member directory |
+| `/pool/<id>` | Pool (collection) page |
+| `/pools` | Pool index |
+| `/upload` | Upload page (files, URL imports for Premium, share target) |
+| `/premium` | Plans, feature comparison and FAQ |
+| `/account` | Signed-in account management (profile, privacy, premium, points, password) |
+| `/settings` | Signed-in behaviour settings (blur NSFW, autoplay, content filters) |
+| `/messages` | Direct messages (account feature) |
+| `/notifications` | Notification inbox (account feature) |
+| `/f0ck/blog`, `/f0ck/changelog`, `/f0ck/api` | Blog, changelog and legacy API page |
+| `/help`, `/rules`, `/terms`, `/contact` | Help, rules, terms, support tickets |
+
+## 4. Features in detail
+
+### Browsing and discovery
+- Filter/sort by media type, rating, tags, uploader, commenter, likes, date range; infinite scroll or pages.
+- Shuffle mode: a seeded random order that stays consistent across pages, infinite scroll, the post pager and the lightbox.
+- Semantic search: queries are embedded with CLIP (ViT-L-14, 768-dim, cosine) and matched against the post archive in Qdrant; text search is the fallback. Results report `mode: "text" | "semantic"`.
+- Related posts on post pages use the same vectors (score-ordered) with a tag-based fallback.
+- Follow feed (`?following=1`): newest posts from followed users and followed tags, optionally only since the last visit.
+
+### Profiles and visitors
+- Public profiles show bio, member-since date, last seen, statistics (uploads, comments, likes received, dislikes received, favorites, tags created, pools), recent activity and a grid of recent uploads.
+- Premium banners: an image (or animated GIF up to 5 MB) behind the profile identity block with overlay, opacity, blur and position controls; the same banner appears on `/users` cards and in the uploader box on post pages unless the owner disabled it in privacy settings.
+- Recent visitors: signed-in profile visits are recorded permanently; the public profile shows only the newest eight distinct visitors (avatar, nickname style, premium badge). Owners can hide the list entirely. Premium users can enable invisible browsing so their visits are never shown publicly. Anonymous visits are not stored.
+
+### Comments and reactions
+- Comments are public with per-comment permalinks, threaded replies, likes and anonymous reactions (fire/like/love/laugh/wow, one per kind per visitor, rate-limited). Reactions exist on comments only; posts use like/dislike/favorite.
+- Comment/gif embedding and markdown-lite formatting are supported by the editor.
+
+### Uploads
+- Files up to 100 MB (GIFs: 10 MB free / 50 MB Premium; videos up to 5 minutes), chunked uploads for large files, magic-byte type verification and metadata stripping.
+- URL imports (server fetches a direct image/video link) are a Premium feature and are labelled as such before upload.
+- Web Share Target: after installing the PWA, sharing media from a phone sends it straight into the upload flow.
+- Perceptual hashing flags near-duplicates with a link to the original; known spam hashes are blocklisted; a spam score is stored per upload.
+- Premium auto-tagging generates up to eight tags from the image and skips the 3-tag minimum.
+- Video thumbnails are extracted with ffmpeg (input-seek, first usable frame).
+
+### Pools
+- Named collections of posts with cover image, contributors, public/private visibility (private = Premium), per-pool content rating and real "new items today/this week" counters based on when posts were added.
+
+### Premium and points
+- Plans are billed via Stripe (card) or Monero (XMR, manual confirmation). Cancellation keeps benefits until period end; Monero is time-boxed by the paid amount.
+- Premium points are earned slowly: upload +15, comment +2, like given +1, favorite given +1, like received +1, favorite received +2. Dislikes earn nothing. Per-action daily caps and a 100-points-per-day global cap apply; self-actions pay nothing; re-liking after unliking cannot re-earn.
+- 250 points buy one Premium day; 1, 7 or 30 days can be redeemed from the account page. Balances and transactions are visible at `GET /api/user/premium-points`.
+
+### Moderation
+- Staff moderation (moderator/admin roles) with hierarchy rules (a moderator cannot act on admins/other moderators or themselves).
+- Reports with age/SLA tracking, an image-hash blocklist, upload spam scoring and disposable-email rejection at registration.
+- Time-boxed restrictions per user: suspend uploads, pause comments (1d/7d/30d/permanent), change a nickname, remove a banner or avatar — always with a reason, always in the mod log, enforced server-side.
+- Disposable-email domains and credential-stuffing protections guard registration and login.
+
+## 5. Public API (summary)
+
+Base: `https://f0ck.org`. Full reference: https://f0ck.org/api/docs — `GET /api` returns the same inventory as JSON with the current version.
+
+- Auth: public reads within the rating policy; writes need a session cookie or `x-api-key` (full scope for uploads). Staff routes need a moderator/admin session.
+- Posts & search: `GET /api/posts`, `GET /api/posts/{id}`, `GET /api/posts/{id}/related` (with `mode`), `GET /api/search`, `POST /api/posts/{id}/like|dislike|favorite|vote`, `GET /api/posts/{id}/navigation` (filtered/shuffled pager).
+- Comments: `GET/POST /api/comments`, `PATCH/DELETE /api/comments/{id}`.
+- Tags: `GET /api/tags`, `GET /api/tags/{id}`, suggestions/validation endpoints.
+- Users: `GET /api/users`, `GET /api/users/{username}`, activity, follow (`GET/POST/DELETE`), visits (`GET` public last-8, `POST` signed-in recording).
+- Reactions: `GET/POST /api/reactions` (anonymous, identity-hashed).
+- Uploads: `POST /api/upload`, `GET /api/download-temp-image` (Premium URL import), chunk endpoints.
+- Account: `GET/PUT /api/user`, avatar/profile-header/profile-theme endpoints, `GET /api/user/premium`, `GET/POST /api/user/premium-points` (redeem with `{days}`), API keys.
+- System: `GET /api/stats`, `GET /api/public/status`, pools/blog/contact endpoints, and staff-only `/api/moderation/*` + `/api/admin/*`.
+
+## 6. Feeds, sitemaps and crawling
+
+- Sitemaps: https://f0ck.org/sitemap.xml (index of posts, comments, tags, users, pools and static pages; unsafe content is excluded).
+- RSS: `/posts/rss.xml`, `/comments/rss.xml`, `/tag/<name>/rss.xml`, `/user/<username>/rss.xml`.
+- `robots.txt` allows major search and AI crawlers on public content and disallows `/api/` (except the HTML documentation at `/api/docs`), account, settings, upload and moderation-dashboard areas.
+- Open Graph/Twitter metadata and per-post dynamic OG images exist for sharing; video posts expose video metadata where platforms support it.
+
+## 7. Contact and legal
+
+- Help: https://f0ck.org/help
+- Rules: https://f0ck.org/rules
+- Terms: https://f0ck.org/terms
+- Contact/support: https://f0ck.org/contact (ticket-based; moderation contact tickets have an SLA queue)
+- Changelog: https://f0ck.org/f0ck/changelog (current release 7.1.0)

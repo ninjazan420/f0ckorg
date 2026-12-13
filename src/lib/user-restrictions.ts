@@ -187,8 +187,12 @@ export const RESTRICTION_FIELDS: Record<
 export interface ModerationRestrictionState {
   uploadBanUntil?: Date | string | null;
   uploadBanPermanent?: boolean | null;
+  uploadBanReason?: string | null;
+  uploadBanSetAt?: Date | string | null;
   commentBanUntil?: Date | string | null;
   commentBanPermanent?: boolean | null;
+  commentBanReason?: string | null;
+  commentBanSetAt?: Date | string | null;
 }
 
 /** Current status of one pipeline, read straight off a user document. */
@@ -226,6 +230,73 @@ export function readAllRestrictions(
   return {
     uploads: readRestriction(moderation, "uploads", now),
     comments: readRestriction(moderation, "comments", now),
+  };
+}
+
+/* ------------------------------------------------------------------------- */
+/* Own-account view (the affected user sees their own restrictions)          */
+/* ------------------------------------------------------------------------- */
+
+/**
+ * Restriction status plus the human context a banner needs. Only ever built
+ * for the account owner themselves (`GET /api/user` reads the session user's
+ * own document), so exposing the stored reason here is safe — the staff
+ * panels and the 403 bodies keep using the reason-free `RestrictionStatus`.
+ */
+export interface OwnRestrictionStatus extends RestrictionStatus {
+  /** Staff reason while the restriction is active, otherwise `null`. */
+  reason: string | null;
+  /** ISO instant the restriction was set, while active, otherwise `null`. */
+  setAt: string | null;
+}
+
+export const INACTIVE_OWN_RESTRICTION: OwnRestrictionStatus = {
+  active: false,
+  permanent: false,
+  until: null,
+  reason: null,
+  setAt: null,
+};
+
+function ownReason(value: unknown): string | null {
+  return typeof value === "string" && value.trim() ? value : null;
+}
+
+/**
+ * One pipeline for the account owner. Reason and set-at are reported only
+ * while the restriction is actually active: a timed restriction that has
+ * expired still carries its old reason in storage, and a stale reason on an
+ * inactive banner would only confuse (and the lift path clears it anyway).
+ */
+export function readOwnRestriction(
+  moderation: ModerationRestrictionState | null | undefined,
+  kind: RestrictionKind,
+  now: number = Date.now(),
+): OwnRestrictionStatus {
+  const status = readRestriction(moderation, kind, now);
+  if (!status.active || !moderation) return INACTIVE_OWN_RESTRICTION;
+
+  const rawReason =
+    kind === "uploads" ? moderation.uploadBanReason : moderation.commentBanReason;
+  const rawSetAt =
+    kind === "uploads" ? moderation.uploadBanSetAt : moderation.commentBanSetAt;
+  const setAtMs = restrictionTimestamp(rawSetAt ?? null);
+
+  return {
+    ...status,
+    reason: ownReason(rawReason),
+    setAt: setAtMs !== null ? new Date(setAtMs).toISOString() : null,
+  };
+}
+
+/** Both pipelines for the account owner — the `GET /api/user` addition. */
+export function readOwnRestrictions(
+  moderation: ModerationRestrictionState | null | undefined,
+  now: number = Date.now(),
+): Record<RestrictionKind, OwnRestrictionStatus> {
+  return {
+    uploads: readOwnRestriction(moderation, "uploads", now),
+    comments: readOwnRestriction(moderation, "comments", now),
   };
 }
 
@@ -269,6 +340,117 @@ export function restrictionErrorBody(
     until: permanent ? null : status.until,
     permanent,
   };
+}
+
+/**
+ * 403 body when one pipeline currently blocks the caller, else `null`
+ * (write allowed). The single decision every write gate shares, so POST and
+ * PATCH can never drift apart on when a ban counts as active.
+ */
+export function restrictionBlockBody(
+  moderation: ModerationRestrictionState | null | undefined,
+  kind: RestrictionKind,
+  now: number = Date.now(),
+): RestrictionErrorBody | null {
+  const status = readRestriction(moderation, kind, now);
+  return status.active ? restrictionErrorBody(kind, status) : null;
+}
+
+/**
+ * Editing a comment is a comment write, so an active comment ban blocks it
+ * exactly like creating one. Deleting an own comment is deliberately NOT
+ * gated by this helper — removing your own words stays allowed under a ban.
+ */
+export function commentEditBlock(
+  moderation: ModerationRestrictionState | null | undefined,
+  now: number = Date.now(),
+): RestrictionErrorBody | null {
+  return restrictionBlockBody(moderation, "comments", now);
+}
+
+/* ------------------------------------------------------------------------- */
+/* Full account ban (`role: "banned"`)                                        */
+/* ------------------------------------------------------------------------- */
+
+/** True only for the coarse account lock — the role enum is case-sensitive. */
+export function isBannedRole(role: unknown): boolean {
+  return role === "banned";
+}
+
+export interface AccountBannedErrorBody {
+  error: string;
+  code: "ACCOUNT_BANNED";
+}
+
+/** 403 body for a `role: "banned"` account trying to upload. */
+export function accountBannedErrorBody(): AccountBannedErrorBody {
+  return {
+    error: "Your account is banned and cannot upload.",
+    code: "ACCOUNT_BANNED",
+  };
+}
+
+/* ------------------------------------------------------------------------- */
+/* Upload gate (banned role + upload suspension, one decision)                */
+/* ------------------------------------------------------------------------- */
+
+export type UploadGateBody = RestrictionErrorBody | AccountBannedErrorBody;
+
+export type UploadGateDecision =
+  | { allowed: true }
+  | { allowed: false; body: UploadGateBody };
+
+/**
+ * The upload decision every upload route shares. Order matters: the coarse
+ * `banned` role lock is reported first, the timed upload suspension second.
+ * A caller without a proven identity (`userId` null — anonymous safe upload)
+ * is always allowed: there is no account to hold a ban against (safe policy).
+ */
+export function evaluateUploadGate(input: {
+  userId?: string | null;
+  role?: unknown;
+  moderation?: ModerationRestrictionState | null;
+  now?: number;
+}): UploadGateDecision {
+  if (!input.userId) return { allowed: true };
+
+  if (isBannedRole(input.role)) {
+    return { allowed: false, body: accountBannedErrorBody() };
+  }
+
+  const block = restrictionBlockBody(
+    input.moderation ?? null,
+    "uploads",
+    input.now ?? Date.now(),
+  );
+  if (block) return { allowed: false, body: block };
+
+  return { allowed: true };
+}
+
+/* ------------------------------------------------------------------------- */
+/* Rate limits for the restrictions endpoint (staff-only)                     */
+/* ------------------------------------------------------------------------- */
+
+/**
+ * Per-method budgets for `/api/moderation/users/<name>/restrictions`, keyed
+ * by proven user + client IP in the route. POST writes ModLog entries and
+ * files, so it stays stricter than the read path.
+ */
+export const RESTRICTIONS_RATE_LIMITS = {
+  GET: { limit: 60, windowSeconds: 60 },
+  POST: { limit: 30, windowSeconds: 60 },
+} as const;
+
+export type RestrictionsRateLimitMethod = keyof typeof RESTRICTIONS_RATE_LIMITS;
+
+/** Counter key for one caller on one method — GET and POST never share a bucket. */
+export function restrictionsRateLimitKey(
+  method: RestrictionsRateLimitMethod,
+  userId: string | null | undefined,
+  ip: string | null | undefined,
+): string {
+  return `mod_restrictions_${method.toLowerCase()}_${userId || "anonymous"}_${ip || "unknown"}`;
 }
 
 /** Human-readable status line for the staff panel. */

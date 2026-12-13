@@ -59,8 +59,15 @@ interface ProfileData {
     allowSearchIndexing: boolean;
     /** Premium banner on /users cards and the /post uploader box. */
     showProfileHeader: boolean;
+    showVisitors: boolean;
+    invisibleBrowsing: boolean;
   };
   recentActivity: ActivityItem[];
+  /** Active time-limited restrictions (server: GET /api/user). */
+  restrictions?: {
+    uploads: { active: boolean; until: string | null; permanent: boolean; reason?: string | null };
+    comments: { active: boolean; until: string | null; permanent: boolean; reason?: string | null };
+  } | null;
   email: string;
   createdAt: string;
   lastSeen: string;
@@ -82,6 +89,7 @@ export function AccountCard() {
     comments: 0, // Initialize with 0
     tags: 0, // Initialize with 0
     pools: 0, // Initialize with 0
+    restrictions: null,
     privacySettings: {
       isProfilePrivate: false,
       showBio: true,
@@ -92,6 +100,8 @@ export function AccountCard() {
       showUploads: true,
       allowSearchIndexing: true,
       showProfileHeader: true,
+      showVisitors: true,
+      invisibleBrowsing: false,
     },
     recentActivity: [],
     email: "",
@@ -164,6 +174,7 @@ export function AccountCard() {
           comments: userData.stats?.comments || 0,
           tags: userData.stats?.tags || 0,
           pools: userData.stats?.pools || 0,
+          restrictions: userData.restrictions ?? null,
           privacySettings: {
             isProfilePrivate: !!userData.privacySettings?.isProfilePrivate,
             showBio: userData.privacySettings?.showBio !== false,
@@ -174,6 +185,8 @@ export function AccountCard() {
             showUploads: userData.privacySettings?.showUploads !== false,
             allowSearchIndexing: userData.privacySettings?.allowSearchIndexing !== false,
             showProfileHeader: userData.privacySettings?.showProfileHeader !== false,
+            showVisitors: userData.privacySettings?.showVisitors !== false,
+            invisibleBrowsing: userData.privacySettings?.invisibleBrowsing === true,
           },
         }));
 
@@ -196,6 +209,92 @@ export function AccountCard() {
       fetchUserData();
     }
   }, [session, retryCount]);
+
+  const [redeemingDays, setRedeemingDays] = useState<number | null>(null);
+
+  const handleRedeemPoints = async (days: 1 | 7 | 30) => {
+    if (redeemingDays !== null) return;
+    setRedeemingDays(days);
+    try {
+      const response = await fetch("/api/user/premium-points", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Cache-Control": "no-cache" },
+        body: JSON.stringify({
+          days,
+          requestId:
+            typeof crypto !== "undefined" && "randomUUID" in crypto
+              ? crypto.randomUUID()
+              : `${Date.now()}-${Math.random()}`,
+        }),
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok) {
+        toast.error(data?.error || "Redemption failed. Please try again.");
+        return;
+      }
+      toast.success(
+        `${days} Premium day${days === 1 ? "" : "s"} added — active until ${data.endDate ? new Date(data.endDate).toLocaleDateString("en-US") : "soon"}.`,
+      );
+      setPremiumActive(true);
+      const refreshed = await fetch("/api/user/premium-points", {
+        cache: "no-store",
+      }).catch(() => null);
+      if (refreshed?.ok) {
+        const summary = await refreshed.json().catch(() => null);
+        if (summary) {
+          setPointsSummary({
+            balance: Number(summary.balance) || 0,
+            earnedToday: Number(summary.earnedToday) || 0,
+          });
+        }
+      } else if (typeof data.balanceAfter === "number") {
+        setPointsSummary((prev) =>
+          prev ? { ...prev, balance: data.balanceAfter } : prev,
+        );
+      }
+    } catch (error) {
+      console.error("Error redeeming points:", error);
+      toast.error("Redemption failed. Please try again.");
+    } finally {
+      setRedeemingDays(null);
+    }
+  };
+
+  // Premium points + effective premium state (points card + visitor toggle).
+  useEffect(() => {
+    if (!session?.user) return;
+    let cancelled = false;
+
+    const load = async () => {
+      try {
+        const [pointsRes, premiumRes] = await Promise.all([
+          fetch("/api/user/premium-points", { cache: "no-store" }).catch(() => null),
+          fetch("/api/user/premium", { cache: "no-store" }).catch(() => null),
+        ]);
+        if (cancelled) return;
+        if (pointsRes?.ok) {
+          const data = await pointsRes.json().catch(() => null);
+          if (data && !cancelled) {
+            setPointsSummary({
+              balance: Number(data.balance) || 0,
+              earnedToday: Number(data.earnedToday) || 0,
+            });
+          }
+        }
+        if (premiumRes?.ok) {
+          const data = await premiumRes.json().catch(() => null);
+          if (data && !cancelled) setPremiumActive(data.isPremium === true);
+        }
+      } catch {
+        // Points/premium chips are decoration; never break the account page.
+      }
+    };
+
+    void load();
+    return () => {
+      cancelled = true;
+    };
+  }, [session]);
 
   // Separate effect for activity feed (lower priority)
   useEffect(() => {
@@ -229,6 +328,11 @@ export function AccountCard() {
   }, [session, profileLoading]);
 
   const [isEditing, setIsEditing] = useState(false);
+  const [pointsSummary, setPointsSummary] = useState<{
+    balance: number;
+    earnedToday: number;
+  } | null>(null);
+  const [premiumActive, setPremiumActive] = useState(false);
 
   // Improved handleSave function
   const handleSave = async () => {
@@ -329,6 +433,7 @@ export function AccountCard() {
             nickname: userData.username || userData.name || "",
             bio: userData.bio || "",
             email: userData.email || "",
+            restrictions: userData.restrictions ?? null,
             privacySettings: {
               isProfilePrivate: !!userData.privacySettings?.isProfilePrivate,
               showBio: userData.privacySettings?.showBio !== false,
@@ -339,6 +444,8 @@ export function AccountCard() {
               showUploads: userData.privacySettings?.showUploads !== false,
               allowSearchIndexing: userData.privacySettings?.allowSearchIndexing !== false,
               showProfileHeader: userData.privacySettings?.showProfileHeader !== false,
+              showVisitors: userData.privacySettings?.showVisitors !== false,
+              invisibleBrowsing: userData.privacySettings?.invisibleBrowsing === true,
             },
           }));
         })
@@ -354,10 +461,15 @@ export function AccountCard() {
   const handlePrivacySave = async (
     newSettings: Omit<
       ProfileData["privacySettings"],
-      "allowSearchIndexing" | "showProfileHeader"
+      | "allowSearchIndexing"
+      | "showProfileHeader"
+      | "showVisitors"
+      | "invisibleBrowsing"
     > & {
       allowSearchIndexing?: boolean;
       showProfileHeader?: boolean;
+      showVisitors?: boolean;
+      invisibleBrowsing?: boolean;
     },
   ) => {
     // Normalize the optional flags (backend + ProfileData treat missing as
@@ -369,6 +481,11 @@ export function AccountCard() {
       showProfileHeader:
         newSettings.showProfileHeader ??
         profile.privacySettings.showProfileHeader,
+      showVisitors:
+        newSettings.showVisitors ?? profile.privacySettings.showVisitors,
+      invisibleBrowsing:
+        newSettings.invisibleBrowsing ??
+        profile.privacySettings.invisibleBrowsing,
     };
     const response = await fetch("/api/user", {
       method: "PUT",
@@ -492,6 +609,67 @@ export function AccountCard() {
         </div>
       ) : (
       <>
+      {/* Active time-limited restrictions: uploads/comments the staff has
+          paused for this account. Shown first so the user sees the state (and
+          the end date) instead of a bare 403 on the next try. */}
+      {profile.restrictions &&
+        (profile.restrictions.uploads.active || profile.restrictions.comments.active) && (
+          <div
+            role="alert"
+            className="rounded-2xl border border-red-500/30 bg-red-500/10 p-4"
+          >
+            <p className="text-sm font-semibold text-red-700 dark:text-red-300">
+              Your account is temporarily restricted
+            </p>
+            <ul className="mt-1.5 space-y-1 text-xs leading-relaxed text-red-600 dark:text-red-300/90">
+              {profile.restrictions.uploads.active && (
+                <li>
+                  <strong>Uploads</strong> are suspended
+                  {profile.restrictions.uploads.permanent
+                    ? " permanently"
+                    : profile.restrictions.uploads.until
+                      ? ` until ${new Date(profile.restrictions.uploads.until).toLocaleString("en-US", {
+                          year: "numeric",
+                          month: "short",
+                          day: "numeric",
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })}`
+                      : ""}
+                  .
+                  {profile.restrictions.uploads.reason
+                    ? ` Reason: ${profile.restrictions.uploads.reason}`
+                    : ""}
+                </li>
+              )}
+              {profile.restrictions.comments.active && (
+                <li>
+                  <strong>Comments</strong> are paused
+                  {profile.restrictions.comments.permanent
+                    ? " permanently"
+                    : profile.restrictions.comments.until
+                      ? ` until ${new Date(profile.restrictions.comments.until).toLocaleString("en-US", {
+                          year: "numeric",
+                          month: "short",
+                          day: "numeric",
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })}`
+                      : ""}
+                  .
+                  {profile.restrictions.comments.reason
+                    ? ` Reason: ${profile.restrictions.comments.reason}`
+                    : ""}
+                </li>
+              )}
+            </ul>
+            <p className="mt-1.5 text-[11px] text-red-500/80 dark:text-red-300/70">
+              Likes, reactions and browsing stay available. Contact the team if
+              you think this is a mistake.
+            </p>
+          </div>
+        )}
+
       {/* Profile Section — one full-width card: avatar + buttons on the left,
           the nickname/email/bio fields on the right (the old two-column grid
           left the columns at wildly different heights and burned vertical
@@ -565,6 +743,59 @@ export function AccountCard() {
       {/* Premium Panel */}
       <PremiumPanel />
 
+      {/* Premium points (7.1): earned by uploads, comments, likes and favorites.
+          Redeeming points for Premium days ships with the 7.1 release; the
+          balance already accumulates. */}
+      {pointsSummary && (
+        <div className="rounded-2xl border border-purple-500/25 bg-gradient-to-r from-purple-500/10 via-pink-500/10 to-orange-500/10 p-5 mb-8">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 className="text-sm font-semibold text-zinc-800 dark:text-zinc-100">
+                Premium points
+              </h3>
+              <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
+                Earned today:{" "}
+                <span className="font-semibold text-purple-600 dark:text-purple-300">
+                  {pointsSummary.earnedToday}
+                </span>
+              </p>
+            </div>
+            <div className="text-right">
+              <div className="text-2xl font-bold tabular-nums text-purple-700 dark:text-purple-300">
+                {pointsSummary.balance.toLocaleString("en-US")}
+              </div>
+              <div className="text-[11px] uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
+                Points balance
+              </div>
+            </div>
+          </div>
+          <p className="mt-2 text-[11px] leading-relaxed text-zinc-500 dark:text-zinc-400">
+            Uploads, comments, likes and favorites slowly fill your balance
+            (full rules in the Premium FAQ). 250 points buy one Premium day.
+          </p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            {([1, 7, 30] as const).map((days) => {
+              const cost = days * 250;
+              const affordable = pointsSummary.balance >= cost;
+              return (
+                <button
+                  key={days}
+                  type="button"
+                  disabled={!affordable || redeemingDays !== null}
+                  onClick={() => void handleRedeemPoints(days)}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-purple-600 to-pink-600 px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition enabled:hover:from-purple-500 enabled:hover:to-pink-500 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {redeemingDays === days ? "Redeeming…" : `${days}d Premium`}
+                  <span className="rounded-full bg-white/20 px-1.5 py-px text-[10px] tabular-nums">
+                    {cost} pts
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {/* Premium profile header — upload + live preview (honest upsell for
           non-premium accounts instead of a dead UI). */}
       <ProfileThemeEditor
@@ -581,6 +812,7 @@ export function AccountCard() {
           <PrivacySettings
             privacySettings={profile.privacySettings}
             onSave={handlePrivacySave}
+            premium={premiumActive}
           />
         </div>
       </div>

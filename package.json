@@ -1,6 +1,6 @@
 {
   "name": "f0ck",
-  "version": "7.0.0",
+  "version": "7.1.0",
   "private": true,
   "engines": {
     "node": ">=22.23.4"
@@ -120,7 +120,15 @@
     "type": "git",
     "url": "git+https://github.com/ninjazan420/f0ckorg.git"
   },
-  "keywords": ["imageboard", "nextjs", "react", "typescript", "mongodb", "anonymous", "self-hosted"],
+  "keywords": [
+    "imageboard",
+    "nextjs",
+    "react",
+    "typescript",
+    "mongodb",
+    "anonymous",
+    "self-hosted"
+  ],
   "author": "f0ck.org",
   "license": "PolyForm-Strict-1.0.0",
   "bugs": {

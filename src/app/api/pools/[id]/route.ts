@@ -9,6 +9,12 @@ import { revalidatePath } from "next/cache";
 import { rateLimitLegacy } from "@/lib/rateLimit";
 import { canCreatePrivatePool } from "@/lib/pool-limit";
 import {
+  collectMissingPostIds,
+  statsForPool,
+  withPostAddedAt,
+  withoutPostAddedAt,
+} from "@/lib/pool-stats";
+import {
   canReadRating,
   guardRestrictedContentFor,
   resolveContentAccess,
@@ -117,6 +123,14 @@ export async function GET(
       coverImage = visiblePosts[0].thumbnail;
     }
 
+    // Same counters (and definition) as the pool list route: stamped entries
+    // use addedAt, legacy entries fall back to the createdAt of the posts
+    // fetched above. Counted over the whole membership, like itemCount.
+    const createdAtById = new Map(
+      posts.map((p) => [p._id.toString(), p.createdAt]),
+    );
+    const newItems = statsForPool(pool, createdAtById);
+
     return NextResponse.json({
       pool: {
         id: pool._id,
@@ -124,6 +138,8 @@ export async function GET(
         description: pool.description,
         cover: coverImage || "/images/placeholder.jpg",
         itemCount: pool.posts?.length || 0,
+        newItemsToday: newItems.newItemsToday,
+        newItemsThisWeek: newItems.newItemsThisWeek,
         viewCount: (pool.stats?.views || 0) + 1,
         contentRating: pool.contentRating || "safe",
         isPublic: pool.isPublic,
@@ -247,6 +263,22 @@ export async function PUT(
 
         revalidatePath("/sitemap_pools.xml");
 
+        // Keep the counters consistent with GET/list: legacy posts without
+        // an addedAt stamp fall back to Post.createdAt.
+        const missingIds = collectMissingPostIds(pool);
+        const createdAtById = new Map<string, Date>();
+        if (missingIds.length > 0) {
+          const legacyPosts = await Post.find({ _id: { $in: missingIds } })
+            .select("createdAt")
+            .lean();
+          for (const post of legacyPosts) {
+            if (post.createdAt) {
+              createdAtById.set(post._id.toString(), post.createdAt);
+            }
+          }
+        }
+        const newItems = statsForPool(pool, createdAtById);
+
         return {
           message: "Pool updated successfully",
           pool: {
@@ -258,6 +290,8 @@ export async function PUT(
             coverImage: pool.coverImage,
             creator: pool.creator,
             itemCount: pool.posts?.length || 0,
+            newItemsToday: newItems.newItemsToday,
+            newItemsThisWeek: newItems.newItemsThisWeek,
             createdAt: pool.createdAt,
             updatedAt: pool.updatedAt,
           },
@@ -341,6 +375,12 @@ export async function POST(
             )
           ) {
             pool.posts.push(new mongoose.Types.ObjectId(resolvedPostId));
+            // Stamp the admission time for the new-item counters; a post
+            // already in the pool keeps its original stamp.
+            pool.postsWithMeta = withPostAddedAt(pool.postsWithMeta, {
+              postId: new mongoose.Types.ObjectId(resolvedPostId),
+              addedAt: new Date(),
+            }) as typeof pool.postsWithMeta;
           }
           // Track as contributor if not creator and not already a contributor
           if (
@@ -357,6 +397,10 @@ export async function POST(
           pool.posts = pool.posts.filter(
             (p: mongoose.Types.ObjectId) => p.toString() !== resolvedPostId,
           );
+          pool.postsWithMeta = withoutPostAddedAt(
+            pool.postsWithMeta,
+            resolvedPostId,
+          ) as typeof pool.postsWithMeta;
         } else {
           return createErrorResponse("Invalid action");
         }

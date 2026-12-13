@@ -167,6 +167,20 @@ interface IUser extends mongoose.Document {
     allowSearchIndexing: boolean;
     /** Banner visibility on /users cards and the /post uploader box. */
     showProfileHeader: boolean;
+    /**
+     * Show the recent-visitors strip on the public profile. Default true
+     * (legacy documents without the field are shown by the reader logic in
+     * `src/lib/profile-visits.ts`); the profile owner always sees their own
+     * list regardless of this flag.
+     */
+    showVisitors: boolean;
+    /**
+     * Premium "invisible browsing": visits made by this user are stored
+     * internally but never shown publicly with their identity. Only takes
+     * effect while the user effectively has premium (enforced in
+     * `src/lib/profile-visits.ts`, not by the schema).
+     */
+    invisibleBrowsing: boolean;
   };
   /**
    * Verhaltens-Settings (Wiedergabe/Darstellung). EINE klare Quelle:
@@ -389,6 +403,18 @@ const userSchema = new mongoose.Schema(
        * profile page keeps rendering it - that page IS the profile.
        */
       showProfileHeader: { type: Boolean, default: true },
+      /**
+       * Recent-visitors strip on the public profile (7.1). Default true so
+       * legacy documents behave as "shown" without any migration; readers
+       * treat a missing field as true as well.
+       */
+      showVisitors: { type: Boolean, default: true },
+      /**
+       * Premium invisible browsing (7.1). Default false; only effective
+       * together with effective premium (see `isInvisibleBrowsingEffective`
+       * in `src/lib/profile-visits.ts`).
+       */
+      invisibleBrowsing: { type: Boolean, default: false },
     },
     displaySettings: {
       blurNsfw: { type: Boolean, default: true },

@@ -16,9 +16,13 @@ import {
   planRestriction,
   readAllRestrictions,
   RESTRICTION_FIELDS,
+  RESTRICTIONS_RATE_LIMITS,
+  restrictionsRateLimitKey,
   type ModerationRestrictionState,
   type RestrictionKind,
 } from "@/lib/user-restrictions";
+import { rateLimitLegacy } from "@/lib/rateLimit";
+import { getClientIp } from "@/lib/client-ip";
 
 export const dynamic = "force-dynamic";
 
@@ -131,6 +135,61 @@ function restrictionsOf(target: TargetUser) {
   return readAllRestrictions(target.moderation ?? null);
 }
 
+/* ------------------------------------------------------------------ */
+/* ModLog state snapshots (never a credential store)                   */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Same stripping as `sanitizeTargetState` in `/api/moderation/actions`:
+ * ModLog must never become a credential store, so password hashes, reset /
+ * verification tokens, 2FA secrets and API keys are removed before a state
+ * snapshot is written, and sessions collapse to a count.
+ */
+function sanitizeTargetState(
+  state: Record<string, any> | null | undefined,
+): Record<string, any> | null {
+  if (!state) return null;
+
+  const {
+    password,
+    resetPasswordToken,
+    resetPasswordExpires,
+    emailVerificationToken,
+    emailVerificationExpires,
+    twoFactorSecret,
+    apiKeys,
+    ...safe
+  } = state;
+
+  if (Array.isArray(safe.sessions)) safe.sessions = safe.sessions.length;
+
+  return safe;
+}
+
+/**
+ * Audit-relevant slice of a user document for `previousState` / `newState`.
+ * Built explicitly (never the whole document) so the log stays small and can
+ * never carry a field this endpoint did not mean to expose; the sanitizer
+ * above runs over it anyway as defence in depth.
+ */
+function snapshotTargetState(
+  doc: TargetUser | Record<string, any> | null | undefined,
+): Record<string, any> | null {
+  if (!doc) return null;
+  const src = doc as Record<string, any>;
+
+  return sanitizeTargetState({
+    _id: src._id ?? null,
+    username: src.username ?? null,
+    role: src.role ?? null,
+    avatar: src.avatar ?? null,
+    profileTheme: src.profileTheme
+      ? { headerUrl: src.profileTheme.headerUrl ?? null }
+      : null,
+    moderation: src.moderation ? { ...src.moderation } : null,
+  });
+}
+
 function revalidateProfile(username: string): void {
   if (!username) return;
   revalidatePath(`/user/${encodeURIComponent(username)}`);
@@ -141,7 +200,7 @@ function revalidateProfile(username: string): void {
 /* ------------------------------------------------------------------ */
 
 export async function GET(
-  _req: Request,
+  req: Request,
   { params }: { params: Promise<{ username: string }> },
 ) {
   try {
@@ -149,6 +208,24 @@ export async function GET(
     if (!session?.user?.id) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+
+    // Staff-only read path, throttled per proven user + client IP before any
+    // database work (the decision itself is `rateLimitLegacy`).
+    const getLimited = rateLimitLegacy(
+      restrictionsRateLimitKey("GET", session.user.id, getClientIp(req)),
+      RESTRICTIONS_RATE_LIMITS.GET.limit,
+      RESTRICTIONS_RATE_LIMITS.GET.windowSeconds,
+    );
+    if (getLimited) {
+      return NextResponse.json(
+        {
+          error:
+            "Too many restriction lookups. Please wait a minute and try again.",
+        },
+        { status: 429 },
+      );
+    }
+
     if (!["moderator", "admin"].includes(session.user.role)) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
@@ -234,6 +311,25 @@ export async function POST(
     if (!session?.user?.id) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+
+    // Writes are the sensitive path (each one mutates a user and appends a
+    // ModLog entry), so POST gets the stricter budget — per proven user +
+    // client IP, decided before the body is even parsed.
+    const postLimited = rateLimitLegacy(
+      restrictionsRateLimitKey("POST", session.user.id, getClientIp(req)),
+      RESTRICTIONS_RATE_LIMITS.POST.limit,
+      RESTRICTIONS_RATE_LIMITS.POST.windowSeconds,
+    );
+    if (postLimited) {
+      return NextResponse.json(
+        {
+          error:
+            "Too many moderation actions. Please wait a minute and try again.",
+        },
+        { status: 429 },
+      );
+    }
+
     if (!["moderator", "admin"].includes(session.user.role)) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
@@ -304,6 +400,9 @@ export async function POST(
 
     const actorId = session.user.id;
     const now = new Date();
+    // Audit snapshot BEFORE any mutation — every action's ModLog entry
+    // carries this as `previousState` next to the post-action `newState`.
+    const previousState = snapshotTargetState(target);
     let metadata: Record<string, unknown> = { restriction: kind ?? null };
 
     switch (action) {
@@ -317,7 +416,7 @@ export async function POST(
         }
 
         const fields = RESTRICTION_FIELDS[kind];
-        await User.updateOne(
+        const suspendResult = await User.updateOne(
           { _id: target._id },
           {
             $set: {
@@ -329,6 +428,9 @@ export async function POST(
             },
           },
         );
+        if (suspendResult.matchedCount === 0) {
+          return NextResponse.json({ error: "User not found" }, { status: 404 });
+        }
 
         const expiresAt = plan.permanent ? null : plan.until.toISOString();
         metadata = {
@@ -350,7 +452,7 @@ export async function POST(
         }
 
         const fields = RESTRICTION_FIELDS[kind];
-        await User.updateOne(
+        const liftResult = await User.updateOne(
           { _id: target._id },
           {
             $set: {
@@ -358,9 +460,13 @@ export async function POST(
               [`moderation.${fields.permanent}`]: false,
               [`moderation.${fields.reason}`]: null,
               [`moderation.${fields.by}`]: null,
+              [`moderation.${fields.setAt}`]: null,
             },
           },
         );
+        if (liftResult.matchedCount === 0) {
+          return NextResponse.json({ error: "User not found" }, { status: 404 });
+        }
 
         metadata = {
           restriction: kind,
@@ -439,12 +545,15 @@ export async function POST(
           previousUsername: target.username,
           newUsername: requested,
           duration: null,
+          until: null,
+          expiresAt: null,
+          permanent: false,
         };
 
         return await respond(action, target, metadata, reason, actorId, {
           previousUsername: target.username,
           newUsername: requested,
-        });
+        }, previousState);
       }
 
       case "remove_banner": {
@@ -458,7 +567,7 @@ export async function POST(
 
         // Clear the reference first, then the file: an orphaned file on disk is
         // harmless, a stored URL pointing at a deleted file is not.
-        await User.updateOne(
+        const bannerResult = await User.updateOne(
           { _id: target._id },
           {
             $set: {
@@ -467,6 +576,9 @@ export async function POST(
             },
           },
         );
+        if (bannerResult.matchedCount === 0) {
+          return NextResponse.json({ error: "User not found" }, { status: 404 });
+        }
 
         const removed = await removeFile(resolveProfileHeaderPath(headerUrl));
         if (!removed) {
@@ -476,7 +588,15 @@ export async function POST(
         }
         revalidateProfile(target.username);
 
-        metadata = { removedUrl: headerUrl, fileDeleted: removed, duration: null };
+        metadata = {
+          removedUrl: headerUrl,
+          fileDeleted: removed,
+          removedAt: now.toISOString(),
+          duration: null,
+          until: null,
+          expiresAt: null,
+          permanent: false,
+        };
         break;
       }
 
@@ -490,7 +610,7 @@ export async function POST(
         }
 
         // Clear the reference first, then the file (see remove_banner).
-        await User.updateOne(
+        const avatarResult = await User.updateOne(
           { _id: target._id },
           {
             $set: {
@@ -499,6 +619,9 @@ export async function POST(
             },
           },
         );
+        if (avatarResult.matchedCount === 0) {
+          return NextResponse.json({ error: "User not found" }, { status: 404 });
+        }
 
         const removed = await removeFile(resolvePublicPath(avatarUrl));
         // Animated avatars carry a static poster next to the original.
@@ -508,12 +631,20 @@ export async function POST(
         revalidateProfile(target.username);
         revalidatePath("/sitemap_users.xml");
 
-        metadata = { removedUrl: avatarUrl, fileDeleted: removed, duration: null };
+        metadata = {
+          removedUrl: avatarUrl,
+          fileDeleted: removed,
+          removedAt: now.toISOString(),
+          duration: null,
+          until: null,
+          expiresAt: null,
+          permanent: false,
+        };
         break;
       }
     }
 
-    return await respond(action, target, metadata, reason, actorId);
+    return await respond(action, target, metadata, reason, actorId, {}, previousState);
   } catch (error) {
     console.error("Error applying user restriction:", error);
     return NextResponse.json(
@@ -526,6 +657,11 @@ export async function POST(
 /**
  * Writes the ModLog entry and returns the fresh restriction state, so the
  * panel can update without a second round trip.
+ *
+ * Every action that reaches this helper is logged the same way: moderator,
+ * action name, the (mandatory) reason, the action metadata (`duration`,
+ * `until` / `expiresAt`, `permanent` where the action has them), and the
+ * sanitized `previousState` / `newState` snapshots around the mutation.
  */
 async function respond(
   action: Action,
@@ -534,20 +670,33 @@ async function respond(
   reason: string,
   actorId: string,
   extra: Record<string, unknown> = {},
+  previousState: Record<string, any> | null = null,
 ) {
+  // Re-read instead of trusting the write: the document is the source of
+  // truth, both for the response below and for the `newState` snapshot.
+  const fresh = await User.findById(target._id)
+    .select("username role avatar profileTheme moderation")
+    .lean<TargetUser | null>();
+
+  if (!fresh) {
+    // The target vanished mid-action: do not write a success log for a
+    // mutation that landed on no document.
+    return NextResponse.json({ error: "User not found" }, { status: 404 });
+  }
+
   await logModerationAction({
     moderator: actorId,
     action,
     targetType: "user",
     targetId: target._id,
     reason,
-    metadata: { ...metadata, autoTriggered: false },
+    metadata: {
+      ...metadata,
+      previousState,
+      newState: snapshotTargetState(fresh),
+      autoTriggered: false,
+    },
   });
-
-  // Re-read instead of trusting the write: the document is the source of truth.
-  const fresh = await User.findById(target._id)
-    .select("moderation")
-    .lean<{ moderation?: ModerationRestrictionState | null }>();
 
   const restrictions = readAllRestrictions(fresh?.moderation ?? null);
 

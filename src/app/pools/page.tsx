@@ -7,6 +7,11 @@ import { getPoolsListJsonLd } from "@/lib/list-jsonld";
 import { JsonLdScript } from "@/components/JsonLdScript";
 import dbConnect from "@/lib/db/mongodb";
 import Pool from "@/models/Pool";
+import Post from "@/models/Post";
+import {
+  collectMissingPostIds,
+  statsForPool,
+} from "@/lib/pool-stats";
 import { DEFAULT_CONTENT_RATING } from "@/lib/content-access";
 
 export const metadata: Metadata = {
@@ -101,6 +106,26 @@ async function getInitialPools(): Promise<InitialPoolsResult> {
       Pool.countDocuments(query),
     ]);
 
+    // Real newItemsToday/newItemsThisWeek (same definition as the API routes):
+    // one Post lookup covers legacy pools without an addedAt stamp.
+    const now = new Date();
+    const missingIds = collectMissingPostIds(docs as unknown as LeanPoolDoc[]);
+    const createdAtById = new Map<string, Date>();
+    if (missingIds.length > 0) {
+      const legacyPosts = await Post.find({ _id: { $in: missingIds } })
+        .select("createdAt")
+        .lean();
+      for (const post of legacyPosts) {
+        if (post.createdAt) createdAtById.set(post._id.toString(), post.createdAt);
+      }
+    }
+    const statsByPoolId = new Map(
+      (docs as unknown as LeanPoolDoc[]).map((pool) => [
+        String(pool._id),
+        statsForPool(pool, createdAtById, now),
+      ]),
+    );
+
     const pools = (docs as unknown as LeanPoolDoc[])
       .map((pool): PoolListItem | null => {
         if (!pool._id) return null;
@@ -129,8 +154,8 @@ async function getInitialPools(): Promise<InitialPoolsResult> {
           createdAt: toIsoString(pool.createdAt),
           updatedAt,
           lastItemAddedAt: updatedAt,
-          newItemsToday: 0,
-          newItemsThisWeek: 0,
+          newItemsToday: statsByPoolId.get(id)?.newItemsToday ?? 0,
+          newItemsThisWeek: statsByPoolId.get(id)?.newItemsThisWeek ?? 0,
           contributors: pool.contributors?.length || 1,
         };
       })

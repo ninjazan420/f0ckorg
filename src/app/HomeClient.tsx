@@ -177,7 +177,7 @@ function FeaturedPostSection() {
           <div className="relative aspect-[16/9] overflow-hidden bg-gray-100 dark:bg-gray-800">
             {season && (
               <span className={featuredBadgeClass} aria-hidden="true">
-                {season === "advent" ? "❄ ADVENT" : "7.0.0 UPDATE"}
+                {season === "advent" ? "❄ ADVENT" : "7.1.0 UPDATE"}
               </span>
             )}
             <img

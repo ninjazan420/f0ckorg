@@ -233,6 +233,7 @@ const faqs = [
   { q: "What are automatic tags?", a: "Premium uploads get up to eight tags generated from the image itself. The three-tag minimum no longer applies — you can still edit or remove every tag afterwards." },
   { q: "Where is my profile banner shown?", a: "Always on your profile page. User lists and the uploader box on the post page follow the 'show profile header' privacy toggle in your settings." },
   { q: "Ratings without Premium?", a: "Any free account unlocks sketchy and unsafe content. Premium covers styling, auto-tags, upload limits, messages and API keys." },
+  { q: "What are Premium points?", a: "Points accumulate slowly from real activity: uploads (+15), comments (+2), and likes/favorites you give or receive (+1 each, favorites you receive +2). Dislikes never earn points, at most 100 points per day count, and liking your own post pays nothing. Your balance lives in your account. 250 points buy one Premium day — redeem 1, 7 or 30 days from your account page whenever your balance allows it." },
 ];
 
 function SectionHead({

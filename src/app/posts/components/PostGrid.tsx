@@ -44,6 +44,8 @@ interface PostGridProps {
     mediaType?: string;
     /** Semantic ranking toggle (search mode). */
     semantic?: boolean;
+    /** Follow feed (browse mode): only followed users/tags. */
+    following?: boolean;
   };
   infiniteScroll?: boolean;
   page?: number;
@@ -115,6 +117,19 @@ export function PostGrid({
     }
   }, [totalPages, onTotalPagesChange]);
 
+  // Follow-feed "new since your last visit" marker, frozen once per mount via
+  // a state initializer (never mutated during render): page 2+ of the same
+  // mount keeps the same lower bound even after page 1 writes a fresh marker.
+  const [followingSince] = useState<string | null>(() => {
+    if (typeof window === "undefined") return null;
+    try {
+      return window.localStorage.getItem("f0ck_following_last_seen");
+    } catch {
+      return null;
+    }
+  });
+  const [followingRequiresAuth, setFollowingRequiresAuth] = useState(false);
+
   // Function to fetch a specific page
   const fetchPage = useCallback(
     async (pageNum: number) => {
@@ -168,6 +183,12 @@ export function PostGrid({
             queryParams.append("favorited_by", filters.favoritedBy);
           if (filters.dislikedBy)
             queryParams.append("disliked_by", filters.dislikedBy);
+          if (filters.following) {
+            queryParams.append("following", "1");
+            if (followingSince) {
+              queryParams.append("since", followingSince);
+            }
+          }
 
           // Improved tag filter: Save current tag in sessionStorage
           if (filters.tags?.length) {
@@ -230,10 +251,31 @@ export function PostGrid({
 
         const data = await response.json();
 
+
         // Check if response has expected structure
         if (!data || !Array.isArray(data.posts)) {
           console.error("Invalid API response format:", data);
           throw new Error("Invalid API response format");
+        }
+
+        setFollowingRequiresAuth(
+          Boolean(
+            (data as { followingFeed?: { requiresAuth?: boolean } })
+              .followingFeed?.requiresAuth,
+          ),
+        );
+
+        // Remember this visit for the NEXT mount only after the payload
+        // shape was validated (page 1 of the follow feed).
+        if (filters.following && pageNum === 1 && typeof window !== "undefined") {
+          try {
+            window.localStorage.setItem(
+              "f0ck_following_last_seen",
+              new Date().toISOString(),
+            );
+          } catch {
+            // Storage may be unavailable; the feed still works without it.
+          }
         }
 
         // Update total posts count if available in response
@@ -699,6 +741,36 @@ export function PostGrid({
           No posts match this search. Try a different term or clear the media
           filter.
         </p>
+      )}
+
+      {/* Follow feed asked for signed-in data without a session (deep link or
+          expired session): explain instead of showing a blank grid. */}
+      {filters.following && followingRequiresAuth && (
+        <div
+          role="status"
+          className="mx-auto my-8 max-w-lg rounded-2xl border border-zinc-200 bg-white/60 p-6 text-center backdrop-blur-sm dark:border-zinc-800 dark:bg-zinc-900/60"
+        >
+          <p className="text-sm font-medium text-zinc-800 dark:text-zinc-100">
+            The follow feed needs an account
+          </p>
+          <p className="mt-1.5 text-xs leading-relaxed text-zinc-500 dark:text-zinc-400">
+            Sign in to see posts from the users and tags you follow.
+          </p>
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+            <Link
+              href="/login"
+              className="inline-flex items-center rounded-lg bg-purple-600 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-purple-500"
+            >
+              Sign in
+            </Link>
+            <Link
+              href="/settings#section-content-filters"
+              className="inline-flex items-center rounded-lg border border-zinc-300 px-3 py-1.5 text-xs font-medium text-zinc-700 transition-colors hover:border-purple-500 hover:text-purple-600 dark:border-zinc-600 dark:text-zinc-300 dark:hover:text-purple-300"
+            >
+              Content settings
+            </Link>
+          </div>
+        </div>
       )}
 
       {/* The content filter hid everything on this page - or the server

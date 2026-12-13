@@ -1,6 +1,13 @@
 import { withAuth, createErrorResponse } from "@/lib/api-utils";
 import dbConnect from "@/lib/db/mongodb";
 import Pool from "@/models/Pool";
+import Post from "@/models/Post";
+import {
+  collectMissingPostIds,
+  statsForPool,
+  type PoolLikeForStats,
+  type PoolNewItemsStats,
+} from "@/lib/pool-stats";
 import { NextResponse } from "next/server";
 import User from "@/models/User";
 import { revalidatePath } from "next/cache";
@@ -14,6 +21,29 @@ import {
   restrictedContentResponse,
   validRatingsIn,
 } from "@/lib/content-access";
+
+/**
+ * Real newItemsToday/newItemsThisWeek for a page of pools (same definition as
+ * the pool detail route, via src/lib/pool-stats.ts). One Post lookup for the
+ * page covers legacy pools without an addedAt stamp: their posts fall back
+ * to Post.createdAt. Pools whose posts are all stamped need no lookup.
+ */
+async function newItemsStatsForPools(
+  pools: readonly PoolLikeForStats[],
+  now: Date,
+): Promise<PoolNewItemsStats[]> {
+  const missingIds = collectMissingPostIds(pools);
+  const createdAtById = new Map<string, Date>();
+  if (missingIds.length > 0) {
+    const legacyPosts = await Post.find({ _id: { $in: missingIds } })
+      .select("createdAt")
+      .lean();
+    for (const post of legacyPosts) {
+      if (post.createdAt) createdAtById.set(post._id.toString(), post.createdAt);
+    }
+  }
+  return pools.map((pool) => statsForPool(pool, createdAtById, now));
+}
 
 export async function POST(req: Request) {
   const handler = withAuth(async (session: { user: { id: string } }) => {
@@ -99,6 +129,10 @@ export async function POST(req: Request) {
 
     await pool.populate("creator", "username avatar isPremium");
 
+    // A fresh pool has no posts, so both counters are 0 by construction —
+    // still computed through the shared helper, not hardcoded.
+    const emptyStats = statsForPool(pool);
+
     return {
       message: "Pool created successfully",
       pool: {
@@ -110,6 +144,8 @@ export async function POST(req: Request) {
         isPublic: pool.isPublic,
         stats: pool.stats,
         itemCount: pool.posts?.length || 0,
+        newItemsToday: emptyStats.newItemsToday,
+        newItemsThisWeek: emptyStats.newItemsThisWeek,
         createdAt: pool.createdAt,
         updatedAt: pool.updatedAt,
       },
@@ -227,7 +263,12 @@ export async function GET(req: Request) {
           { $unwind: { path: "$creator", preserveNullAndEmptyArrays: true } },
         ]);
 
-        const processedPools = poolsWithCount.map((pool) => ({
+        const statsByIndex = await newItemsStatsForPools(
+          poolsWithCount,
+          new Date(),
+        );
+
+        const processedPools = poolsWithCount.map((pool, index) => ({
           id: pool._id,
           name: pool.name,
           description: pool.description,
@@ -243,9 +284,8 @@ export async function GET(req: Request) {
           createdAt: pool.createdAt,
           updatedAt: pool.updatedAt,
           lastItemAddedAt: pool.updatedAt,
-          // TODO(f0ck v5.3): calculate real newItemsToday/newItemsThisWeek from pool.posts timestamps in an aggregation stage instead of hardcoding 0.
-          newItemsToday: 0,
-          newItemsThisWeek: 0,
+          newItemsToday: statsByIndex[index].newItemsToday,
+          newItemsThisWeek: statsByIndex[index].newItemsThisWeek,
           contributors: pool.contributors?.length || 1,
         }));
 
@@ -275,7 +315,9 @@ export async function GET(req: Request) {
       .limit(limit)
       .lean();
 
-    const processedPools = pools.map((pool) => ({
+    const statsByIndex = await newItemsStatsForPools(pools, new Date());
+
+    const processedPools = pools.map((pool, index) => ({
       id: pool._id,
       name: pool.name,
       description: pool.description,
@@ -294,9 +336,8 @@ export async function GET(req: Request) {
       createdAt: pool.createdAt,
       updatedAt: pool.updatedAt,
       lastItemAddedAt: pool.updatedAt,
-      // TODO(f0ck v5.3): calculate real newItemsToday/newItemsThisWeek from pool.posts timestamps in an aggregation stage instead of hardcoding 0.
-      newItemsToday: 0,
-      newItemsThisWeek: 0,
+      newItemsToday: statsByIndex[index].newItemsToday,
+      newItemsThisWeek: statsByIndex[index].newItemsThisWeek,
       contributors: pool.contributors?.length || 1,
     }));
 
