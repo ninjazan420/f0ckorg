@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useSession } from 'next-auth/react';
 import Image from 'next/image';
 import Link from 'next/link';
@@ -75,6 +75,8 @@ interface ProfileData {
 
 export function AccountCard() {
   const { data: session, update: updateSession } = useSession();
+  const userId = session?.user?.id ?? null;
+  const hasLoadedProfileRef = useRef(false);
 
   const [profile, setProfile] = useState<ProfileData>({
     nickname: "", // Initialize empty
@@ -140,7 +142,9 @@ export function AccountCard() {
   useEffect(() => {
     const fetchUserData = async () => {
       try {
-        setProfileLoading(true);
+        // Skeleton only on the very first load; background refreshes keep the
+        // current profile visible instead of flashing the placeholder.
+        if (!hasLoadedProfileRef.current) setProfileLoading(true);
         setProfileError("");
         const response = await fetch("/api/user", {
           method: "GET",
@@ -199,16 +203,23 @@ export function AccountCard() {
         });
       } catch (error) {
         console.error("Error fetching user data:", error);
-        setProfileError("Could not load your profile. Check your connection and retry.");
+        if (!hasLoadedProfileRef.current) {
+          setProfileError("Could not load your profile. Check your connection and retry.");
+        }
       } finally {
+        hasLoadedProfileRef.current = true;
         setProfileLoading(false);
       }
     };
 
-    if (session?.user) {
+    if (userId) {
       fetchUserData();
     }
-  }, [session, retryCount]);
+    // Deliberately NOT the session object: next-auth produces a new identity
+    // on every focus/interval refetch, which used to restart this load (and
+    // its skeleton) constantly.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userId, retryCount]);
 
   const [redeemingDays, setRedeemingDays] = useState<number | null>(null);
 
@@ -322,10 +333,11 @@ export function AccountCard() {
     };
 
     // Only fetch activity after profile data is loaded
-    if (!profileLoading && session?.user) {
+    if (!profileLoading && userId) {
       fetchActivity();
     }
-  }, [session, profileLoading]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userId, profileLoading]);
 
   const [isEditing, setIsEditing] = useState(false);
   const [pointsSummary, setPointsSummary] = useState<{

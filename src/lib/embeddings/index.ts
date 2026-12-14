@@ -21,6 +21,7 @@ import {
 import {
   deletePoint,
   ensureCollection,
+  getPointVector,
   hasPoint,
   isQdrantConfigured,
   qdrantCollectionName,
@@ -34,7 +35,7 @@ import {
 import { warnOnce } from "./log";
 
 export { embedImage, embedText } from "./clip";
-export { searchVectors } from "./qdrant";
+export { searchVectors, getPointVector } from "./qdrant";
 export type { MediaType, PostVectorPayload, VectorFilter, VectorHit };
 
 /** Loose post shape accepted by the indexing helpers (lean or hydrated). */
@@ -190,6 +191,13 @@ export async function deletePostVector(
 }
 
 /** true/false when Qdrant answered, null when it could not be asked. */
+/** Stored vector for a post, or null when not indexed/unavailable. */
+export async function getPostVector(postId: number): Promise<number[] | null> {
+  if (!isSemanticSearchEnabled()) return null;
+  if (!Number.isFinite(postId)) return null;
+  return getPointVector(postId);
+}
+
 export async function hasPostVector(postId: number): Promise<boolean | null> {
   if (!isSemanticSearchEnabled()) return null;
   try {

@@ -14,6 +14,7 @@ import {
 } from "@/lib/content-access";
 import {
   embedImage,
+  getPostVector,
   isSemanticSearchEnabled,
   postEmbeddingMediaUrl,
   postVectorId,
@@ -308,8 +309,19 @@ export async function loadRelatedPosts(
     try {
       const imageUrl = semanticImageUrlFor(basePost);
       const baseVectorId = postVectorId(basePost);
-      if (imageUrl && baseVectorId !== null) {
-        const vector = await embedImage(imageUrl);
+      if (baseVectorId !== null) {
+        // Prefer the stored vector: a fresh CLIP embed costs ~3 s via the
+        // sidecar and used to dominate every post-page request. Only posts
+        // that were never indexed fall back to embedding (time-boxed).
+        let vector = await getPostVector(baseVectorId).catch(() => null);
+        if (!vector && imageUrl) {
+          vector = await Promise.race([
+            embedImage(imageUrl),
+            new Promise<null>((resolve) =>
+              setTimeout(() => resolve(null), 2000),
+            ),
+          ]).catch(() => null);
+        }
         const candidateWindow = Math.min(
           safeLimit * SEMANTIC_CANDIDATE_MULTIPLIER,
           SEMANTIC_CANDIDATE_CAP,

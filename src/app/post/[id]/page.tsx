@@ -163,8 +163,8 @@ async function loadPostData(id: string) {
       return null;
     }
 
-    // Get the actual number of comments (only approved ones)
-    const commentCount = await Comment.countDocuments({
+    // Comment count runs in parallel with the tag enrichment below.
+    const commentCountPromise = Comment.countDocuments({
       post: post._id,
       status: "approved",
     });
@@ -225,6 +225,8 @@ async function loadPostData(id: string) {
         }));
       }
     }
+
+    const commentCount = await commentCountPromise;
 
     // Public author projection: display fields only. Billing (premium
     // subdocument), lastSeen and social arrays never reach the page payload.
@@ -642,9 +644,13 @@ export default async function PostPage({
   const ratingSelection = Array.isArray(ratingParam)
     ? ratingParam.join(",")
     : ratingParam;
-  const adjacentPosts = await getAdjacentPosts(id, ratingSelection);
-
-  const { postData, gated } = await getPostGate(id);
+  // Adjacent posts and the post itself are independent: run them together
+  // instead of serialising two full DB round trips on every page view.
+  const [adjacentPosts, gate] = await Promise.all([
+    getAdjacentPosts(id, ratingSelection),
+    getPostGate(id),
+  ]);
+  const { postData, gated } = gate;
 
   if (!postData) {
     notFound();
@@ -757,7 +763,26 @@ export default async function PostPage({
                   null
                 }
                 relatedSlot={
-                  <RelatedPosts postId={postId} variant="sidebar" />
+                  <Suspense
+                    fallback={
+                      <div
+                        className="rounded-2xl border border-zinc-200 bg-white/50 p-4 dark:border-zinc-800 dark:bg-zinc-900/50"
+                        aria-hidden="true"
+                      >
+                        <div className="h-4 w-28 rounded bg-gray-200 dark:bg-zinc-700 animate-pulse" />
+                        <div className="mt-3 grid grid-cols-3 gap-2">
+                          {[0, 1, 2].map((i) => (
+                            <div
+                              key={i}
+                              className="aspect-square rounded-lg bg-gray-200 dark:bg-zinc-800 animate-pulse"
+                            />
+                          ))}
+                        </div>
+                      </div>
+                    }
+                  >
+                    <RelatedPosts postId={postId} variant="sidebar" />
+                  </Suspense>
                 }
               />
             </>

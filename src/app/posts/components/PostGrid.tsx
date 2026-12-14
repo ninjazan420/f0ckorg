@@ -54,6 +54,12 @@ interface PostGridProps {
   /** Deterministic shuffle mode: same seed on every page of the session. */
   shuffle?: boolean;
   shuffleSeed?: number;
+  /**
+   * Server-rendered first page to show while the client fetch runs. Seeding
+   * the state with it avoids the skeleton flash (and the "page loaded twice"
+   * impression) when the interactive grid takes over from the SSR grid.
+   */
+  initialPosts?: Post[];
 }
 
 // Number of posts per page
@@ -68,6 +74,7 @@ export function PostGrid({
   onTotalPagesChange,
   shuffle = false,
   shuffleSeed,
+  initialPosts,
 }: PostGridProps) {
   // Get settings to check if NSFW blur is enabled
   const { settings } = useSettings();
@@ -87,7 +94,7 @@ export function PostGrid({
     session?.user?.role,
     premiumSettings.hideAds,
   );
-  const [posts, setPosts] = useState<Post[]>([]);
+  const [posts, setPosts] = useState<Post[]>(() => initialPosts ?? []);
   const [isLoading, setIsLoading] = useState(loading);
   const [loadedPages, setLoadedPages] = useState<number[]>([1]); // Track which pages are loaded
   const [totalPosts, setTotalPosts] = useState(0);

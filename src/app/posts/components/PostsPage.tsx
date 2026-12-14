@@ -654,6 +654,16 @@ export function PostsPage({
             onTotalPagesChange={setTotalPages}
             shuffle={shuffle}
             shuffleSeed={shuffleSeed}
+            initialPosts={
+              currentPage === Math.max(1, initialPage)
+                ? visibleInitialPosts.map((post) => ({
+                    ...post,
+                    url: post.imageUrl,
+                    hasAudio: false,
+                    author: { username: "unknown", avatar: null },
+                  }))
+                : undefined
+            }
           />
         )}
 

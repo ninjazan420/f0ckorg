@@ -272,6 +272,42 @@ export async function hasPoint(postId: number): Promise<boolean | null> {
 }
 
 /**
+ * Stored vector for one post (point id = numeric post id), or null when the
+ * post is not indexed / Qdrant cannot be asked. Used by related-posts so a
+ * page view never pays a fresh CLIP embed (~3 s via the sidecar).
+ */
+export async function getPointVector(postId: number): Promise<number[] | null> {
+  const base = qdrantBaseUrl();
+  if (!base) return null;
+  if (!Number.isFinite(postId)) return null;
+
+  const result = await fetchJson(
+    `${collectionUrl(base)}/points`,
+    {
+      method: "POST",
+      headers: headers(),
+      body: JSON.stringify({
+        ids: [postId],
+        with_payload: false,
+        with_vector: true,
+      }),
+    },
+    qdrantTimeoutMs(),
+  );
+
+  if (!result.ok) return null;
+
+  const points = (result.data as { result?: unknown } | null)?.result;
+  if (!Array.isArray(points) || points.length === 0) return null;
+  const vector = (points[0] as { vector?: unknown })?.vector;
+  if (!Array.isArray(vector) || vector.length === 0) return null;
+  const numbers = vector.filter(
+    (value): value is number => typeof value === "number" && Number.isFinite(value),
+  );
+  return numbers.length === vector.length ? numbers : null;
+}
+
+/**
  * Nearest-neighbour search. Returns hits in Qdrant order (closest first) or
  * null when the service is unavailable/answered junk.
  */
