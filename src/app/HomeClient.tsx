@@ -16,6 +16,13 @@ import {
 } from "@/components/christmas/ChristmasHome";
 import { AnniversaryLogo } from "@/components/christmas/AnniversaryLogo";
 import {
+  ChristmasGreeting,
+  ChristmasHeroDecor,
+  ChristmasLogoDecor,
+  useChristmasOptOut,
+} from "@/components/christmas/ChristmasDay";
+import christmasDayStyles from "@/components/christmas/ChristmasDay.module.css";
+import {
   AnniversaryGreeting,
   RibbonDivider,
 } from "@/components/christmas/AnniversaryGreeting";
@@ -28,25 +35,42 @@ export default function HomeClient() {
   // `mode` is null on the server and on the first client paint, so the
   // prerendered HTML always matches hydration.
   const { mode: season, adventOrdinal } = useSeasonalState();
+  const { optedOut: christmasOptedOut } = useChristmasOptOut();
+  const showChristmas = season === "christmas" && !christmasOptedOut;
+  const showSeasonal =
+    season !== null && !(season === "christmas" && christmasOptedOut);
 
   return (
     <div className="min-h-[calc(100vh-36.8px)] flex flex-col items-center">
-      {season && (
+      {showSeasonal && (
         <Snowfall density={season === "anniversary" ? "light" : "full"} />
       )}
       <div className="flex-1 flex flex-col items-center w-full">
-        <section className="relative flex w-full flex-col items-center gap-3 overflow-hidden px-4 pb-6 pt-8" aria-label="Welcome">
+        <section
+          className={`relative flex w-full flex-col items-center gap-3 overflow-hidden px-4 pt-8 ${
+            showChristmas ? "pb-16" : "pb-6"
+          }`}
+          aria-label="Welcome"
+        >
           {/* Soft site-wide glow — blends into the page, no hard edges */}
           <div aria-hidden="true" className="pointer-events-none absolute inset-0">
             <div className="absolute -top-32 left-1/2 h-64 w-[36rem] -translate-x-1/2 rounded-full bg-gradient-to-r from-fuchsia-500/10 via-purple-500/10 to-indigo-500/10 blur-[100px] dark:from-fuchsia-500/15 dark:via-purple-500/15 dark:to-indigo-500/15" />
           </div>
+          {showChristmas && <ChristmasHeroDecor />}
 
-          <div className="relative">
+          <div
+            className={
+              showChristmas
+                ? `relative pb-4 ${christmasDayStyles.logoStage}`
+                : "relative"
+            }
+          >
             {season === "anniversary" ? <AnniversaryLogo /> : <RandomLogo />}
-            {season === "advent" && <LightString />}
+            {(season === "advent" || showChristmas) && <LightString />}
+            {showChristmas && <ChristmasLogoDecor />}
           </div>
 
-          <div className="blur-text-lines relative space-y-1 text-center">
+          <div className="blur-text-lines relative z-10 space-y-1 text-center">
             <h1 className="text-xl font-[family-name:var(--font-space-grotesk)] text-gray-800 dark:text-zinc-200">
               Anonymous imageboard for{" "}
               <span className="shiny-text bg-gradient-to-r from-fuchsia-500 via-purple-400 to-fuchsia-500">
@@ -66,6 +90,7 @@ export default function HomeClient() {
           </div>
 
           {season === "advent" && <AdventGreeting ordinal={adventOrdinal ?? 2} />}
+          {showChristmas && <ChristmasGreeting />}
           {season === "anniversary" && <AnniversaryGreeting />}
           {season === "anniversary" && <RibbonDivider />}
         </section>
@@ -120,6 +145,10 @@ function FeaturedPostSection() {
   const { isBlurred, isVisible } = useContentRatingFilter();
   const [loading, setLoading] = useState(true);
   const season = useSeason();
+  const { optedOut: christmasOptedOut } = useChristmasOptOut();
+  const showChristmasCard = season === "christmas" && !christmasOptedOut;
+  const visualSeason =
+    season === "christmas" ? (showChristmasCard ? "christmas" : null) : season;
 
   useEffect(() => {
     async function fetchFeaturedPost() {
@@ -181,13 +210,13 @@ function FeaturedPostSection() {
   return (
     <article className="w-full max-w-2xl mx-auto px-4">
       <div
-        className={`rounded-2xl overflow-hidden border border-gray-200/60 bg-white/70 backdrop-blur-sm dark:border-zinc-800/60 dark:bg-zinc-900/60 ${season ? featuredCardClass : ""}`}
+        className={`rounded-2xl overflow-hidden border border-gray-200/60 bg-white/70 backdrop-blur-sm dark:border-zinc-800/60 dark:bg-zinc-900/60 ${visualSeason ? featuredCardClass : ""}`}
       >
         <Link href={`/post/${featuredPost.id}`} aria-label={`View post: ${featuredPost.title}`}>
           <div className="relative aspect-[16/9] overflow-hidden bg-gray-100 dark:bg-gray-800">
-            {season && (
+            {visualSeason && (
               <span className={featuredBadgeClass} aria-hidden="true">
-                {season === "advent" ? "❄ ADVENT" : "7.1.1 UPDATE"}
+                {visualSeason === "advent" ? "❄ ADVENT" : visualSeason === "christmas" ? "🎄 WEIHNACHTEN" : "7.1.1 UPDATE"}
               </span>
             )}
             <img

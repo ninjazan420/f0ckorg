@@ -64,7 +64,7 @@ export function isChristmasMode(now: number = Date.now()): boolean {
 
 /* --- 7.0.0 anniversary skin --------------------------------------------- */
 
-export type SeasonalMode = "advent" | "anniversary" | null;
+export type SeasonalMode = "advent" | "anniversary" | "christmas" | null;
 
 /**
  * 2026-12-12 00:00 Europe/Berlin. Berlin is UTC+1 in December (no DST), the
@@ -75,15 +75,31 @@ export const ANNIVERSARY_START_MS = Date.UTC(2026, 11, 11, 23, 0, 0, 0);
 export const ANNIVERSARY_END_MS = Date.UTC(2026, 11, 31, 23, 0, 0, 0);
 
 /**
+ * Christmas Day skin (24.12. 00:00 through 26.12. 23:59 Europe/Berlin).
+ * Berlin is UTC+1 in December, so the window maps to 2026-12-23T23:00Z →
+ * 2026-12-26T23:00Z. It overrides Advent/anniversary while it is active.
+ */
+export const CHRISTMAS_DAY_START_MS = Date.UTC(2026, 11, 23, 23, 0, 0, 0);
+export const CHRISTMAS_DAY_END_MS = Date.UTC(2026, 11, 26, 23, 0, 0, 0);
+
+export function isChristmasDayMode(now: number = Date.now()): boolean {
+  return now >= CHRISTMAS_DAY_START_MS && now < CHRISTMAS_DAY_END_MS;
+}
+
+/**
  * Which seasonal skin belongs on the homepage at `now`.
  *
- * Advent wins wherever its windows match; the anniversary skin fills the rest
- * of 2026-12-12 → 2026-12-31. Everything else is `null`.
+ * Christmas Day (24.–26.12.) wins over everything else. Outside that window
+ * Advent wins wherever its weekends match; the anniversary skin fills the
+ * rest of 2026-12-12 → 2026-12-31. Everything else is `null`.
  */
 export function getSeasonalState(now: number = Date.now()): {
   mode: SeasonalMode;
   adventOrdinal: number | null;
 } {
+  if (isChristmasDayMode(now)) {
+    return { mode: "christmas", adventOrdinal: null };
+  }
   const advent = getAdventState(now);
   if (advent.active) return { mode: "advent", adventOrdinal: advent.ordinal };
   if (now >= ANNIVERSARY_START_MS && now < ANNIVERSARY_END_MS) {

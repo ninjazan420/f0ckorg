@@ -1,0 +1,1344 @@
+/* Christmas Day 2026 - homepage overlay + hero decorations. */
+
+/* ------------------------------------------------------------------ */
+/* Hero decorations (inside the homepage hero section)                 */
+/* ------------------------------------------------------------------ */
+
+.heroDecor {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.heroTree {
+  position: absolute;
+  bottom: 8px;
+  height: auto;
+  filter: drop-shadow(0 12px 18px rgba(0, 0, 0, 0.38));
+  opacity: 0.94;
+}
+
+.heroTreeLeftFar {
+  left: max(1vw, 8px);
+  width: clamp(64px, 7vw, 112px);
+  opacity: 0.72;
+}
+.heroTreeLeftNear {
+  left: clamp(20px, 8vw, 136px);
+  width: clamp(84px, 10vw, 150px);
+  bottom: 2px;
+}
+.heroTreeRightFar {
+  right: max(1vw, 8px);
+  width: clamp(64px, 7vw, 112px);
+  opacity: 0.72;
+}
+.heroTreeRightNear {
+  right: clamp(20px, 8vw, 136px);
+  width: clamp(84px, 10vw, 150px);
+  bottom: 2px;
+}
+.heroTreeLeftNear {
+  animation: treeBreathe 6s ease-in-out infinite;
+}
+.heroTreeRightNear {
+  animation: treeBreathe 6.6s ease-in-out -2s infinite;
+}
+
+.heroSnowBank {
+  position: absolute;
+  left: -2%;
+  right: -2%;
+  bottom: -2px;
+  width: 104%;
+  height: clamp(38px, 4.6vw, 58px);
+  filter: drop-shadow(0 -4px 12px rgba(255, 255, 255, 0.14));
+}
+
+.heroStarA,
+.heroStarB,
+.heroStarC,
+.heroStarD {
+  position: absolute;
+  color: #fde68a;
+  text-shadow:
+    0 0 10px rgba(253, 224, 71, 0.9),
+    0 0 22px rgba(251, 191, 36, 0.55);
+  animation: heroStarTwinkle 3.4s ease-in-out infinite;
+  user-select: none;
+}
+.heroStarA {
+  left: 16%;
+  top: 14%;
+  font-size: 16px;
+}
+.heroStarB {
+  left: 24%;
+  top: 46%;
+  font-size: 11px;
+  animation-delay: -1.2s;
+}
+.heroStarC {
+  right: 17%;
+  top: 18%;
+  font-size: 15px;
+  animation-delay: -0.6s;
+}
+.heroStarD {
+  right: 25%;
+  top: 42%;
+  font-size: 12px;
+  animation-delay: -2.1s;
+}
+
+.heroGiftLeft,
+.heroGiftLeft2,
+.heroGiftRight,
+.heroGiftRight2 {
+  position: absolute;
+  bottom: 20px;
+}
+.heroGiftLeft {
+  left: clamp(118px, 19vw, 270px);
+  animation: giftBounce 4.6s ease-in-out infinite;
+}
+.heroGiftLeft2 {
+  left: clamp(152px, 22vw, 310px);
+  bottom: 24px;
+  animation: giftBounce 5.2s ease-in-out -1.2s infinite;
+}
+.heroGiftRight {
+  right: clamp(118px, 19vw, 270px);
+  animation: giftBounce 4.9s ease-in-out -0.7s infinite;
+}
+.heroGiftRight2 {
+  right: clamp(152px, 22vw, 310px);
+  bottom: 24px;
+  animation: giftBounce 5.4s ease-in-out -2s infinite;
+}
+
+/* around the logo */
+.logoStage {
+  position: relative;
+  z-index: 10;
+  isolation: isolate;
+}
+.logoStage::before {
+  content: "";
+  position: absolute;
+  inset: -44px -86px -38px;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse at 50% 46%,
+    rgba(253, 224, 71, 0.3) 0%,
+    rgba(251, 191, 36, 0.13) 40%,
+    rgba(255, 255, 255, 0.04) 58%,
+    transparent 72%
+  );
+  filter: blur(10px);
+}
+.logoStage img {
+  filter: brightness(1.16) drop-shadow(0 0 16px rgba(253, 224, 71, 0.24));
+}
+
+.logoDecor {
+  position: absolute;
+  inset: -30px -64px -26px;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.logoLantern {
+  position: absolute;
+  height: auto;
+  transform-origin: 50% 4%;
+  filter: drop-shadow(0 0 14px rgba(251, 191, 36, 0.55));
+  animation: lanternSwing 5.4s ease-in-out infinite;
+}
+.logoLanternLeft {
+  left: -58px;
+  top: 2px;
+  width: 46px;
+}
+.logoLanternRight {
+  right: -56px;
+  top: 14px;
+  width: 36px;
+  animation-delay: -2.4s;
+  animation-duration: 6.2s;
+}
+
+.garland {
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  top: -18px;
+  width: calc(100% - 8px);
+  height: 46px;
+  overflow: visible;
+}
+
+.logoSnow {
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  bottom: -18px;
+  width: calc(100% - 4px);
+  height: 42px;
+  filter: drop-shadow(0 4px 8px rgba(15, 23, 42, 0.25));
+}
+
+.logoGiftLeft {
+  position: absolute;
+  left: -36px;
+  bottom: -8px;
+  animation: giftBounce 4.8s ease-in-out infinite;
+}
+.logoGiftRight {
+  position: absolute;
+  right: -34px;
+  bottom: -12px;
+  animation: giftBounce 5.3s ease-in-out -1.4s infinite;
+}
+
+.logoStarLeft,
+.logoStarRight {
+  position: absolute;
+  color: #fef3c7;
+  font-size: 14px;
+  text-shadow:
+    0 0 10px rgba(253, 224, 71, 0.95),
+    0 0 20px rgba(251, 191, 36, 0.6);
+  animation: heroStarTwinkle 2.8s ease-in-out infinite;
+}
+.logoStarLeft {
+  left: -14px;
+  top: 24px;
+}
+.logoStarRight {
+  right: -12px;
+  top: 34px;
+  animation-delay: -1.3s;
+}
+
+.bauble {
+  animation: baublePulse 3.2s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.bauble:nth-child(2n) {
+  animation-delay: -1.1s;
+}
+.bauble:nth-child(3n) {
+  animation-delay: -2.2s;
+}
+
+/* greeting under the tagline */
+.greetingWrap {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.85rem;
+  margin-top: 0.35rem;
+  padding: 0 1rem;
+}
+
+.greetingInner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.1rem;
+}
+
+.greeting {
+  font-family: var(--font-space-grotesk), ui-sans-serif, system-ui, sans-serif;
+  font-size: clamp(1.05rem, 2vw, 1.35rem);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 1.15;
+  text-align: center;
+  text-shadow: 0 2px 14px rgba(127, 29, 29, 0.28);
+}
+
+.greetingText {
+  color: #b91c1c;
+}
+:global(.dark) .greetingText {
+  color: #fecaca;
+  text-shadow: 0 0 16px rgba(248, 113, 113, 0.4);
+}
+
+.greetingBrand {
+  background-image: linear-gradient(
+    90deg,
+    #b91c1c 0%,
+    #f59e0b 30%,
+    #fef3c7 50%,
+    #f59e0b 70%,
+    #b91c1c 100%
+  );
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: greetingShimmer 6s linear infinite;
+  filter: drop-shadow(0 0 8px rgba(251, 191, 36, 0.35));
+}
+:global(.dark) .greetingBrand {
+  background-image: linear-gradient(
+    90deg,
+    #fca5a5 0%,
+    #fbbf24 30%,
+    #fffbeb 50%,
+    #fbbf24 70%,
+    #fca5a5 100%
+  );
+}
+
+.greetingSub {
+  font-family: var(--font-space-grotesk), ui-sans-serif, system-ui, sans-serif;
+  font-size: 0.68rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #78716c;
+}
+:global(.dark) .greetingSub {
+  color: #a1a1aa;
+}
+
+.candle {
+  position: relative;
+  display: inline-block;
+  width: 11px;
+  height: 28px;
+  flex: 0 0 auto;
+  filter: drop-shadow(0 0 8px rgba(251, 191, 36, 0.45));
+}
+.candleRight {
+  transform: translateY(-1px) scale(0.95);
+}
+.flame {
+  position: absolute;
+  top: -11px;
+  left: 50%;
+  width: 9px;
+  height: 14px;
+  margin-left: -4.5px;
+  border-radius: 50% 50% 46% 46%;
+  background: radial-gradient(
+    circle at 50% 68%,
+    #fffbeb 0%,
+    #fde047 42%,
+    #f97316 78%,
+    rgba(239, 68, 68, 0) 100%
+  );
+  box-shadow:
+    0 0 12px rgba(253, 224, 71, 0.85),
+    0 0 22px rgba(249, 115, 22, 0.45);
+  transform-origin: 50% 90%;
+  animation: candleFlicker 1.7s ease-in-out infinite;
+}
+.candleRight .flame {
+  animation-delay: -0.6s;
+  animation-duration: 2s;
+}
+.wax {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 23px;
+  border-radius: 4px 4px 2px 2px;
+  background: linear-gradient(180deg, #fef9c3 0%, #fde68a 55%, #fbbf24 100%);
+  box-shadow: inset 0 -3px 0 rgba(180, 83, 9, 0.16);
+}
+.wax::before {
+  content: "";
+  position: absolute;
+  top: -4px;
+  left: 2px;
+  width: 3px;
+  height: 10px;
+  border-radius: 0 0 3px 3px;
+  background: linear-gradient(180deg, #fffbeb, #fde68a);
+}
+.wax::after {
+  content: "";
+  position: absolute;
+  top: -3px;
+  right: 2px;
+  width: 3px;
+  height: 7px;
+  border-radius: 0 0 3px 3px;
+  background: linear-gradient(180deg, #fffbeb, #fde68a);
+}
+
+/* ------------------------------------------------------------------ */
+/* Gift boxes                                                          */
+/* ------------------------------------------------------------------ */
+
+.giftBox {
+  position: relative;
+  display: inline-block;
+  width: 34px;
+  height: 28px;
+  border-radius: 4px;
+  background: var(--gift-bg);
+  box-shadow:
+    0 8px 16px -6px rgba(0, 0, 0, 0.45),
+    inset 0 -3px 0 rgba(0, 0, 0, 0.18);
+  transform-origin: 50% 100%;
+  z-index: 1;
+}
+.gift_sm {
+  width: 23px;
+  height: 19px;
+}
+.gift_md {
+  width: 34px;
+  height: 28px;
+}
+.gift_lg {
+  width: 46px;
+  height: 38px;
+}
+.gift_red {
+  --gift-bg: linear-gradient(135deg, #f87171, #b91c1c);
+  --gift-ribbon: #fde68a;
+}
+.gift_green {
+  --gift-bg: linear-gradient(135deg, #4ade80, #15803d);
+  --gift-ribbon: #fef3c7;
+}
+.gift_gold {
+  --gift-bg: linear-gradient(135deg, #fcd34d, #b45309);
+  --gift-ribbon: #b91c1c;
+}
+.gift_blue {
+  --gift-bg: linear-gradient(135deg, #60a5fa, #1d4ed8);
+  --gift-ribbon: #fde68a;
+}
+.giftLid {
+  position: absolute;
+  left: -3px;
+  right: -3px;
+  top: -5px;
+  height: 9px;
+  border-radius: 3px;
+  background: var(--gift-bg);
+  filter: brightness(1.12);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.25);
+}
+.giftRibbonV {
+  position: absolute;
+  left: 50%;
+  top: -5px;
+  bottom: 0;
+  width: 5px;
+  margin-left: -2.5px;
+  background: var(--gift-ribbon);
+  opacity: 0.95;
+}
+.giftRibbonH {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 45%;
+  height: 4px;
+  background: var(--gift-ribbon);
+  opacity: 0.95;
+}
+.giftBow {
+  position: absolute;
+  left: 50%;
+  top: -13px;
+  width: 14px;
+  height: 9px;
+  margin-left: -7px;
+}
+.giftBow::before,
+.giftBow::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  width: 8px;
+  height: 8px;
+  border: 2.5px solid var(--gift-ribbon);
+  border-radius: 50%;
+  background: transparent;
+}
+.giftBow::before {
+  left: -1px;
+  transform: rotate(-24deg);
+}
+.giftBow::after {
+  right: -1px;
+  transform: rotate(24deg);
+}
+
+/* ------------------------------------------------------------------ */
+/* Fullscreen Christmas overlay                                        */
+/* ------------------------------------------------------------------ */
+
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  pointer-events: none;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.darken {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(
+      120% 70% at 50% 0%,
+      rgba(30, 58, 138, 0.2) 0%,
+      rgba(2, 6, 23, 0.12) 45%,
+      rgba(2, 6, 23, 0) 70%
+    ),
+    linear-gradient(
+      180deg,
+      rgba(4, 9, 22, 0.46) 0%,
+      rgba(5, 12, 28, 0.34) 42%,
+      rgba(3, 8, 20, 0.54) 100%
+    );
+}
+
+.scene {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+/* moon + stars */
+.moonGlow {
+  position: absolute;
+  right: 8vw;
+  top: 7vh;
+  width: clamp(150px, 18vw, 260px);
+  height: clamp(150px, 18vw, 260px);
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    rgba(254, 243, 199, 0.34) 0%,
+    rgba(253, 224, 71, 0.12) 38%,
+    rgba(253, 224, 71, 0) 70%
+  );
+  filter: blur(6px);
+  animation: moonPulse 7s ease-in-out infinite;
+}
+.moon {
+  position: absolute;
+  right: calc(8vw + 46px);
+  top: calc(7vh + 42px);
+  width: clamp(58px, 5.5vw, 82px);
+  height: clamp(58px, 5.5vw, 82px);
+  border-radius: 50%;
+  background: radial-gradient(
+    circle at 34% 30%,
+    #fffdf2 0%,
+    #fef3c7 42%,
+    #fcd34d 78%,
+    #f59e0b 100%
+  );
+  box-shadow:
+    0 0 30px rgba(253, 224, 71, 0.55),
+    0 0 80px rgba(251, 191, 36, 0.3);
+  opacity: 0.92;
+  animation: moonFloat 11s ease-in-out infinite;
+}
+.moon::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 64% 36%, rgba(180, 120, 30, 0.2) 0 12%, transparent 13%),
+    radial-gradient(circle at 38% 62%, rgba(180, 120, 30, 0.16) 0 15%, transparent 16%),
+    radial-gradient(circle at 70% 72%, rgba(180, 120, 30, 0.14) 0 8%, transparent 9%);
+}
+
+.stars {
+  position: absolute;
+  inset: 0;
+}
+.star {
+  position: absolute;
+  border-radius: 50%;
+  background: #fffbeb;
+  box-shadow:
+    0 0 6px rgba(255, 251, 235, 0.9),
+    0 0 14px rgba(253, 224, 71, 0.55);
+  animation: starTwinkle 3.6s ease-in-out infinite;
+}
+
+/* Santa's sleigh */
+.santaRun {
+  position: absolute;
+  top: 8vh;
+  left: 0;
+  width: min(62vw, 760px);
+  min-width: 420px;
+  transform: translate3d(115vw, 0, 0);
+  animation: santaFly 24s linear infinite;
+  will-change: transform;
+  z-index: 2;
+}
+
+.santaBob {
+  position: relative;
+  width: 100%;
+  animation: santaBob 2.6s ease-in-out infinite;
+  transform-origin: 50% 60%;
+  filter: drop-shadow(0 10px 18px rgba(0, 0, 0, 0.35));
+}
+
+.santaSvg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.hoBubble {
+  position: absolute;
+  left: 43%;
+  top: -10%;
+  display: inline-block;
+  padding: 0.28rem 0.7rem;
+  border-radius: 9999px;
+  background: rgba(255, 251, 235, 0.95);
+  color: #991b1b;
+  font-family: var(--font-space-grotesk), ui-sans-serif, system-ui, sans-serif;
+  font-size: clamp(0.72rem, 1.4vw, 1rem);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  box-shadow:
+    0 6px 18px rgba(0, 0, 0, 0.35),
+    0 0 18px rgba(253, 224, 71, 0.35);
+  white-space: nowrap;
+  opacity: 0;
+  animation: hoBubblePop 24s ease-in-out infinite;
+}
+.hoBubble::after {
+  content: "";
+  position: absolute;
+  left: 22%;
+  bottom: -6px;
+  border-width: 6px 6px 0;
+  border-style: solid;
+  border-color: rgba(255, 251, 235, 0.95) transparent transparent;
+}
+
+/* SVG animation helpers */
+.gallopFront {
+  transform-box: fill-box;
+  transform-origin: 50% 0%;
+  animation: reindeerGallopFront 0.56s ease-in-out infinite;
+}
+.gallopBack {
+  transform-box: fill-box;
+  transform-origin: 50% 0%;
+  animation: reindeerGallopBack 0.56s ease-in-out infinite;
+}
+.rudolphNose {
+  filter: drop-shadow(0 0 6px rgba(239, 68, 68, 0.95));
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: rudolphPulse 1.4s ease-in-out infinite;
+}
+.sleighSparkles {
+  animation: sparklesTwinkle 1.8s ease-in-out infinite;
+}
+.santaWaving {
+  transform-box: fill-box;
+  transform-origin: 35% 80%;
+  animation: santaWaving 2.2s ease-in-out infinite;
+}
+.sleighLantern {
+  transform-box: fill-box;
+  transform-origin: 50% 0%;
+  animation: sleighLanternSwing 3.4s ease-in-out infinite;
+}
+
+/* snow */
+.snowBack,
+.snowFront {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+.snowBack {
+  z-index: 1;
+}
+.snowFront {
+  z-index: 4;
+}
+
+.flake {
+  position: absolute;
+  top: -8vh;
+  display: block;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle at 34% 30%,
+    #ffffff 0%,
+    #f8fafc 55%,
+    #dbeafe 100%
+  );
+  box-shadow: 0 0 4px rgba(255, 255, 255, 0.55);
+  animation-name: snowFall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  will-change: transform;
+}
+.flakeFront {
+  background: radial-gradient(
+    circle at 34% 30%,
+    #ffffff 0%,
+    #f1f5f9 60%,
+    #e0f2fe 100%
+  );
+  box-shadow:
+    0 0 8px rgba(255, 255, 255, 0.7),
+    0 0 14px rgba(191, 219, 254, 0.45);
+}
+.flakeBlur {
+  filter: blur(1.2px);
+}
+
+@keyframes snowFall {
+  0% {
+    transform: translate3d(0, -12vh, 0);
+    opacity: 0;
+  }
+  8% {
+    opacity: 1;
+  }
+  88% {
+    opacity: 0.85;
+  }
+  100% {
+    transform: translate3d(var(--drift, 40px), 114vh, 0);
+    opacity: 0;
+  }
+}
+
+/* snowy village at the bottom */
+.town {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: clamp(110px, 19vh, 190px);
+  z-index: 3;
+  pointer-events: none;
+  filter: drop-shadow(0 -6px 20px rgba(15, 23, 42, 0.35));
+}
+.townSvg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.windowGlow {
+  animation: windowFlicker 3.6s ease-in-out infinite;
+}
+.windowGlow:nth-child(2n) {
+  animation-delay: -1.3s;
+}
+.chimneySmoke {
+  animation: chimneySmoke 5.4s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center bottom;
+}
+
+/* floating snowflake ornaments in the scene */
+.sparkleField {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+}
+.sparkle {
+  position: absolute;
+  color: rgba(224, 242, 254, 0.55);
+  filter: drop-shadow(0 0 8px rgba(191, 219, 254, 0.5));
+  animation: sparkleFloat 13s ease-in-out infinite;
+  opacity: 0.5;
+}
+.sparkle1 {
+  left: 8%;
+  top: 28%;
+  width: clamp(36px, 5vw, 64px);
+}
+.sparkle2 {
+  right: 9%;
+  top: 38%;
+  width: clamp(26px, 3.4vw, 46px);
+  animation-delay: -4s;
+  animation-duration: 16s;
+}
+.sparkle3 {
+  left: 22%;
+  top: 58%;
+  width: clamp(20px, 2.6vw, 34px);
+  animation-delay: -7s;
+  animation-duration: 15s;
+  opacity: 0.35;
+}
+.sparkle4 {
+  right: 24%;
+  top: 16%;
+  width: clamp(18px, 2.2vw, 28px);
+  animation-delay: -2s;
+  animation-duration: 12s;
+  opacity: 0.35;
+}
+
+/* ------------------------------------------------------------------ */
+/* Controls                                                            */
+/* ------------------------------------------------------------------ */
+
+.controls {
+  position: fixed;
+  right: 1rem;
+  bottom: 1rem;
+  z-index: 70;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.45rem;
+  max-width: calc(100vw - 2rem);
+  padding: 0.4rem;
+  border-radius: 9999px;
+  background: rgba(9, 14, 28, 0.78);
+  border: 1px solid rgba(253, 224, 71, 0.28);
+  box-shadow:
+    0 12px 32px rgba(0, 0, 0, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  backdrop-filter: blur(10px);
+  pointer-events: auto;
+}
+
+.controlsBadge {
+  padding: 0 0.65rem;
+  font-family: var(--font-space-grotesk), ui-sans-serif, system-ui, sans-serif;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  color: #fef3c7;
+  white-space: nowrap;
+}
+
+.controlBtn {
+  appearance: none;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.08);
+  color: #f8fafc;
+  border-radius: 9999px;
+  padding: 0.42rem 0.78rem;
+  font-family: var(--font-space-grotesk), ui-sans-serif, system-ui, sans-serif;
+  font-size: 0.74rem;
+  font-weight: 600;
+  line-height: 1.1;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color 0.2s ease,
+    border-color 0.2s ease,
+    transform 0.15s ease;
+}
+.controlBtn:hover {
+  background: rgba(255, 255, 255, 0.16);
+  border-color: rgba(253, 224, 71, 0.5);
+}
+.controlBtn:active {
+  transform: scale(0.97);
+}
+.controlBtn:focus-visible {
+  outline: 2px solid #fde68a;
+  outline-offset: 2px;
+}
+
+/* ------------------------------------------------------------------ */
+/* Keyframes                                                           */
+/* ------------------------------------------------------------------ */
+
+@keyframes santaFly {
+  0% {
+    transform: translate3d(112vw, 4vh, 0) rotate(1.5deg);
+  }
+  18% {
+    transform: translate3d(72vw, -1.5vh, 0) rotate(-1deg);
+  }
+  40% {
+    transform: translate3d(38vw, 2vh, 0) rotate(1deg);
+  }
+  62% {
+    transform: translate3d(2vw, -2vh, 0) rotate(-1.5deg);
+  }
+  84% {
+    transform: translate3d(-42vw, 1.5vh, 0) rotate(0.5deg);
+  }
+  100% {
+    transform: translate3d(-86vw, 4vh, 0) rotate(1.5deg);
+  }
+}
+
+@keyframes santaBob {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-1.4deg);
+  }
+  50% {
+    transform: translateY(-10px) rotate(1.6deg);
+  }
+}
+
+@keyframes hoBubblePop {
+  0%,
+  8% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.7);
+  }
+  14% {
+    opacity: 1;
+    transform: translateY(0) scale(1.04);
+  }
+  20% {
+    transform: translateY(-3px) scale(1);
+  }
+  44% {
+    opacity: 1;
+    transform: translateY(-2px) scale(1);
+  }
+  52%,
+  100% {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.9);
+  }
+}
+
+@keyframes reindeerGallopFront {
+  0%,
+  100% {
+    transform: rotate(-16deg);
+  }
+  50% {
+    transform: rotate(22deg);
+  }
+}
+
+@keyframes reindeerGallopBack {
+  0%,
+  100% {
+    transform: rotate(20deg);
+  }
+  50% {
+    transform: rotate(-18deg);
+  }
+}
+
+@keyframes rudolphPulse {
+  0%,
+  100% {
+    opacity: 0.85;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.22);
+  }
+}
+
+@keyframes sparklesTwinkle {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes santaWaving {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  50% {
+    transform: rotate(-7deg);
+  }
+}
+
+@keyframes sleighLanternSwing {
+  0%,
+  100% {
+    transform: rotate(4deg);
+  }
+  50% {
+    transform: rotate(-5deg);
+  }
+}
+
+@keyframes starTwinkle {
+  0%,
+  100% {
+    opacity: 0.25;
+    transform: scale(0.8);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.15);
+  }
+}
+
+@keyframes moonFloat {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-8px);
+  }
+}
+
+@keyframes moonPulse {
+  0%,
+  100% {
+    opacity: 0.8;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.08);
+  }
+}
+
+@keyframes windowFlicker {
+  0%,
+  100% {
+    opacity: 0.78;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes chimneySmoke {
+  0% {
+    opacity: 0;
+    transform: translateY(8px) scale(0.85);
+  }
+  35% {
+    opacity: 0.42;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-24px) scale(1.12);
+  }
+}
+
+@keyframes sparkleFloat {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  33% {
+    transform: translate3d(10px, -16px, 0) rotate(18deg);
+  }
+  66% {
+    transform: translate3d(-8px, 12px, 0) rotate(-14deg);
+  }
+}
+
+@keyframes candleFlicker {
+  0%,
+  100% {
+    transform: scale(1, 1) translateY(0);
+    opacity: 0.95;
+  }
+  35% {
+    transform: scale(0.9, 1.06) translateY(0.5px);
+    opacity: 0.82;
+  }
+  70% {
+    transform: scale(1.06, 0.96) translateY(-0.5px);
+    opacity: 1;
+  }
+}
+
+@keyframes lanternSwing {
+  0%,
+  100% {
+    transform: rotate(-3.5deg);
+  }
+  50% {
+    transform: rotate(3.5deg);
+  }
+}
+
+@keyframes lanternHaloPulse {
+  0%,
+  100% {
+    opacity: 0.65;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.lanternHalo {
+  animation: lanternHaloPulse 2.8s ease-in-out infinite;
+}
+
+@keyframes lanternFlameFlicker {
+  0%,
+  100% {
+    transform: scale(1) translateY(0);
+    opacity: 0.95;
+  }
+  40% {
+    transform: scale(0.92, 1.08) translateY(-1px);
+    opacity: 0.82;
+  }
+  75% {
+    transform: scale(1.06, 0.94) translateY(0.5px);
+    opacity: 1;
+  }
+}
+.lanternFlame {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: lanternFlameFlicker 1.9s ease-in-out infinite;
+}
+
+@keyframes baublePulse {
+  0%,
+  100% {
+    opacity: 0.78;
+    transform: scale(0.94);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+}
+
+@keyframes heroStarTwinkle {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: scale(0.82) rotate(0deg);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.18) rotate(12deg);
+  }
+}
+
+@keyframes treeBreathe {
+  0%,
+  100% {
+    transform: translateY(0) rotate(0deg);
+  }
+  50% {
+    transform: translateY(-3px) rotate(0.6deg);
+  }
+}
+
+@keyframes giftBounce {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-1deg);
+  }
+  50% {
+    transform: translateY(-4px) rotate(1.5deg);
+  }
+}
+
+@keyframes greetingShimmer {
+  0% {
+    background-position: 0% 50%;
+  }
+  100% {
+    background-position: 200% 50%;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Responsive + reduced motion                                         */
+/* ------------------------------------------------------------------ */
+
+@media (max-width: 900px) {
+  .heroTreeLeftFar,
+  .heroTreeRightFar {
+    display: none;
+  }
+  .heroGiftLeft2,
+  .heroGiftRight2 {
+    display: none;
+  }
+  .santaRun {
+    top: 5vh;
+    min-width: 360px;
+    width: 78vw;
+  }
+}
+
+@media (max-width: 640px) {
+  .logoDecor {
+    inset: -26px -34px -22px;
+  }
+  .logoLanternLeft {
+    left: -28px;
+    width: 32px;
+  }
+  .logoLanternRight {
+    right: -27px;
+    width: 26px;
+  }
+  .garland {
+    top: -14px;
+    height: 36px;
+  }
+  .logoSnow {
+    bottom: -14px;
+    height: 32px;
+  }
+  .logoGiftLeft {
+    left: -30px;
+    bottom: -10px;
+  }
+  .logoGiftRight {
+    right: -28px;
+    bottom: -12px;
+  }
+  .heroTreeLeftNear,
+  .heroTreeRightNear {
+    width: 72px;
+    opacity: 0.62;
+  }
+  .heroGiftLeft,
+  .heroGiftRight {
+    bottom: 14px;
+    transform: scale(0.85);
+  }
+  .heroGiftLeft {
+    left: 86px;
+  }
+  .heroGiftRight {
+    right: 86px;
+  }
+  .heroStarA,
+  .heroStarC {
+    display: none;
+  }
+  .santaRun {
+    min-width: 310px;
+    width: 88vw;
+  }
+  .hoBubble {
+    font-size: 0.66rem;
+    padding: 0.2rem 0.5rem;
+  }
+  .town {
+    height: 96px;
+  }
+  .sparkle1,
+  .sparkle2 {
+    display: none;
+  }
+  .controls {
+    right: 0.6rem;
+    bottom: 0.6rem;
+    gap: 0.3rem;
+    padding: 0.3rem;
+  }
+  .controlsBadge {
+    display: none;
+  }
+  .controlBtn {
+    font-size: 0.68rem;
+    padding: 0.38rem 0.6rem;
+  }
+  .hideLabel {
+    display: none;
+  }
+  .greetingWrap {
+    gap: 0.55rem;
+  }
+  .greetingSub {
+    font-size: 0.6rem;
+  }
+}
+
+@media (max-width: 420px) {
+  .heroTreeLeftNear,
+  .heroTreeRightNear {
+    display: none;
+  }
+  .heroGiftLeft {
+    left: 28px;
+  }
+  .heroGiftRight {
+    right: 28px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .santaRun {
+    animation: none;
+    transform: translate3d(32vw, 2vh, 0);
+  }
+  .santaBob,
+  .gallopFront,
+  .gallopBack,
+  .rudolphNose,
+  .sleighSparkles,
+  .santaWaving,
+  .sleighLantern,
+  .flake,
+  .star,
+  .moon,
+  .moonGlow,
+  .sparkle,
+  .windowGlow,
+  .chimneySmoke,
+  .lanternHalo,
+  .lanternFlame,
+  .bauble,
+  .heroTree,
+  .heroStarA,
+  .heroStarB,
+  .heroStarC,
+  .heroStarD,
+  .logoStarLeft,
+  .logoStarRight,
+  .logoDecor,
+  .giftBox,
+  .flame,
+  .greetingBrand,
+  .hoBubble {
+    animation: none !important;
+  }
+  .heroTreeLeftFar,
+  .heroTreeRightFar {
+    display: block;
+  }
+  .flake {
+    opacity: 0.35;
+  }
+  .hoBubble {
+    opacity: 1;
+  }
+}

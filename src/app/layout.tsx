@@ -16,6 +16,7 @@ import { SWRegistration } from "@/components/SWRegistration";
 import { JsonLdScript } from "@/components/JsonLdScript";
 import { Toaster } from "sonner";
 import { isRealVerificationCode } from "@/lib/verification";
+import { ChristmasDayOverlay } from "@/components/christmas/ChristmasDay";
 
 /**
  * Real verification codes only — anything missing, empty or an obvious
@@ -199,6 +200,7 @@ export default function RootLayout({
                   closeButton
                   toastOptions={{ duration: 4000 }}
                 />
+                <ChristmasDayOverlay />
               </PageMetaProvider>
             </ThemeProvider>
           </AuthContextProvider>

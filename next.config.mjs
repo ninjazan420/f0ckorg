@@ -9,6 +9,9 @@ const nextConfig = {
   // `next start` via pm2, not the standalone server, and the standalone trace
   // copy step (`.nft.json`) is what kept failing on the production host.
   outputFileTracingRoot: __dirname,
+  // Allows building into a separate directory on the live host (atomic swap)
+  // so the running process never serves HTML against replaced chunks.
+  distDir: process.env.NEXT_DIST_DIR || ".next",
   poweredByHeader: false,
   reactStrictMode: true,
   env: {

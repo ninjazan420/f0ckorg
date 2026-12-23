@@ -43,8 +43,34 @@ describe("getSeasonalMode — anniversary window", () => {
     expect(getSeasonalMode(at("2026-12-11T22:00:00+01:00"))).toBeNull();
   });
 
-  it("covers christmas day", () => {
-    expect(getSeasonalMode(at("2026-12-25T12:00:00+01:00"))).toBe("anniversary");
+  it("covers christmas day with the Christmas Day skin", () => {
+    expect(getSeasonalMode(at("2026-12-25T12:00:00+01:00"))).toBe("christmas");
+  });
+});
+
+describe("getSeasonalMode - Christmas Day window (24.–26.12.)", () => {
+  it("opens exactly at 2026-12-24 00:00 Europe/Berlin", () => {
+    expect(getSeasonalMode(at("2026-12-23T23:59:59.999+01:00"))).toBe("anniversary");
+    expect(getSeasonalMode(at("2026-12-24T00:00:00+01:00"))).toBe("christmas");
+    expect(getSeasonalMode(at("2026-12-24T00:00:01+01:00"))).toBe("christmas");
+  });
+
+  it("stays active through 2026-12-26 23:59 Europe/Berlin", () => {
+    expect(getSeasonalMode(at("2026-12-25T00:00:00+01:00"))).toBe("christmas");
+    expect(getSeasonalMode(at("2026-12-26T12:00:00+01:00"))).toBe("christmas");
+    expect(getSeasonalMode(at("2026-12-26T23:59:59.999+01:00"))).toBe("christmas");
+  });
+
+  it("closes at 2026-12-27 00:00 Europe/Berlin (anniversary resumes)", () => {
+    expect(getSeasonalMode(at("2026-12-27T00:00:00+01:00"))).toBe("anniversary");
+    expect(getSeasonalMode(at("2026-12-27T00:00:01+01:00"))).toBe("anniversary");
+  });
+
+  it("overrides Advent if the window overlaps and reports christmas state", () => {
+    expect(getSeasonalState(at("2026-12-24T12:00:00+01:00"))).toEqual({
+      mode: "christmas",
+      adventOrdinal: null,
+    });
   });
 });
 
