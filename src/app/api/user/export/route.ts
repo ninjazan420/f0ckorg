@@ -1,3 +1,4 @@
+import { getClientIp } from "@/lib/client-ip";
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
@@ -15,7 +16,7 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const ip = request.headers.get("x-forwarded-for") || "anonymous";
+    const ip = getClientIp(request);
     const rateLimitKey = `export_${session.user.id}_${ip}`;
     const rateLimitResult = rateLimitLegacy(rateLimitKey, 1, 3600);
     if (rateLimitResult) {

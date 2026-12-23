@@ -4,8 +4,8 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
+import { requireStaff } from "@/lib/auth";
+import { getClientIp as resolveClientIp } from "@/lib/client-ip";
 import dbConnect from "@/lib/db/mongodb";
 import ContactTicket, {
   type IContactTicket,
@@ -31,14 +31,12 @@ export const CONTACT_MAX_REPLIES = 25;
  * ------------------------------------------------------------------ */
 
 export async function getContactActor(): Promise<ContactActor | null> {
-  const session = await getServerSession(authOptions);
-  const role = session?.user?.role;
-  const userId = session?.user?.id;
-  if (!userId || !role || !["moderator", "admin"].includes(role)) return null;
+  const auth = await requireStaff(["admin", "moderator"]);
+  if (!auth.ok) return null;
   return {
-    userId: String(userId),
-    userName: String(session?.user?.username || session?.user?.name || "moderator"),
-    role,
+    userId: auth.user.id,
+    userName: auth.user.username || "moderator",
+    role: auth.user.role,
   };
 }
 
@@ -50,14 +48,12 @@ export function unauthorized(message = "Unauthorized"): NextResponse {
  * Client identity + rate limiting
  * ------------------------------------------------------------------ */
 
-/** First hop of x-forwarded-for. For a single reverse proxy this is the client. */
+/**
+ * Trusted client IP via the shared header policy (cf-connecting-ip, LAST
+ * x-forwarded-for hop, x-real-ip). Never the client-controlled first hop.
+ */
 export function getClientIp(request: NextRequest): string {
-  const fwd = request.headers.get("x-forwarded-for");
-  if (fwd) {
-    const first = fwd.split(",")[0]?.trim();
-    if (first) return first;
-  }
-  return request.headers.get("x-real-ip") || "anonymous";
+  return resolveClientIp(request);
 }
 
 export type RateLimitKind = "submit" | "publicReply" | "statusCheck" | "staffRead";

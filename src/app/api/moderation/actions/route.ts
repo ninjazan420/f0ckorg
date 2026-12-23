@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
+import { requireStaff } from "@/lib/auth";
 import dbConnect from "@/lib/db/mongodb";
 import ModLog from "@/models/ModLog";
 import User from "@/models/User";
@@ -74,14 +73,12 @@ function nextSessionVersion(current: Record<string, any>): number {
 
 export async function POST(req: Request) {
   try {
-    const session = await getServerSession(authOptions);
-    if (!session?.user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    const auth = await requireStaff(["admin", "moderator"]);
+    if (!auth.ok) {
+      return NextResponse.json({ error: auth.error }, { status: auth.status });
     }
-
-    if (!["admin", "moderator"].includes(session.user.role)) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    }
+    // Fresh DB identity (role/ban re-checked by requireStaff).
+    const session = { user: { id: auth.user.id, role: auth.user.role } };
 
     const body = await req.json();
     const {

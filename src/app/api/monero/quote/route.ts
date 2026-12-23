@@ -1,3 +1,4 @@
+import { getClientIp } from "@/lib/client-ip";
 import { NextResponse } from "next/server";
 import { resolveMoneroPricing } from "@/lib/monero";
 import { renderMoneroQrDataUri } from "@/lib/moneroQr";
@@ -6,9 +7,7 @@ import { rateLimitLegacy } from "@/lib/rateLimit";
 export const dynamic = "force-dynamic";
 
 function clientKey(req: Request): string {
-  const forwarded = req.headers.get("x-forwarded-for");
-  const ip = forwarded?.split(",")[0]?.trim() || req.headers.get("x-real-ip") || "anon";
-  return `monero_quote_${ip}`;
+  return `monero_quote_${getClientIp(req)}`;
 }
 
 /**

@@ -421,7 +421,11 @@ export async function GET(
   // Content-rating read policy: same helper the post page uses. Gated posts
   // fall back to the neutral card (no media, no title).
   const access = await resolveContentAccess(request);
-  const readable = canReadRating(access, post.contentRating);
+  const normalizedRating = normalizeContentRating(post.contentRating);
+  // Sketchy/unsafe posts never get their media in an OG card (they are
+  // noindex/blurred for anonymous visitors); only safe posts do.
+  const readable =
+    normalizedRating === "safe" && canReadRating(access, normalizedRating);
 
   if (!readable) {
     return new ImageResponse(

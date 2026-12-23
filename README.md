@@ -20,7 +20,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-7.1.0-blue?style=flat-square" alt="Version" />
+  <img src="https://img.shields.io/badge/version-7.1.1-blue?style=flat-square" alt="Version" />
   <img src="https://img.shields.io/badge/node-%3E%3D22.23.4-brightgreen?style=flat-square" alt="Node.js" />
   <img src="https://img.shields.io/badge/license-PolyForm%20Strict-blue?style=flat-square" alt="License" />
   <img src="https://img.shields.io/badge/next.js-16-black?style=flat-square" alt="Next.js" />

@@ -1,23 +1,13 @@
 "use client";
 import { useState, useEffect, useMemo, createContext, useContext, useSyncExternalStore } from "react";
-import Image from "next/image";
 import Link from "next/link";
 import clsx from "clsx";
-import {
-  Bookmark,
-  Clock,
-  Heart,
-  Loader2,
-  MessageSquare,
-  Play,
-  Tag,
-  Upload,
-} from "lucide-react";
+import { Clock } from "lucide-react";
 import { getImageUrlWithCacheBuster } from "@/lib/utils";
-import { postCommentPath } from "@/lib/comment-permalink";
 import { PremiumAvatar } from "@/components/PremiumAvatar";
 import { PremiumUsername } from "@/components/PremiumUsername";
 import { ProfileHeaderBackdrop } from "@/app/account/components/ProfileHeaderBackdrop";
+import { RecentActivityItems } from "@/app/account/components/RecentActivity";
 import {
   DEFAULT_PROFILE_THEME,
   getHeaderTextClasses,
@@ -163,159 +153,6 @@ interface ActivityItem {
   content?: string;
 }
 
-/* ────────────────────────────────────────────────────────────────────────
- * Recent activity presentation
- *
- * The activity API returns `comment`, `post` (uploads) and `like` entries;
- * `favorite` and `tag` are mapped too so older/newer payloads never render
- * an unlabelled row. Everything here is plain presentation: no fetching.
- * ──────────────────────────────────────────────────────────────────────── */
-
-const ACTIVITY_KIND: Record<
-  ActivityItem["type"],
-  { label: string; Icon: typeof Heart }
-> = {
-  comment: { label: "Commented", Icon: MessageSquare },
-  like: { label: "Liked", Icon: Heart },
-  favorite: { label: "Favourited", Icon: Bookmark },
-  upload: { label: "Uploaded", Icon: Upload },
-  post: { label: "Uploaded", Icon: Upload },
-  tag: { label: "Tagged", Icon: Tag },
-};
-
-/** Same emerald/amber/rose vocabulary the pools use for content ratings. */
-const ACTIVITY_RATING_ACCENT = {
-  safe: { dot: "bg-emerald-500", ring: "ring-emerald-500/30" },
-  sketchy: { dot: "bg-amber-500", ring: "ring-amber-500/40" },
-  unsafe: { dot: "bg-rose-500", ring: "ring-rose-500/40" },
-} as const;
-
-function activityRatingAccent(rating?: string) {
-  if (rating === "sketchy") return ACTIVITY_RATING_ACCENT.sketchy;
-  if (rating === "unsafe") return ACTIVITY_RATING_ACCENT.unsafe;
-  return ACTIVITY_RATING_ACCENT.safe;
-}
-
-const ACTIVITY_MONTHS = [
-  "Jan", "Feb", "Mar", "Apr", "May", "Jun",
-  "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-];
-
-/** Stable day bucket in the viewer's local timezone. */
-function activityDayKey(date: Date): string {
-  return `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
-}
-
-/** "Today" / "Yesterday" / "5 Dec 2026" for the day separators. */
-function activityDayLabel(date: Date): string {
-  const now = new Date();
-  const todayStart = new Date(
-    now.getFullYear(),
-    now.getMonth(),
-    now.getDate(),
-  ).getTime();
-  const dayStart = new Date(
-    date.getFullYear(),
-    date.getMonth(),
-    date.getDate(),
-  ).getTime();
-  const diffDays = Math.round((todayStart - dayStart) / 86400000);
-  if (diffDays === 0) return "Today";
-  if (diffDays === 1) return "Yesterday";
-  return `${date.getDate()} ${ACTIVITY_MONTHS[date.getMonth()]} ${date.getFullYear()}`;
-}
-
-interface ActivityDayGroup {
-  key: string;
-  label: string;
-  items: ActivityItem[];
-}
-
-/** Buckets the already date-sorted feed into local calendar days. */
-function groupActivitiesByDay(items: ActivityItem[]): ActivityDayGroup[] {
-  const groups: ActivityDayGroup[] = [];
-  for (const item of items) {
-    const date = new Date(item.date);
-    const valid = !Number.isNaN(date.getTime());
-    const key = valid ? activityDayKey(date) : "unknown";
-    let group = groups.find((entry) => entry.key === key);
-    if (!group) {
-      group = {
-        key,
-        label: valid ? activityDayLabel(date) : "Earlier",
-        items: [],
-      };
-      groups.push(group);
-    }
-    group.items.push(item);
-  }
-  return groups;
-}
-
-function pluralizeAgo(count: number, unit: string): string {
-  return `${count} ${unit}${count === 1 ? "" : "s"} ago`;
-}
-
-/** "just now" / "12 minutes ago" / "2 days ago" / "3 weeks ago" … */
-function formatActivityRelativeTime(
-  iso: string,
-  now: number = Date.now(),
-): string {
-  const time = new Date(iso).getTime();
-  if (Number.isNaN(time)) return "";
-  const seconds = Math.max(0, Math.floor((now - time) / 1000));
-  if (seconds < 60) return "just now";
-  const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return pluralizeAgo(minutes, "minute");
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return pluralizeAgo(hours, "hour");
-  const days = Math.floor(hours / 24);
-  if (days < 7) return pluralizeAgo(days, "day");
-  const weeks = Math.floor(days / 7);
-  if (days < 30) return pluralizeAgo(weeks, "week");
-  const months = Math.floor(days / 30);
-  if (days < 365) return pluralizeAgo(months, "month");
-  return pluralizeAgo(Math.floor(days / 365), "year");
-}
-
-/** Absolute date for the `title` tooltip; "" when the date is unusable. */
-function formatActivityAbsoluteTime(iso: string): string {
-  const date = new Date(iso);
-  return Number.isNaN(date.getTime()) ? "" : date.toLocaleString();
-}
-
-/**
- * Comment excerpt as plain text: GIF markers and HTML are stripped, never
- * rendered. React escapes the result, so no markup can leak through.
- *
- * Entities are decoded in a single pass. Chaining `.replace("&amp;", "&")`
- * into `.replace("&lt;", "<")` would re-interpret an escaped entity and turn
- * `&amp;lt;` into a real `<`.
- */
-const ACTIVITY_ENTITIES: Record<string, string> = {
-  amp: "&",
-  lt: "<",
-  gt: ">",
-  quot: '"',
-  nbsp: " ",
-  "#39": "'",
-  "#039": "'",
-};
-
-function plainActivityExcerpt(text?: string): string {
-  if (!text) return "";
-  return text
-    .replace(/\[GIF:[^\]]*\]/gi, "[GIF]")
-    .replace(/<[^>]*>/g, " ")
-    .replace(
-      /&(amp|lt|gt|quot|nbsp|#0?39);/gi,
-      (entity: string, name: string) =>
-        ACTIVITY_ENTITIES[name.toLowerCase()] ?? entity,
-    )
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
 interface UserData {
   username: string;
   joinDate: string;
@@ -450,7 +287,6 @@ export function UserProfile({
   const {
     ratings: contentRatings,
     ready: ratingsReady,
-    isBlurred: isRatingBlurredFor,
   } = useContentRatingFilter();
   // The activity endpoint historically takes a single level ("show up to
   // this"), so the most permissive selected rating is sent. The authoritative
@@ -500,7 +336,10 @@ export function UserProfile({
   );
   const uploadsGrid =
     visibleUploads.length > 0 ? (
-      <InitialPostsGrid posts={visibleUploads} />
+      <InitialPostsGrid
+        posts={visibleUploads}
+        blurRestricted={!session?.user}
+      />
     ) : null;
 
   useEffect(() => {
@@ -1262,7 +1101,7 @@ export function UserProfile({
         </section>
       ) : null}
 
-      {/* Recent Activity — day-grouped timeline of uploads, comments and likes */}
+      {/* Recent Activity — flat list of uploads, comments and likes (same list as /account) */}
       <section
         aria-labelledby="recent-activity-heading"
         className="p-6 rounded-2xl backdrop-blur-sm bg-white/50 dark:bg-zinc-900/50 border border-zinc-200 dark:border-zinc-800"
@@ -1299,171 +1138,7 @@ export function UserProfile({
             </p>
           </div>
         ) : (
-          <div className="space-y-6">
-            {groupActivitiesByDay(filteredActivities).map((group) => (
-              <div key={group.key}>
-                {/* Day separator */}
-                <div className="mb-3 flex items-center gap-3">
-                  <span className="text-[10px] font-semibold tracking-wider text-gray-500 uppercase dark:text-gray-400">
-                    {group.label}
-                  </span>
-                  <span
-                    className="h-px flex-1 bg-zinc-200 dark:bg-zinc-800"
-                    aria-hidden="true"
-                  />
-                </div>
-
-                {/* Timeline: thin rail with one dot per entry */}
-                <div className="relative">
-                  <span
-                    className="absolute top-2 bottom-2 left-[11px] w-px bg-zinc-200 dark:bg-zinc-800"
-                    aria-hidden="true"
-                  />
-                  <ol className="space-y-3">
-                    {group.items.map((activity) => {
-                      const kind =
-                        ACTIVITY_KIND[activity.type] ?? ACTIVITY_KIND.post;
-                      const accent = activityRatingAccent(
-                        activity.post?.contentRating,
-                      );
-                      const postHref =
-                        // Comment entries deep-link to the anchor, so the
-                        // profile timeline lands on the exact comment instead
-                        // of the top of the post page.
-                        postCommentPath({
-                          postId: activity.post.id || activity.post.numericId,
-                          commentId:
-                            activity.type === "comment" ? activity.id : null,
-                        }) ??
-                        `/post/${activity.post.id || activity.post.numericId}`;
-                      const postTitle =
-                        activity.post.title || "Untitled post";
-                      const excerpt =
-                        activity.type === "comment"
-                          ? plainActivityExcerpt(activity.content)
-                          : "";
-                      const KindIcon = kind.Icon;
-                      // Media whose rating is not (or no longer) part of the
-                      // filter stays blurred and is never revealed by hover.
-                      const ratingBlurred = isRatingBlurredFor(
-                        activity.post?.contentRating,
-                      );
-
-                      return (
-                        <li key={activity.id} className="relative pl-8">
-                          <span
-                            className={clsx(
-                              "absolute top-5 left-2 h-1.5 w-1.5 rounded-full ring-4 ring-white/80 dark:ring-zinc-950",
-                              accent.dot,
-                            )}
-                            aria-hidden="true"
-                          />
-                          <article className="rounded-xl border border-zinc-200/80 bg-white/60 p-3 backdrop-blur-sm transition-colors hover:border-zinc-300 dark:border-zinc-800 dark:bg-zinc-950/30 dark:hover:border-zinc-700">
-                            <div className="flex gap-3">
-                              {/* Thumbnail with the rating colour accent */}
-                              <Link
-                                href={postHref}
-                                aria-label={`Open ${postTitle}`}
-                                className={clsx(
-                                  "group relative h-16 w-16 shrink-0 overflow-hidden rounded-lg bg-zinc-100 ring-2 sm:h-20 sm:w-20 dark:bg-zinc-800",
-                                  accent.ring,
-                                )}
-                              >
-                                {activity.post.imageUrl ? (
-                                  <Image
-                                    src={getImageUrlWithCacheBuster(
-                                      activity.post.imageUrl,
-                                    )}
-                                    alt=""
-                                    width={80}
-                                    height={80}
-                                    sizes="80px"
-                                    className={clsx(
-                                      "h-full w-full object-cover transition-all duration-200",
-                                      activity.post.nsfw &&
-                                        !ratingBlurred &&
-                                        "blur-md group-hover:blur-none",
-                                      ratingBlurred && "blur-md",
-                                    )}
-                                  />
-                                ) : (
-                                  <span className="flex h-full w-full items-center justify-center">
-                                    <KindIcon
-                                      className="h-5 w-5 text-gray-400"
-                                      aria-hidden="true"
-                                    />
-                                  </span>
-                                )}
-                                {activity.post.type === "video" && (
-                                  <span className="absolute right-1 bottom-1 flex h-4 w-4 items-center justify-center rounded-full bg-black/60">
-                                    <Play
-                                      className="h-2.5 w-2.5 fill-white text-white"
-                                      aria-hidden="true"
-                                    />
-                                  </span>
-                                )}
-                                {activity.post.type === "gif" && (
-                                  <span className="absolute right-1 bottom-1 rounded bg-black/60 px-1 text-[8px] font-bold text-white">
-                                    GIF
-                                  </span>
-                                )}
-                                {activity.post.nsfw && (
-                                  <span className="absolute inset-0 flex items-center justify-center bg-black/40 transition-opacity group-hover:opacity-0">
-                                    <span className="rounded bg-red-500/80 px-1.5 py-0.5 text-[10px] font-bold text-white">
-                                      NSFW
-                                    </span>
-                                  </span>
-                                )}
-                              </Link>
-
-                              {/* What happened, on which post, when */}
-                              <div className="min-w-0 flex-1">
-                                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[10px] font-semibold tracking-wider text-gray-500 uppercase dark:text-gray-400">
-                                  <span className="flex items-center gap-1.5">
-                                    <KindIcon
-                                      className="h-3 w-3"
-                                      aria-hidden="true"
-                                    />
-                                    {kind.label}
-                                  </span>
-                                  <span
-                                    className="text-gray-300 dark:text-gray-600"
-                                    aria-hidden="true"
-                                  >
-                                    ·
-                                  </span>
-                                  <time
-                                    dateTime={activity.date}
-                                    title={formatActivityAbsoluteTime(
-                                      activity.date,
-                                    )}
-                                    className="font-medium tracking-normal text-gray-500 normal-case dark:text-gray-400"
-                                  >
-                                    {formatActivityRelativeTime(activity.date)}
-                                  </time>
-                                </div>
-                                <Link
-                                  href={postHref}
-                                  className="mt-1 block truncate text-sm font-medium text-gray-800 transition-colors hover:text-purple-600 dark:text-gray-200 dark:hover:text-purple-400"
-                                >
-                                  {postTitle}
-                                </Link>
-                                {excerpt && (
-                                  <p className="mt-1 line-clamp-2 text-xs break-words text-gray-600 dark:text-gray-400">
-                                    {excerpt}
-                                  </p>
-                                )}
-                              </div>
-                            </div>
-                          </article>
-                        </li>
-                      );
-                    })}
-                  </ol>
-                </div>
-              </div>
-            ))}
-          </div>
+          <RecentActivityItems activities={filteredActivities} />
         )}
       </section>
     </div>

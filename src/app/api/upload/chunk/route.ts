@@ -9,7 +9,8 @@ import {
   MAX_UPLOAD_SIZE,
   checkStorageQuota,
 } from "@/lib/storage-quota";
-import { rateLimit } from "@/lib/rateLimit";
+import { rateLimitLegacy } from "@/lib/rateLimit";
+import { getClientIp } from "@/lib/client-ip";
 import dbConnect from "@/lib/db/mongodb";
 import { getUploaderTier } from "@/lib/upload";
 import {
@@ -135,15 +136,14 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    const rateLimitResult = await rateLimit({
-      request,
-      limit: 240,
-      window: 60 * 1000,
-      message: "Too many chunk uploads. Please slow down.",
-    });
-    if (!rateLimitResult.success) {
+    const throttled = rateLimitLegacy(
+      `chunk_upload_${access.userId}_${getClientIp(request)}`,
+      240,
+      60,
+    );
+    if (throttled) {
       return NextResponse.json(
-        { error: rateLimitResult.message },
+        { error: "Too many chunk uploads. Please slow down." },
         { status: 429 },
       );
     }
@@ -334,8 +334,11 @@ export async function POST(request: NextRequest) {
           400,
         );
       }
+      // Ownership check: a session id is never a capability. Foreign/mismatched
+      // sessions answer 404 so the response cannot be used as an existence
+      // oracle for another user's upload.
       if (existing.ownerId !== undefined && existing.ownerId !== userId) {
-        throw new ChunkRejection("Upload session belongs to another user", 403);
+        throw new ChunkRejection("Upload session not found", 404);
       }
 
       // Cumulative accounting: sum of all accepted chunk sizes. Re-sending
@@ -425,6 +428,18 @@ export async function GET(request: NextRequest) {
 
     const userId = access.userId as string;
 
+    const statusThrottled = rateLimitLegacy(
+      `chunk_status_${userId}_${getClientIp(request)}`,
+      120,
+      60,
+    );
+    if (statusThrottled) {
+      return NextResponse.json(
+        { error: "Too many chunk status requests. Please slow down." },
+        { status: 429 },
+      );
+    }
+
     // Extract URL parameters
     const { searchParams } = new URL(request.url);
     const fileId = searchParams.get("fileId");
@@ -468,6 +483,12 @@ export async function GET(request: NextRequest) {
     let totalFileSize = 0;
     try {
       const meta = await readSessionMeta(userChunkDir);
+      if (meta.ownerId !== undefined && meta.ownerId !== userId) {
+        return NextResponse.json(
+          { error: "Upload session not found" },
+          { status: 404 },
+        );
+      }
       totalChunks = meta.totalChunks || 0;
       bytesReceived = meta.bytesReceived || 0;
       totalFileSize = meta.totalFileSize || 0;

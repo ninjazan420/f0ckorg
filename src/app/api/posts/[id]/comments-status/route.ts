@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
+import { requireStaff } from "@/lib/auth";
 import dbConnect from "@/lib/db/mongodb";
 import Post from "@/models/Post";
 import ModLog from "@/models/ModLog";
@@ -11,12 +10,11 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
-    const session = await getServerSession(authOptions);
-
-    // Only moderators and admins are allowed to disable comments
-    if (!session?.user || !["moderator", "admin"].includes(session.user.role)) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
+    const auth = await requireStaff(["admin", "moderator"]);
+    if (!auth.ok) {
+      return NextResponse.json({ error: auth.error }, { status: auth.status });
     }
+    const session = { user: { id: auth.user.id, role: auth.user.role } };
 
     const postId = (await params).id;
     const { disabled, reason } = await request.json();

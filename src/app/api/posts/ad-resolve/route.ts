@@ -1,3 +1,4 @@
+import { getClientIp } from "@/lib/client-ip";
 import { NextRequest, NextResponse } from "next/server";
 import dbConnect from "@/lib/db/mongodb";
 import Post from "@/models/Post";
@@ -9,7 +10,7 @@ import { guardRestrictedContentFor, resolveContentAccess } from "@/lib/content-a
 
 export async function GET(req: NextRequest) {
   try {
-    const ip = req.headers.get("x-forwarded-for") || "anonymous";
+    const ip = getClientIp(req);
     const rateLimitResult = rateLimitLegacy(`ad_resolve_${ip}`, 30, 60);
     if (rateLimitResult) {
       return rateLimitResult;

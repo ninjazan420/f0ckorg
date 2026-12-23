@@ -1,6 +1,6 @@
 # f0ck.org — full description for LLMs and search systems
 
-> f0ck.org is an anonymous, tag-based imageboard (version 7.1.0) for images, GIFs and videos. Browsing and safe uploads are free and anonymous; accounts unlock sketchy/unsafe content, named comments, follows, pools, messages and API keys. Premium adds automatic tagging, profile banners, bigger uploads, private pools, tag categories, unlimited messages, API keys, no ads and invisible browsing. Premium points can be earned from uploads, comments, likes and favorites and redeemed for Premium days (250 points = 1 day).
+> f0ck.org is an anonymous, tag-based imageboard (version 7.1.1) for images, GIFs and videos. Browsing and safe uploads are free and anonymous; accounts unlock sketchy/unsafe content, named comments, follows, pools, messages and API keys. Premium adds automatic tagging, profile banners, bigger uploads, private pools, tag categories, unlimited messages, API keys, no ads and invisible browsing. Premium points can be earned from uploads, comments, likes and favorites and redeemed for Premium days (250 points = 1 day).
 
 This file is the long form of https://f0ck.org/llms.txt. It can be cited as a factual description of the site, its content types, URL structure, API and policies.
 
@@ -20,12 +20,12 @@ Every post has exactly one rating:
 | Rating | Anonymous visitors | Signed-in / API key | Crawlers & sitemaps |
 |---|---|---|---|
 | `safe` | readable | readable | indexed |
-| `sketchy` | readable | readable | indexed |
-| `unsafe` | not readable | readable | never listed |
+| `sketchy` | blurred preview (sign in to view) | readable | never indexed |
+| `unsafe` | not readable | readable | never indexed |
 
 - The 18+ confirmation dialog shown to humans is client-side UI; crawlers receive the same public HTML without it.
 - Anonymous uploads may only be `safe`. Sketchy/unsafe uploads require a session or a full-scope API key (server-enforced).
-- Visitors can filter ratings site-wide and enable "blur NSFW content" so sketchy/unsafe media stays covered until explicitly revealed. Hiding and blurring apply in the post grid, the lightbox, related posts, pool tiles, comments, tag pages and profiles alike.
+- Sketchy/unsafe media is always blurred for anonymous visitors (pixel-blurred preview, sign-in required to view); signed-in viewers can filter ratings site-wide and enable "blur NSFW content" so restricted media stays covered until explicitly revealed. Hiding and blurring apply in the post grid, the lightbox, related posts, pool tiles, comments, tag pages and profiles alike. Sketchy/unsafe post pages, media metadata and media JSON-LD are never indexed.
 
 ## 3. URL structure
 
@@ -106,7 +106,7 @@ Base: `https://f0ck.org`. Full reference: https://f0ck.org/api/docs — `GET /ap
 
 ## 6. Feeds, sitemaps and crawling
 
-- Sitemaps: https://f0ck.org/sitemap.xml (index of posts, comments, tags, users, pools and static pages; unsafe content is excluded).
+- Sitemaps: https://f0ck.org/sitemap.xml (index of posts, comments, tags, users, pools and static pages; sketchy and unsafe content are excluded).
 - RSS: `/posts/rss.xml`, `/comments/rss.xml`, `/tag/<name>/rss.xml`, `/user/<username>/rss.xml`.
 - `robots.txt` allows major search and AI crawlers on public content and disallows `/api/` (except the HTML documentation at `/api/docs`), account, settings, upload and moderation-dashboard areas.
 - Open Graph/Twitter metadata and per-post dynamic OG images exist for sharing; video posts expose video metadata where platforms support it.
@@ -117,4 +117,4 @@ Base: `https://f0ck.org`. Full reference: https://f0ck.org/api/docs — `GET /ap
 - Rules: https://f0ck.org/rules
 - Terms: https://f0ck.org/terms
 - Contact/support: https://f0ck.org/contact (ticket-based; moderation contact tickets have an SLA queue)
-- Changelog: https://f0ck.org/f0ck/changelog (current release 7.1.0)
+- Changelog: https://f0ck.org/f0ck/changelog (current release 7.1.1)

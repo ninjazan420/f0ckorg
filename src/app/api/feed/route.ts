@@ -1,3 +1,4 @@
+import { getClientIp } from "@/lib/client-ip";
 import dbConnect from "@/lib/db/mongodb";
 import Post from "@/models/Post";
 import { NextRequest, NextResponse } from "next/server";
@@ -133,7 +134,7 @@ export async function GET(req: Request) {
     const isModeratorOrAdmin =
       !!session?.user?.role && ["admin", "moderator"].includes(session.user.role);
     const ownUserId = session?.user?.id || null;
-    const ip = req.headers.get("x-forwarded-for") || "anonymous";
+    const ip = getClientIp(req);
     const rateLimitResult = rateLimitLegacy(`fetch_feed_${ip}`, 50, 60); // 50 requests per minute
     if (rateLimitResult) {
       return rateLimitResult;

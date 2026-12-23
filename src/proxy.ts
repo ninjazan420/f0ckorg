@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { getToken } from "next-auth/jwt";
+import { checkCsrf } from "@/lib/csrf";
+import { shouldUseSecureCookies } from "@/lib/auth-cookie-policy";
+import { getPublicOrigin } from "@/lib/public-url";
 
 // Protected paths that require authentication
 const PROTECTED_PATHS = [
@@ -74,8 +77,43 @@ export async function proxy(request: NextRequest) {
   // Forward x-forwarded-proto header for Cloudflare
   const proto = request.headers.get("x-forwarded-proto");
 
-  // CORS für API-Routen konfigurieren
+  // Zentraler CSRF-Schutz für alle cookie-authentifizierten API-Mutationen:
+  // Origin (Fallback Referer) muss zur eigenen Origin passen, sonst 403.
+  // X-API-Key-Requests sind ausgenommen (kein Ambient-Cookie).
   if (path.startsWith("/api/")) {
+    const allowedOrigins = [
+      process.env.NEXTAUTH_URL,
+      process.env.AUTH_URL,
+      process.env.NEXT_PUBLIC_BASE_URL,
+      process.env.ALLOWED_ORIGIN,
+      process.env.NODE_ENV === "production" ? "https://f0ck.org" : null,
+      process.env.NODE_ENV === "production" ? "https://www.f0ck.org" : null,
+      ...(process.env.ALLOWED_ORIGINS || "")
+        .split(",")
+        .map((value) => value.trim())
+        .filter(Boolean),
+    ];
+    const csrf = checkCsrf({
+      method: request.method,
+      path,
+      cookieHeader: request.headers.get("cookie"),
+      apiKeyHeader: request.headers.get("x-api-key"),
+      originHeader: request.headers.get("origin"),
+      refererHeader: request.headers.get("referer"),
+      hostHeader: request.headers.get("host"),
+      forwardedHostHeader: request.headers.get("x-forwarded-host"),
+      forwardedProtoHeader:
+        request.headers.get("x-forwarded-proto") ||
+        request.nextUrl.protocol.replace(/:$/, ""),
+      trustedOrigins: allowedOrigins,
+    });
+    if (!csrf.allowed) {
+      return NextResponse.json(
+        { error: "Invalid request origin" },
+        { status: 403 },
+      );
+    }
+
     const response = NextResponse.next();
     if (proto) {
       response.headers.set("x-forwarded-proto", proto);
@@ -120,8 +158,7 @@ export async function proxy(request: NextRequest) {
   console.log(`Checking auth for path: ${path}`);
 
   try {
-    const useSecureCookies =
-      process.env.NEXTAUTH_URL?.startsWith("https://") ?? false;
+    const useSecureCookies = shouldUseSecureCookies();
     const token = await getToken({
       req: request,
       secret: process.env.NEXTAUTH_SECRET,
@@ -131,7 +168,7 @@ export async function proxy(request: NextRequest) {
     // Wenn kein Token vorhanden ist, zur Login-Seite umleiten
     if (!token) {
       console.log(`No auth token, redirecting to login`);
-      const loginUrl = new URL("/login", request.url);
+      const loginUrl = new URL("/login", getPublicOrigin());
       loginUrl.searchParams.set("callbackUrl", path);
       return NextResponse.redirect(loginUrl);
     }
@@ -139,7 +176,7 @@ export async function proxy(request: NextRequest) {
     // Rollenprüfung für Admin-Bereiche
     if (isAdminPath && token.role !== "admin") {
       console.log(`User is not an admin, access denied to: ${path}`);
-      return NextResponse.redirect(new URL("/", request.url));
+      return NextResponse.redirect(new URL("/", getPublicOrigin()));
     }
 
     // Rollenprüfung für Moderator-Bereiche
@@ -150,7 +187,7 @@ export async function proxy(request: NextRequest) {
       console.log(
         `User is not a moderator or admin, access denied to: ${path}`,
       );
-      return NextResponse.redirect(new URL("/", request.url));
+      return NextResponse.redirect(new URL("/", getPublicOrigin()));
     }
 
     console.log(`User authenticated, proceeding to: ${path}`);
@@ -202,7 +239,7 @@ export async function proxy(request: NextRequest) {
     console.error(
       `Error checking auth token: ${error instanceof Error ? error.message : "Unknown error"}`,
     );
-    const loginUrl = new URL("/login", request.url);
+    const loginUrl = new URL("/login", getPublicOrigin());
     loginUrl.searchParams.set("callbackUrl", path);
     loginUrl.searchParams.set("error", "AuthCheckError");
     return NextResponse.redirect(loginUrl);

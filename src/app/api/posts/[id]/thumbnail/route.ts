@@ -4,6 +4,8 @@ import Post from "@/models/Post";
 import mongoose from "mongoose";
 import { guardRestrictedContentFor, resolveContentAccess } from "@/lib/content-access";
 import { rateLimitLegacy } from "@/lib/rateLimit";
+import { getPublicOrigin } from "@/lib/public-url";
+import { getClientIp } from "@/lib/client-ip";
 
 export async function GET(
   request: Request,
@@ -11,9 +13,7 @@ export async function GET(
 ) {
   try {
     const throttle = rateLimitLegacy(
-      `fetch_thumbnail_${
-        request.headers.get("x-forwarded-for") || "anonymous"
-      }`,
+      `fetch_thumbnail_${getClientIp(request)}`,
       120,
       60,
     );
@@ -45,15 +45,15 @@ export async function GET(
 
     if (!post || !post.thumbnailUrl) {
       return NextResponse.redirect(
-        new URL("/images/placeholder.jpg", request.url),
+        new URL("/images/placeholder.jpg", getPublicOrigin()),
       );
     }
 
-    return NextResponse.redirect(new URL(post.thumbnailUrl, request.url));
+    return NextResponse.redirect(new URL(post.thumbnailUrl, getPublicOrigin()));
   } catch (error) {
     console.error("Error redirecting to thumbnail:", error);
     return NextResponse.redirect(
-      new URL("/images/placeholder.jpg", request.url),
+      new URL("/images/placeholder.jpg", getPublicOrigin()),
     );
   }
 }

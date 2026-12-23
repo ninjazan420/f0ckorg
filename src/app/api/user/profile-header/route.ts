@@ -1,3 +1,4 @@
+import { getClientIp } from "@/lib/client-ip";
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth/next";
 import { revalidatePath } from "next/cache";
@@ -131,7 +132,7 @@ export async function POST(req: NextRequest) {
     }
     const userId = session.user.id;
 
-    const ip = req.headers.get("x-forwarded-for") || "anonymous";
+    const ip = getClientIp(req);
     const limited = rateLimitLegacy(`profile_header_upload_${userId}_${ip}`, 5, 60);
     if (limited) return limited;
 
@@ -312,7 +313,7 @@ export async function DELETE(req: NextRequest) {
     }
     const userId = session.user.id;
 
-    const ip = req.headers.get("x-forwarded-for") || "anonymous";
+    const ip = getClientIp(req);
     const limited = rateLimitLegacy(`profile_header_delete_${userId}_${ip}`, 3, 60);
     if (limited) return limited;
 

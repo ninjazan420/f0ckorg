@@ -1,3 +1,4 @@
+import { getClientIp } from "@/lib/client-ip";
 import { NextRequest, NextResponse } from "next/server";
 import dbConnect from "@/lib/db/mongodb";
 import Tag from "@/models/Tag";
@@ -14,7 +15,7 @@ const MAX_SUGGESTIONS = 10;
 
 export async function GET(request: NextRequest) {
   try {
-    const ip = request.headers.get("x-forwarded-for") || "anonymous";
+    const ip = getClientIp(request);
     const rateLimitKey = `tag_suggest_${ip}`;
     const rateLimitResult = rateLimitLegacy(rateLimitKey, 20, 60);
     if (rateLimitResult) {

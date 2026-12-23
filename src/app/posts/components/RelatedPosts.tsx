@@ -493,6 +493,14 @@ export async function RelatedPosts({
 
   if (result.status !== "ok" || result.posts.length === 0) return null;
 
+  // Anonymous visitors (and crawlers) get the pixel-blurred preview URL for
+  // restricted posts instead of the raw media URL in the server HTML.
+  const viewerAuthenticated = access.authenticated;
+  const cardThumbnailSrc = (post: { id: string; thumbnailUrl: string; imageUrl: string; contentRating: string }) =>
+    !viewerAuthenticated && post.contentRating !== "safe"
+      ? `/api/preview/${encodeURIComponent(String(post.id))}`
+      : post.thumbnailUrl || post.imageUrl;
+
   if (variant === "sidebar") {
     const sidebarHeadingId = "related-posts-sidebar-heading";
     return (
@@ -510,7 +518,7 @@ export async function RelatedPosts({
         </h3>
         <ContentRatingGate className="grid grid-cols-2 gap-2">
           {result.posts.slice(0, SIDEBAR_RELATED_LIMIT).map((post) => {
-            const thumbnailSrc = post.thumbnailUrl || post.imageUrl;
+            const thumbnailSrc = cardThumbnailSrc(post);
             return (
               <a
                 key={post.id}
@@ -577,7 +585,7 @@ export async function RelatedPosts({
       </h2>
       <ContentRatingGate className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 auto-rows-fr gap-2">
         {result.posts.map((post) => {
-          const thumbnailSrc = post.thumbnailUrl || post.imageUrl;
+          const thumbnailSrc = cardThumbnailSrc(post);
           return (
             <div
               key={post.id}

@@ -76,7 +76,11 @@ export function TagDetail({
   // after mount (no hydration mismatch).
   const { hiddenTags, isHidden, add, remove } = useTagBlacklist();
   // Site-wide content-rating filter (device-local, only known after mount).
-  const { ready: ratingsReady, isVisible } = useContentRatingFilter();
+  const {
+    ready: ratingsReady,
+    isVisible,
+    isBlurred,
+  } = useContentRatingFilter();
   const [mounted, setMounted] = useState(false);
   // Optimistic override so the button flips on click instead of waiting for
   // the list state to round-trip.
@@ -308,7 +312,10 @@ export function TagDetail({
           </div>
           <ul className="mt-3 grid grid-cols-3 gap-2">
             {visibleTopPosts.map((post) => {
-              const thumbnail = post.thumbnailUrl || post.imageUrl;
+              const blurred = isBlurred(post.contentRating);
+              const thumbnail = blurred
+                ? `/api/preview/${encodeURIComponent(String(post.id))}`
+                : post.thumbnailUrl || post.imageUrl;
               return (
                 <li key={post.id} className="min-w-0">
                   <Link
@@ -324,7 +331,9 @@ export function TagDetail({
                           alt={post.title}
                           loading="lazy"
                           decoding="async"
-                          className="h-full w-full object-cover transition-opacity group-hover:opacity-80"
+                          className={`h-full w-full object-cover transition-opacity group-hover:opacity-80${
+                            blurred ? " blur-md scale-105" : ""
+                          }`}
                         />
                       ) : (
                         <span className="flex h-full w-full items-center justify-center text-[9px] text-zinc-500 dark:text-zinc-400">

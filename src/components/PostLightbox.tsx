@@ -250,11 +250,17 @@ export function PostLightbox({
   const ratingRestricted = ratingFilteredOut || ratingBlurredBySetting;
   // A restricted post is only shown after a click on its cover - never on
   // hover, never automatically after mount or navigation. The media element is
-  // not rendered at all while covered (no CSS-blur bypass).
+  // not rendered at all while covered (no CSS-blur bypass). Anonymous visitors
+  // can never reveal sketchy/unsafe media before signing in.
   const revealKey = `${currentPostId ?? ""}:${contentRatings.join(",")}:${
     blurRestricted ? "blur" : "plain"
   }`;
-  const mediaHidden = ratingRestricted && revealedKey !== revealKey;
+  const anonymousRestricted =
+    !session?.user &&
+    !!currentPost?.contentRating &&
+    currentPost.contentRating !== "safe";
+  const mediaHidden =
+    ratingRestricted && (revealedKey !== revealKey || anonymousRestricted);
   // A gallery that was opened with neighbour ids (the post page) continues
   // beyond its own list; a self-contained gallery (e.g. a pool) never leaves
   // its own items.
@@ -672,9 +678,18 @@ export function PostLightbox({
     // "inspect element", saving the image or a screenshot handed it over sharp.
     if (mediaHidden) {
       return (
-        <div className="flex h-[38vh] w-full max-w-xl items-center justify-center rounded-xl border border-dashed border-white/15 bg-white/5 sm:h-[46vh]">
-          <span className="text-[11px] uppercase tracking-[0.2em] text-white/40">
-            Media hidden
+        <div className="relative flex h-[38vh] w-full max-w-xl items-center justify-center overflow-hidden rounded-xl border border-dashed border-white/15 bg-white/5 sm:h-[46vh]">
+          {currentPost.id && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={`/api/preview/${encodeURIComponent(String(currentPost.id))}`}
+              alt=""
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover opacity-70 blur-xl"
+            />
+          )}
+          <span className="relative z-10 text-[11px] uppercase tracking-[0.2em] text-white/60">
+            Blurred preview
           </span>
         </div>
       );
@@ -849,40 +864,52 @@ export function PostLightbox({
                   {currentPost.contentRating
                     ? `${currentPost.contentRating.toUpperCase()} `
                     : ""}
-                  {ratingFilteredOut
-                    ? "is hidden by your content filter"
-                    : "is blurred by your blur-NSFW setting"}
+                  {!session?.user
+                    ? "is blurred until you sign in"
+                    : ratingFilteredOut
+                      ? "is hidden by your content filter"
+                      : "is blurred by your blur-NSFW setting"}
                 </span>
                 <p className="max-w-xs text-xs leading-relaxed text-white/75">
-                  {ratingFilteredOut
-                    ? "This rating is switched off in your content settings."
-                    : "“Blur NSFW content” is on. Reveal this one post, or change the setting."}
+                  {!session?.user
+                    ? "Sketchy and unsafe media is blurred for anonymous visitors. Sign in to view this post."
+                    : ratingFilteredOut
+                      ? "This rating is switched off in your content settings."
+                      : "“Blur NSFW content” is on. Reveal this one post, or change the setting."}
                 </p>
                 <div className="flex flex-wrap items-center justify-center gap-2">
-                  <button
-                    type="button"
-                    onPointerDown={(e) => e.stopPropagation()}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setRevealedKey(revealKey);
-                    }}
-                    className="rounded-lg bg-white px-4 py-2 text-sm font-semibold text-black transition-colors hover:bg-zinc-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
-                    aria-label={`Show ${displayName} despite the content rating filter`}
-                  >
-                    Show post
-                  </button>
+                  {session?.user && (
+                    <button
+                      type="button"
+                      onPointerDown={(e) => e.stopPropagation()}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setRevealedKey(revealKey);
+                      }}
+                      className="rounded-lg bg-white px-4 py-2 text-sm font-semibold text-black transition-colors hover:bg-zinc-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                      aria-label={`Show ${displayName} despite the content rating filter`}
+                    >
+                      Show post
+                    </button>
+                  )}
                   <Link
-                    href={session ? "/settings#section-content-filters" : "/login"}
+                    href={
+                      session
+                        ? "/settings#section-content-filters"
+                        : `/login?callbackUrl=${encodeURIComponent(
+                            `/post/${currentPost.id}`,
+                          )}`
+                    }
                     onPointerDown={(e) => e.stopPropagation()}
                     onClick={(e) => e.stopPropagation()}
                     className="rounded-lg border border-white/25 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-white/10"
                   >
-                    {session ? "Content settings" : "Sign in to change"}
+                    {session ? "Content settings" : "Sign in to view"}
                   </Link>
                 </div>
-                {!session && (
+                {!session?.user && (
                   <p className="text-[11px] text-white/60">
-                    Anonymous visitors only see safe posts.{" "}
+                    New to f0ck?{" "}
                     <Link
                       href="/register"
                       onPointerDown={(e) => e.stopPropagation()}

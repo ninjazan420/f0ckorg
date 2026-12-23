@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useSession } from "next-auth/react";
 import type { ContentRating } from "@/app/posts/components/PostsPage";
 import { useSettings } from "@/hooks/useSettings";
 import {
@@ -32,8 +33,14 @@ export function useContentRatingFilter() {
   // The "blur NSFW" behaviour setting is the second half of the rule: the
   // filter decides what is *hidden*, this decides what is *blurred* while it is
   // still on screen. Both are read from the same source everywhere.
+  // Anonymous visitors never get to switch the blur off: sketchy/unsafe media
+  // stays blurred until they sign in. Only an authenticated viewer with
+  // "Blur NSFW content" disabled sees restricted media sharp. While the
+  // session status is unknown (SSR / hydration) we fail closed and blur.
+  const { status: sessionStatus } = useSession();
   const { settings } = useSettings();
-  const blurRestricted = settings.blurNsfw !== false;
+  const authenticated = sessionStatus === "authenticated";
+  const blurRestricted = !authenticated || settings.blurNsfw !== false;
 
   useEffect(() => {
     const sync = () => {
@@ -107,7 +114,8 @@ export function useContentRatingFilter() {
       /** True when every rating is selected - nothing needs a blur. */
       showsAll: ratings.length >= 3,
       blurRestricted,
+      authenticated,
     }),
-    [ratings, ready, update, toggle, blurRestricted],
+    [ratings, ready, update, toggle, blurRestricted, authenticated],
   );
 }

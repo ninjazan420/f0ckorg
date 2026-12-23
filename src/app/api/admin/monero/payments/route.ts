@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getServerSession } from "next-auth/next";
 import mongoose from "mongoose";
-import { authOptions } from "@/lib/auth";
+import { requireStaff } from "@/lib/auth";
 import dbConnect from "@/lib/db/mongodb";
 import User from "@/models/User";
 import MoneroPayment, {
@@ -32,9 +31,9 @@ const VALID_STATUSES: MoneroPaymentStatus[] = [
  */
 export async function GET(req: NextRequest) {
   try {
-    const session = await getServerSession(authOptions);
-    if (!session?.user || !["admin", "moderator"].includes(session.user.role)) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    const auth = await requireStaff(["admin", "moderator"]);
+    if (!auth.ok) {
+      return NextResponse.json({ error: auth.error }, { status: auth.status });
     }
 
     const statusParam = req.nextUrl.searchParams.get("status");
@@ -109,11 +108,12 @@ export async function GET(req: NextRequest) {
  */
 export async function POST(req: NextRequest) {
   try {
-    const session = await getServerSession(authOptions);
-    if (!session?.user || !["admin", "moderator"].includes(session.user.role)) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    const auth = await requireStaff(["admin", "moderator"]);
+    if (!auth.ok) {
+      return NextResponse.json({ error: auth.error }, { status: auth.status });
     }
-    const isAdmin = session.user.role === "admin";
+    const isAdmin = auth.user.role === "admin";
+    const session = { user: { id: auth.user.id, role: auth.user.role } };
 
     const body = await req.json().catch(() => ({}));
     const paymentId = typeof body?.paymentId === "string" ? body.paymentId : "";

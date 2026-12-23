@@ -1,3 +1,4 @@
+import { getClientIp } from "@/lib/client-ip";
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
@@ -38,8 +39,7 @@ export async function POST(req: Request) {
       );
     }
 
-    const forwardedFor = req.headers.get("x-forwarded-for");
-    const ip = forwardedFor ? forwardedFor.split(",")[0].trim() : "anonymous";
+    const ip = getClientIp(req);
     const rateLimitResult = rateLimitLegacy(
       `report_${session.user.id}_${ip}`,
       10,

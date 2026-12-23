@@ -153,10 +153,11 @@ describe("generateVideoObjectJsonLd", () => {
 });
 
 describe("shouldEmitPostMediaJsonLd", () => {
-  it("emits media JSON-LD for every publicly readable rating with a real file", () => {
+  it("emits media JSON-LD only for safe posts with a real file", () => {
     expect(shouldEmitPostMediaJsonLd("safe", "/uploads/original/1.jpg")).toBe(true);
-    // `sketchy` is publicly readable since 6.1.0, so its media is indexable.
-    expect(shouldEmitPostMediaJsonLd("sketchy", "/uploads/original/1.jpg")).toBe(true);
+    // Sketchy posts are blurred for anonymous visitors and excluded from
+    // search/image indexing (noindex, removed from sitemaps).
+    expect(shouldEmitPostMediaJsonLd("sketchy", "/uploads/original/1.jpg")).toBe(false);
     expect(shouldEmitPostMediaJsonLd("unsafe", "/uploads/original/1.jpg")).toBe(false);
     expect(shouldEmitPostMediaJsonLd("safe", "")).toBe(false);
     expect(shouldEmitPostMediaJsonLd("safe", undefined)).toBe(false);

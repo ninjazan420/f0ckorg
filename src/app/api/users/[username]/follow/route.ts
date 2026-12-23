@@ -1,3 +1,4 @@
+import { getClientIp } from "@/lib/client-ip";
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
@@ -76,18 +77,12 @@ async function getPairState(
 }
 
 function followRateLimit(req: Request, scope: string) {
-  const ip =
-    req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-    req.headers.get("x-real-ip") ||
-    "anonymous";
+  const ip = getClientIp(req);
   return rateLimitLegacy(`follow_${scope}_${ip}`, 60, 60);
 }
 
 function toggleRateLimit(req: Request, userId: string) {
-  const ip =
-    req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-    req.headers.get("x-real-ip") ||
-    "anonymous";
+  const ip = getClientIp(req);
   return rateLimitLegacy(`follow_toggle_${userId}_${ip}`, 30, 60);
 }
 

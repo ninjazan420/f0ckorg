@@ -236,7 +236,7 @@ export async function getPostsSitemapEntries(): Promise<SitemapEntry[]> {
       // Read policy (src/lib/content-access.ts) makes "safe" and "sketchy"
       // public, so both belong here; "unsafe" stays behind a session and would
       // produce "soft 404 / sign-in wall" signals in Search Console.
-      { contentRating: { $in: ["safe", "sketchy"] } },
+      { contentRating: { $in: ["safe"] } },
       {
         id: 1,
         numericId: 1,
@@ -289,7 +289,7 @@ export async function getTagsSitemapEntries(): Promise<SitemapEntry[]> {
     // the canonical tag, so submitting both would be a duplicate-URL signal.
     const [safeTagCounts, aliasRows] = await Promise.all([
       Post.aggregate([
-        { $match: { contentRating: { $in: ["safe", "sketchy"] } } },
+        { $match: { contentRating: { $in: ["safe"] } } },
         { $unwind: "$tags" },
         {
           $project: {
@@ -442,7 +442,7 @@ export async function getCommentsSitemapEntries(): Promise<SitemapEntry[]> {
       // read ("safe" + "sketchy") may be linked from the comment sitemap.
       {
         _id: { $in: postIds.map((id) => new mongoose.Types.ObjectId(id)) },
-        contentRating: { $in: ["safe", "sketchy"] },
+        contentRating: { $in: ["safe"] },
       },
       { _id: 1, numericId: 1, id: 1 },
     ).lean();
@@ -521,7 +521,7 @@ export async function getIndexSitemapEntries(): Promise<SitemapIndexEntry[]> {
   const baseUrl = siteConfig.url;
 
   const [posts, aliasRows, users, pools, comments, blogs] = await Promise.all([
-    Post.countDocuments({ contentRating: { $in: ["safe", "sketchy"] } }),
+    Post.countDocuments({ contentRating: { $in: ["safe"] } }),
     Tag.find({ aliases: { $exists: true, $ne: [] } }, { aliases: 1 }).lean(),
     User.countDocuments({
       "privacySettings.isProfilePrivate": { $ne: true },

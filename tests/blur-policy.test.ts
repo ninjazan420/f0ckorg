@@ -4,6 +4,7 @@ import {
   DEFAULT_CONTENT_FILTER,
   isRatingBlurred,
   shouldBlurMedia,
+  shouldBlurMediaForViewer,
 } from "@/lib/content-filter";
 
 /**
@@ -46,5 +47,40 @@ describe("shouldBlurMedia", () => {
         expect(shouldBlurMedia(rating, ["safe"], false)).toBe(true);
       }
     }
+  });
+});
+
+describe("shouldBlurMediaForViewer (anonymous always blurred)", () => {
+  it("blurs sketchy and unsafe for anonymous visitors even with blurNsfw off", () => {
+    expect(
+      shouldBlurMediaForViewer("sketchy", DEFAULT_CONTENT_FILTER, false, false),
+    ).toBe(true);
+    expect(
+      shouldBlurMediaForViewer("unsafe", ALL_CONTENT_RATINGS, false, false),
+    ).toBe(true);
+    expect(
+      shouldBlurMediaForViewer("safe", DEFAULT_CONTENT_FILTER, false, false),
+    ).toBe(false);
+  });
+
+  it("lets authenticated viewers disable blur for allowed sketchy/unsafe", () => {
+    expect(
+      shouldBlurMediaForViewer("sketchy", DEFAULT_CONTENT_FILTER, false, true),
+    ).toBe(false);
+    expect(
+      shouldBlurMediaForViewer("sketchy", DEFAULT_CONTENT_FILTER, true, true),
+    ).toBe(true);
+    expect(
+      shouldBlurMediaForViewer("unsafe", ALL_CONTENT_RATINGS, false, true),
+    ).toBe(false);
+  });
+
+  it("still fails closed for ratings filtered out of the selection", () => {
+    expect(
+      shouldBlurMediaForViewer("sketchy", ["safe"], false, true),
+    ).toBe(true);
+    expect(
+      shouldBlurMediaForViewer("sketchy", ["safe"], false, false),
+    ).toBe(true);
   });
 });

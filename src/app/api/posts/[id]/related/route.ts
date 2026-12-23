@@ -1,3 +1,4 @@
+import { getClientIp } from "@/lib/client-ip";
 import { NextResponse } from "next/server";
 import { rateLimitLegacy } from "@/lib/rateLimit";
 import {
@@ -26,10 +27,7 @@ export async function GET(
 ) {
   try {
     // Rate limit public reads (enumeration / tag-scoring pressure).
-    const ip =
-      request.headers.get("x-forwarded-for") ||
-      request.headers.get("x-real-ip") ||
-      "anonymous";
+    const ip = getClientIp(request);
     const throttle = rateLimitLegacy(`fetch_related_posts_${ip}`, 60, 60);
     if (throttle) return throttle;
 

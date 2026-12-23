@@ -6,6 +6,7 @@ import {
   isShareTagListSufficient,
   pickSharedUrl,
 } from "@/lib/share-target";
+import { getPublicOrigin } from "@/lib/public-url";
 
 /**
  * Web Share Target endpoint (7.0.0, workstream G).
@@ -30,8 +31,8 @@ export const dynamic = "force-dynamic";
 /** The upload API itself rate-limits at 10/min; cap the fan-out the same way. */
 const MAX_SHARED_FILES = 10;
 
-function seeOther(request: NextRequest, path: string): NextResponse {
-  return NextResponse.redirect(new URL(path, request.nextUrl.origin), 303);
+function seeOther(_request: NextRequest, path: string): NextResponse {
+  return NextResponse.redirect(new URL(path, getPublicOrigin()), 303);
 }
 
 function shareError(request: NextRequest): NextResponse {

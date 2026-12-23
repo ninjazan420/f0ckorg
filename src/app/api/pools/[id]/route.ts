@@ -1,3 +1,4 @@
+import { getClientIp } from "@/lib/client-ip";
 import { withAuth, createErrorResponse } from "@/lib/api-utils";
 import dbConnect from "@/lib/db/mongodb";
 import Pool from "@/models/Pool";
@@ -170,7 +171,7 @@ export async function PUT(
     async (session: { user: { id: string; role?: string } }) => {
       try {
         // Rate limiting: 10 pool updates per minute per user
-        const ip = req.headers.get("x-forwarded-for") || "anonymous";
+        const ip = getClientIp(req);
         const rateLimitKey = `pool_update_${session.user.id}_${ip}`;
         const rateLimitResult = rateLimitLegacy(rateLimitKey, 10, 60);
         if (rateLimitResult) {
@@ -316,7 +317,7 @@ export async function POST(
     async (session: { user: { id: string; role?: string } }) => {
       try {
         // Rate limiting: 20 pool post modifications per minute per user
-        const ip = req.headers.get("x-forwarded-for") || "anonymous";
+        const ip = getClientIp(req);
         const rateLimitKey = `pool_post_${session.user.id}_${ip}`;
         const rateLimitResult = rateLimitLegacy(rateLimitKey, 20, 60);
         if (rateLimitResult) {
@@ -425,7 +426,7 @@ export async function DELETE(
      async (session: { user: { id: string; role?: string } }) => {
        try {
          // Rate limiting: 5 pool deletions per minute per user
-         const ip = req.headers.get("x-forwarded-for") || "anonymous";
+         const ip = getClientIp(req);
          const rateLimitKey = `pool_delete_${session.user.id}_${ip}`;
          const rateLimitResult = rateLimitLegacy(rateLimitKey, 5, 60);
          if (rateLimitResult) {

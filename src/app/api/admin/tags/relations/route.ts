@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
 import { revalidatePath } from "next/cache";
-import { authOptions } from "@/lib/auth";
+import { requireStaff as requireFreshStaff } from "@/lib/auth";
 import dbConnect from "@/lib/db/mongodb";
 import Tag from "@/models/Tag";
 import ModLog from "@/models/ModLog";
@@ -27,28 +26,21 @@ import {
  * after state.
  */
 
-const STAFF_ROLES = ["admin", "moderator"] as const;
-
 function escapeRegex(value: string) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
 async function requireStaff() {
-  const session = await getServerSession(authOptions);
-  if (!session?.user?.id) {
+  const auth = await requireFreshStaff(["admin", "moderator"]);
+  if (!auth.ok) {
     return {
-      error: NextResponse.json({ error: "Unauthorized" }, { status: 401 }),
+      error: NextResponse.json(
+        { error: auth.error },
+        { status: auth.status },
+      ),
     } as const;
   }
-  if (
-    !session.user.role ||
-    !(STAFF_ROLES as readonly string[]).includes(session.user.role)
-  ) {
-    return {
-      error: NextResponse.json({ error: "Forbidden" }, { status: 403 }),
-    } as const;
-  }
-  return { session } as const;
+  return { user: auth.user } as const;
 }
 
 /** Exact canonical match first (name / slug), then alias resolution. */
@@ -132,7 +124,7 @@ export async function PUT(request: NextRequest) {
   try {
     const auth = await requireStaff();
     if ("error" in auth) return auth.error;
-    const session = auth.session;
+    const session = { user: { id: auth.user.id, role: auth.user.role } };
 
     const body = await request.json().catch(() => null);
     if (!body || typeof body !== "object" || Array.isArray(body)) {

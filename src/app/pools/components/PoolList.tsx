@@ -102,7 +102,7 @@ export function PoolList({
   const { data: session } = useSession();
   const { settings } = useSettings();
   // The ONE site-wide content-rating filter, shared with the posts page.
-  const { ratings, ready: ratingFilterReady, isVisible } =
+  const { ratings, ready: ratingFilterReady, isVisible, blurRestricted } =
     useContentRatingFilter();
   const [pools, setPools] = useState<PoolListItem[]>(initialPools);
   const [loading, setLoading] = useState(initialPools.length === 0);
@@ -222,10 +222,10 @@ export function PoolList({
       pool.itemCount >= filters.minItems,
   );
 
-  // A pool the filter allows can still be blurred by the "blur NSFW" setting;
-  // `safe` is never blurred.
+  // A pool the filter allows can still be blurred (anonymous visitors always
+  // see restricted pools blurred until sign-in); `safe` is never blurred.
   const shouldBlurCover = (rating: PoolContentRating) =>
-    settings.blurNsfw && rating !== "safe" && isVisible(rating);
+    blurRestricted && rating !== "safe" && isVisible(rating);
 
   const hasActiveFilters =
     filters.search !== "" ||

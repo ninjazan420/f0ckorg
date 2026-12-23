@@ -1,11 +1,10 @@
 import { NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
 import { revalidatePath } from "next/cache";
 import fs from "fs/promises";
 import path from "path";
 import mongoose from "mongoose";
 
-import { authOptions } from "@/lib/auth";
+import { requireStaff } from "@/lib/auth";
 import dbConnect from "@/lib/db/mongodb";
 import User from "@/models/User";
 import { logModerationAction } from "@/lib/services/moderationService";
@@ -204,10 +203,11 @@ export async function GET(
   { params }: { params: Promise<{ username: string }> },
 ) {
   try {
-    const session = await getServerSession(authOptions);
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    const auth = await requireStaff(["admin", "moderator"]);
+    if (!auth.ok) {
+      return NextResponse.json({ error: auth.error }, { status: auth.status });
     }
+    const session = { user: { id: auth.user.id, role: auth.user.role } };
 
     // Staff-only read path, throttled per proven user + client IP before any
     // database work (the decision itself is `rateLimitLegacy`).
@@ -224,10 +224,6 @@ export async function GET(
         },
         { status: 429 },
       );
-    }
-
-    if (!["moderator", "admin"].includes(session.user.role)) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
     const { username } = await params;
@@ -307,10 +303,11 @@ export async function POST(
   { params }: { params: Promise<{ username: string }> },
 ) {
   try {
-    const session = await getServerSession(authOptions);
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    const auth = await requireStaff(["admin", "moderator"]);
+    if (!auth.ok) {
+      return NextResponse.json({ error: auth.error }, { status: auth.status });
     }
+    const session = { user: { id: auth.user.id, role: auth.user.role } };
 
     // Writes are the sensitive path (each one mutates a user and appends a
     // ModLog entry), so POST gets the stricter budget — per proven user +
@@ -328,10 +325,6 @@ export async function POST(
         },
         { status: 429 },
       );
-    }
-
-    if (!["moderator", "admin"].includes(session.user.role)) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
     const { username } = await params;

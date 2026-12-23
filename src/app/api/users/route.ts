@@ -1,3 +1,4 @@
+import { getClientIp } from "@/lib/client-ip";
 import { NextResponse } from "next/server";
 import dbConnect from "@/lib/db/mongodb";
 import User from "@/models/User";
@@ -86,7 +87,7 @@ export async function GET(request: Request) {
   try {
     // Public listing route: throttle anonymous enumeration/scraping.
     const throttle = rateLimitLegacy(
-      `fetch_users_${request.headers.get("x-forwarded-for") || "anonymous"}`,
+      `fetch_users_${getClientIp(request)}`,
       60,
       60,
     );

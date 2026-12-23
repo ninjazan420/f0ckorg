@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
+import { getPublicUrl } from "@/lib/public-url";
+import { shouldUseSecureCookies } from "@/lib/auth-cookie-policy";
 import { authOptions } from "@/lib/auth";
 import { GITHUB_CALLBACK_URL } from "@/lib/config";
 
@@ -7,7 +9,7 @@ export async function GET(request: NextRequest) {
   const session = await getServerSession(authOptions);
 
   if (!session || !session.user) {
-    return NextResponse.redirect(new URL("/login", request.url));
+    return NextResponse.redirect(getPublicUrl("/login"));
   }
 
   const githubClientId = process.env.AUTH_GITHUB_ID || process.env.AUTH_GITHUB_CLIENT_ID;
@@ -33,7 +35,7 @@ export async function GET(request: NextRequest) {
 
   response.cookies.set("github_oauth_state", state, {
     httpOnly: true,
-    secure: process.env.NEXTAUTH_URL?.startsWith("https://") ?? false,
+    secure: shouldUseSecureCookies(),
     sameSite: "lax",
     maxAge: 60 * 10, // 10 minutes
   });

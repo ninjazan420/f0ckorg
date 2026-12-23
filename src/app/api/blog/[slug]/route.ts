@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
+import { authOptions, requireStaff } from "@/lib/auth";
 import dbConnect from "@/lib/db/mongodb";
 import Blog from "@/models/Blog";
 import { NotificationService } from "@/lib/services/notificationService";
@@ -47,14 +47,11 @@ export async function PUT(
   { params }: { params: Promise<{ slug: string }> },
 ) {
   try {
-    const session = await getServerSession(authOptions);
-    if (!session?.user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    const auth = await requireStaff(["admin", "moderator"]);
+    if (!auth.ok) {
+      return NextResponse.json({ error: auth.error }, { status: auth.status });
     }
-
-    if (!["admin", "moderator"].includes(session.user.role)) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    }
+    const session = { user: { id: auth.user.id, role: auth.user.role } };
 
     await dbConnect();
     const { slug } = await params;
@@ -132,14 +129,11 @@ export async function DELETE(
   { params }: { params: Promise<{ slug: string }> },
 ) {
   try {
-    const session = await getServerSession(authOptions);
-    if (!session?.user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    const auth = await requireStaff(["admin", "moderator"]);
+    if (!auth.ok) {
+      return NextResponse.json({ error: auth.error }, { status: auth.status });
     }
-
-    if (!["admin", "moderator"].includes(session.user.role)) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    }
+    const session = { user: { id: auth.user.id, role: auth.user.role } };
 
     await dbConnect();
     const { slug } = await params;

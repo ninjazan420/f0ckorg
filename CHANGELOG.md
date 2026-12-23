@@ -3,7 +3,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/keep-a--changelog-blue" alt="Keep a Changelog" />
   <img src="https://img.shields.io/badge/semantic--versioning-green" alt="Semantic Versioning" />
-  <img src="https://img.shields.io/badge/current-7.1.0-blue" alt="Current Version" />
+  <img src="https://img.shields.io/badge/current-7.1.1-blue" alt="Current Version" />
 </p>
 
 All notable changes to this project are documented in this file.
@@ -11,6 +11,50 @@ All notable changes to this project are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
+
+## [7.1.1] - 2026-12-23
+
+### Security
+
+- **Staff gates re-check the database.** Every `/api/moderation/**`,
+  `/api/admin/**` and staff-only route (including `withModeratorAuth`, tag
+  administration, contact tickets and staff post controls) now verifies the
+  current role and ban state from MongoDB instead of trusting the role claim in
+  the session JWT. Demotions and bans take effect immediately for already-open
+  sessions. Role changes bump `moderation.sessionVersion` and invalidate
+  existing sessions; the enforced session lifetime (8 h default, 30 days with
+  "stay logged in") now matches the advertised session expiry.
+- **Login lockout hardened.** Failed logins are counted per trusted client IP
+  (`cf-connecting-ip`, last `X-Forwarded-For` hop or `x-real-ip` - never the
+  client-supplied first XFF entry) and additionally per account independent of
+  IP, so rotating headers cannot bypass the lockout. Successful logins clear
+  the counters; the same trusted-IP helper is used by the other API rate
+  limiters and contact rate limits.
+- **CSRF protection for cookie-authenticated API mutations.** All non-GET
+  `/api/*` requests carrying a NextAuth session cookie must present a matching
+  `Origin` (or `Referer`), compared by parsed origin; foreign or missing
+  origins fail closed with 403. Requests authenticated with `X-API-Key` and
+  NextAuth's own `/api/auth/*` endpoints are exempt.
+- **Chunk-upload IDOR closed.** Upload sessions are bound to their owner on
+  chunk writes, status reads and assembly; foreign or mismatched `fileId`s
+  answer 404. Assembly validates the declared total size, chunk count and
+  per-chunk byte accounting before processing, and chunk/status/assembly
+  endpoints are rate-limited per user and trusted IP.
+- **Logout and password changes revoke existing sessions.** Sign-out, password
+  changes and password resets bump `moderation.sessionVersion`, which is
+  checked on every session read - copied or stale session tokens stop working
+  immediately.
+- **Open redirect via `callbackUrl` fixed.** Redirect targets are parsed and
+  compared by canonical origin (userinfo tricks, protocol-relative and
+  cross-origin URLs are rejected) instead of the old `startsWith(baseUrl)`
+  prefix check.
+- **Auth cookie hardening.** Production always sets `Secure` and the
+  `__Secure-` / `__Host-` cookie prefixes regardless of a misconfigured
+  `NEXTAUTH_URL`; the `callback-url` cookie is now `HttpOnly`.
+- **No internal origin in redirects.** OAuth account-link routes, proxy
+  redirects and the thumbnail redirect build absolute URLs from the configured
+  public origin instead of `request.url`, so `Location` never leaks
+  `http://localhost:3000`.
 
 ## [7.1.0] - 2026-12-13
 

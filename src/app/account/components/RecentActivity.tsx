@@ -6,8 +6,9 @@ import Image from "next/image";
 import { Loader2 } from "lucide-react";
 import { getImageUrlWithCacheBuster, isGiphyUrl } from "@/lib/utils";
 import { useSettings } from "@/hooks/useSettings";
+import { useSession } from "next-auth/react";
 
-interface ActivityItem {
+export interface ActivityItem {
   id: string;
   type: "comment" | "like" | "favorite" | "upload" | "post" | "tag";
   text: string;
@@ -21,12 +22,19 @@ interface ActivityItem {
     type: "image" | "video" | "gif";
     nsfw?: boolean;
     numericId?: string | number | null;
+    contentRating?: string;
   };
 }
 
 interface RecentActivityProps {
   activities: ActivityItem[];
   activityLoading: boolean;
+}
+
+interface RecentActivityItemsProps {
+  activities: ActivityItem[];
+  /** When true, renders skeleton rows instead of the activities. */
+  activityLoading?: boolean;
 }
 
 /**
@@ -39,14 +47,15 @@ function postHref(activity: ActivityItem): string | null {
   return routeId ? `/post/${routeId}` : null;
 }
 
-export function RecentActivity({
+export function RecentActivityItems({
   activities,
-  activityLoading,
-}: RecentActivityProps) {
-  // "Blur NSFW content" was saved in the settings but never applied to the
-  // activity thumbnails - they rendered sharp with only a small badge.
+  activityLoading = false,
+}: RecentActivityItemsProps) {
+  // Anonymous visitors always see restricted thumbnails blurred until
+  // sign-in; signed-in viewers follow the "Blur NSFW content" setting.
   const { settings } = useSettings();
-  const blurNsfw = settings.blurNsfw !== false;
+  const { data: session } = useSession();
+  const blurNsfw = !session?.user || settings.blurNsfw !== false;
   // Rendering function for comment content with GIF support
   const renderCommentContent = (text: string) => {
     if (!text) return null;
@@ -163,18 +172,30 @@ export function RecentActivity({
 
   // Thumbnail-Inhalte (Bild + Media/NSFW-Badges) — in Link ODER Plain-Div.
   const thumbnail = (activity: ActivityItem) => {
-    // Same rule as the grid/lightbox: NSFW media is covered while the visitor
-    // keeps "Blur NSFW content" enabled.
-    const blurThumb = blurNsfw && activity.post.nsfw === true;
+    // Same rule as the grid/lightbox: restricted ratings are always blurred for
+    // anonymous visitors and NSFW media while the viewer keeps "Blur NSFW
+    // content" enabled.
+    const restrictedRating =
+      activity.post.contentRating === "sketchy" ||
+      activity.post.contentRating === "unsafe";
+    const blurThumb =
+      blurNsfw && (activity.post.nsfw === true || restrictedRating);
+    const previewId = activity.post.id ?? activity.post.numericId ?? null;
+    const thumbImageSrc =
+      !session?.user && restrictedRating && previewId
+        ? `/api/preview/${encodeURIComponent(String(previewId))}`
+        : activity.post.imageUrl
+          ? getImageUrlWithCacheBuster(activity.post.imageUrl)
+          : "";
     return (
       <>
-        {activity.post.imageUrl && (
+        {thumbImageSrc && (
           <div
             className={`absolute inset-0 bg-cover bg-center ${
               blurThumb ? "blur-md scale-105" : ""
             }`}
             style={{
-              backgroundImage: `url(${getImageUrlWithCacheBuster(activity.post.imageUrl)})`,
+              backgroundImage: `url(${thumbImageSrc})`,
             }}
           ></div>
         )}
@@ -202,17 +223,8 @@ export function RecentActivity({
   };
 
   return (
-    <div className="p-6 rounded-2xl backdrop-blur-sm bg-white/50 dark:bg-zinc-900/50 border border-zinc-200 dark:border-zinc-800">
-      <h3 className="text-lg font-[family-name:var(--font-space-grotesk)] text-gray-800 dark:text-gray-400 mb-4 flex items-center justify-between">
-        Recent Activity
-        {activityLoading && (
-          <div className="text-sm text-gray-500 flex items-center gap-1">
-            <Loader2 className="w-3 h-3 animate-spin" /> Loading...
-          </div>
-        )}
-      </h3>
-      <div className="space-y-3">
-        {activityLoading ? (
+    <div className="space-y-3">
+      {activityLoading ? (
           // Placeholder loading state
           Array.from({ length: 3 }).map((_, i) => (
             <div
@@ -294,7 +306,28 @@ export function RecentActivity({
             <p>No recent activity to display</p>
           </div>
         )}
-      </div>
+    </div>
+  );
+}
+
+export function RecentActivity({
+  activities,
+  activityLoading,
+}: RecentActivityProps) {
+  return (
+    <div className="p-6 rounded-2xl backdrop-blur-sm bg-white/50 dark:bg-zinc-900/50 border border-zinc-200 dark:border-zinc-800">
+      <h3 className="text-lg font-[family-name:var(--font-space-grotesk)] text-gray-800 dark:text-gray-400 mb-4 flex items-center justify-between">
+        Recent Activity
+        {activityLoading && (
+          <div className="text-sm text-gray-500 flex items-center gap-1">
+            <Loader2 className="w-3 h-3 animate-spin" /> Loading...
+          </div>
+        )}
+      </h3>
+      <RecentActivityItems
+        activities={activities}
+        activityLoading={activityLoading}
+      />
     </div>
   );
 }

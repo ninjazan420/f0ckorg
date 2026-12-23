@@ -7,6 +7,10 @@ import Tag from "@/models/Tag";
 import mongoose from "mongoose";
 import { EmbedContent } from "./EmbedContent";
 import { notFound } from "next/navigation";
+import {
+  normalizeContentRating,
+  resolveContentAccess,
+} from "@/lib/content-access";
 
 interface PostData {
   id: string;
@@ -108,7 +112,7 @@ export async function generateMetadata({
 
   if (!post) {
     return {
-      title: `Post not found | ${siteConfig.name}`,
+      title: { absolute: `Post not found | ${siteConfig.name}` },
       robots: { index: false, follow: false },
     };
   }
@@ -116,20 +120,27 @@ export async function generateMetadata({
   const postId = post.id;
   const postUrl = `${siteConfig.url}/post/${postId}`;
   const isVideo = post.isVideo;
+  const rating = normalizeContentRating(post.contentRating);
+  // Sketchy/unsafe posts never leak their media into OG/Twitter previews (the
+  // embed is anonymous - restricted media is blurred until sign-in).
+  const isSafe = rating === "safe";
   // `imageUrl` is the video file for video posts — previews must use the
   // poster (`thumbnailUrl`), otherwise `og:image` points at an MP4. When no
   // real poster exists, the neutral default is used instead.
   const hasPoster =
     isVideo && !!post.thumbnailUrl && post.thumbnailUrl !== post.imageUrl;
-  const posterSource = isVideo
-    ? hasPoster
-      ? post.thumbnailUrl
-      : ""
-    : post.imageUrl;
+  const posterSource = !isSafe
+    ? ""
+    : isVideo
+      ? hasPoster
+        ? post.thumbnailUrl
+        : ""
+      : post.imageUrl;
   const imageUrl = posterSource
     ? getAbsoluteUrl(posterSource)
     : `${siteConfig.url}${siteConfig.ogImage}`;
-  const videoUrl = isVideo && post.imageUrl ? getAbsoluteUrl(post.imageUrl) : undefined;
+  const videoUrl =
+    isSafe && isVideo && post.imageUrl ? getAbsoluteUrl(post.imageUrl) : undefined;
   const cleanTitle = cleanPostTitle({
     title: post.title,
     tags: post.tags?.map((t: { name: string }) => t.name),
@@ -183,9 +194,12 @@ export async function generateMetadata({
       images: [imageUrl],
     },
     alternates: {
-      // Embed is a duplicate of the canonical post URL — point crawlers at /post/
+      // Embed is a duplicate of the canonical post URL - point crawlers at /post/
       canonical: postUrl,
     },
+    robots: isSafe
+      ? { index: false, follow: true }
+      : { index: false, follow: false },
   };
 }
 
@@ -199,6 +213,38 @@ export default async function EmbedPage({
 
   if (!post) {
     notFound();
+  }
+
+  // Anonymous visitors only see safe embeds; restricted media stays blurred
+  // behind a sign-in gate (never the raw media element/URL).
+  const access = await resolveContentAccess();
+  if (!access.authenticated && normalizeContentRating(post.contentRating) !== "safe") {
+    return (
+      <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-gray-950 p-4 text-center">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={`/api/preview/${encodeURIComponent(String(post.id))}`}
+          alt=""
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover opacity-50 blur-2xl"
+        />
+        <div className="relative z-10 flex max-w-sm flex-col items-center gap-3 rounded-2xl border border-white/15 bg-black/70 px-6 py-5 text-white">
+          <span className="rounded-full border border-white/15 bg-black/60 px-3 py-1 text-xs font-medium uppercase">
+            {normalizeContentRating(post.contentRating)} - blurred
+          </span>
+          <p className="text-sm text-white/80">
+            Sketchy and unsafe embeds are blurred for anonymous visitors. Sign
+            in to view this post.
+          </p>
+          <a
+            href={`/login?callbackUrl=${encodeURIComponent(`/post/${post.id}`)}`}
+            className="rounded-lg bg-white px-4 py-2 text-sm font-semibold text-black transition-colors hover:bg-zinc-200"
+          >
+            Sign in to view
+          </a>
+        </div>
+      </div>
+    );
   }
 
   return <EmbedContent post={post} />;

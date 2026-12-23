@@ -46,7 +46,19 @@ export interface InitialPost {
  * exact same markup: a real `<h1>`-anchored page with `<a href="/post/{id}">`
  * tiles and `<img>` thumbnails. No user-agent branching and no hidden text.
  */
-export function InitialPostsGrid({ posts }: { posts: InitialPost[] }) {
+export function InitialPostsGrid({
+  posts,
+  blurRestricted = true,
+}: {
+  posts: InitialPost[];
+  /**
+   * True for anonymous visitors (and crawlers): restricted ratings are shown
+   * as a pixel-blurred preview until sign-in, with no raw media URL in the
+   * server-rendered markup. Defaults to true (fail closed - a missing prop
+   * must never render restricted media sharp).
+   */
+  blurRestricted?: boolean;
+}) {
   if (!posts || posts.length === 0) return null;
 
   return (
@@ -55,7 +67,11 @@ export function InitialPostsGrid({ posts }: { posts: InitialPost[] }) {
       data-posts-grid="initial"
     >
       {posts.map((post) => {
-        const thumbnailSrc = post.thumbnail || post.imageUrl;
+        const restricted = post.contentRating !== "safe";
+        const blurred = blurRestricted && restricted;
+        const thumbnailSrc = blurred
+          ? `/api/preview/${encodeURIComponent(String(post.id))}`
+          : post.thumbnail || post.imageUrl;
         const postHref = post.isAd && post.adUrl ? post.adUrl : `/post/${post.id}`;
         return (
           <div key={post.id} data-post-id={post.id}>
@@ -75,11 +91,20 @@ export function InitialPostsGrid({ posts }: { posts: InitialPost[] }) {
                     decoding="async"
                     width={200}
                     height={200}
-                    className="object-contain w-full h-full group-hover:opacity-75 transition-opacity"
+                    className={`object-contain w-full h-full group-hover:opacity-75 transition-opacity${
+                      blurred ? " blur-md scale-105" : ""
+                    }`}
                   />
                 ) : (
                   <span className="px-2 text-center text-xs text-gray-600 dark:text-gray-400">
                     {post.title}
+                  </span>
+                )}
+                {blurred && (
+                  <span className="absolute inset-0 flex items-center justify-center bg-black/30">
+                    <span className="rounded bg-black/70 px-1.5 py-0.5 text-[9px] font-bold tracking-wide text-white uppercase">
+                      {post.contentRating} · sign in to view
+                    </span>
                   </span>
                 )}
                 <span className="sr-only">{`Open post: ${post.title}`}</span>
@@ -180,12 +205,15 @@ interface PostsPageProps {
   initialPage?: number;
   /** Total page count for the unfiltered list (server-side count). */
   initialTotalPages?: number;
+  /** Server-resolved auth state for the server-rendered grid. */
+  viewerAuthenticated?: boolean;
 }
 
 export function PostsPage({
   initialPosts = [],
   initialPage = 1,
   initialTotalPages = 1,
+  viewerAuthenticated = false,
 }: PostsPageProps = {}) {
   const searchParams = useSearchParams();
   // The ONE site-wide content-rating filter (shared with the pools page).
@@ -644,7 +672,10 @@ export function PostsPage({
         />
 
         {showsInitialPosts ? (
-          <InitialPostsGrid posts={visibleInitialPosts} />
+          <InitialPostsGrid
+            posts={visibleInitialPosts}
+            blurRestricted={!viewerAuthenticated}
+          />
         ) : (
           <PostGrid
             loading={loading}

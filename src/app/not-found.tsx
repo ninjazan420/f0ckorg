@@ -3,7 +3,7 @@ import { siteConfig } from "./metadata";
 import Link from "next/link";
 
 export const metadata: Metadata = {
-  title: `Not found | ${siteConfig.name}`,
+  title: { absolute: `Not found | ${siteConfig.name}` },
   robots: { index: false, follow: false },
 };
 

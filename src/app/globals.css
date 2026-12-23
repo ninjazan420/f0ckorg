@@ -164,11 +164,6 @@ body {
     color: var(--text-tertiary);
   }
 
-  .logo-container {
-    @apply transition-all duration-500
-           hover:scale-[1.02];
-  }
-
   .toggle-switch {
     @apply relative inline-block w-12 h-6 cursor-pointer;
   }

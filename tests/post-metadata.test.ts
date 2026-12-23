@@ -141,7 +141,7 @@ describe("generatePostMetadata — images and gating", () => {
     expect(metadata.robots).toEqual({ index: false, follow: true });
   });
 
-  it("sketchy posts stay readable and indexable", () => {
+  it("gives sketchy posts the neutral default card and marks them noindex", () => {
     const metadata = generatePostMetadata({
       title: "Beach",
       postId: 9,
@@ -149,8 +149,9 @@ describe("generatePostMetadata — images and gating", () => {
       imageUrl: "https://f0ck.org/api/posts/9/og",
     });
     expect(og(metadata).images?.[0]).toEqual(
-      expect.objectContaining({ url: "https://f0ck.org/api/posts/9/og" }),
+      expect.objectContaining({ url: "https://f0ck.org/default-og.png" }),
     );
-    expect(metadata.robots).toEqual({ index: true, follow: true });
+    expect(metadata.twitter?.images).toEqual(["https://f0ck.org/default-og.png"]);
+    expect(metadata.robots).toEqual({ index: false, follow: true });
   });
 });

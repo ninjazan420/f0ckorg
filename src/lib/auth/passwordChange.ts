@@ -61,6 +61,12 @@ export async function changeUserPassword(
   user.password = newPassword;
   await user.save();
 
+  // Invalidate every existing session (other devices and any copied token).
+  await User.updateOne(
+    { _id: user._id },
+    { $inc: { "moderation.sessionVersion": 1 } },
+  );
+
   return {
     ok: true as const,
     status: 200,

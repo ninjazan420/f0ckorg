@@ -2,8 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import dbConnect from "@/lib/db/mongodb";
 import Tag from "@/models/Tag";
 import ModLog from "@/models/ModLog";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
+import { requireStaff } from "@/lib/auth";
 import { revalidatePath } from "next/cache";
 import { healTagFollowersCount } from "@/lib/tag-counts";
 import { validateRelations } from "@/lib/tag-relations";
@@ -15,12 +14,9 @@ import {
 const TAG_TYPES = ["character", "copyright", "artist", "meta"] as const;
 
 async function requireModeratorOrAdmin() {
-  const session = await getServerSession(authOptions);
-  if (
-    !session?.user?.role ||
-    !["admin", "moderator"].includes(session.user.role)
-  ) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
+  const auth = await requireStaff(["admin", "moderator"]);
+  if (!auth.ok) {
+    return NextResponse.json({ error: auth.error }, { status: auth.status });
   }
   return null;
 }
@@ -159,10 +155,11 @@ export async function PUT(
     await tag.save();
 
     try {
-      const session = await getServerSession(authOptions);
+      const auth = await requireStaff(["admin", "moderator"]);
+      const staffId = auth.ok ? auth.user.id : undefined;
       const changedFields = Object.keys(newState);
       await ModLog.create({
-        moderator: session?.user?.id,
+        moderator: staffId,
         action: "tag_type_change",
         targetType: "tag",
         targetId: tag._id,

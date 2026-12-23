@@ -1,3 +1,4 @@
+import { getClientIp } from "@/lib/client-ip";
 import { withAuth, createErrorResponse } from "@/lib/api-utils";
 import dbConnect from "@/lib/db/mongodb";
 import Post from "@/models/Post";
@@ -116,7 +117,7 @@ async function loadShuffledPage(
 export async function POST(req: NextRequest): Promise<Response> {
   const handler = withAuth(async (session: { user: { id: string } }) => {
     // Rate limiting: 5 posts per minute per user
-    const ip = req.headers.get("x-forwarded-for") || "anonymous";
+    const ip = getClientIp(req);
     const rateLimitKey = `post_user_${session.user.id}_${ip}`;
     const rateLimitResult = rateLimitLegacy(rateLimitKey, 5, 60);
     if (rateLimitResult) {
@@ -239,7 +240,7 @@ export async function GET(req: Request) {
     const isModeratorOrAdmin =
       !!session?.user?.role && ["admin", "moderator"].includes(session.user.role);
     const ownUserId = session?.user?.id || null;
-    const ip = req.headers.get("x-forwarded-for") || "anonymous";
+    const ip = getClientIp(req);
     const rateLimitResult = rateLimitLegacy(`fetch_posts_${ip}`, 50, 60); // 50 requests per minute
     if (rateLimitResult) {
       return rateLimitResult;

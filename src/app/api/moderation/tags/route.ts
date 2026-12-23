@@ -3,26 +3,18 @@ import dbConnect from "@/lib/db/mongodb";
 import Tag from "@/models/Tag";
 import Post from "@/models/Post";
 import ModLog from "@/models/ModLog";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
+import { requireStaff } from "@/lib/auth";
 import mongoose from "mongoose";
 import { revalidatePath } from "next/cache";
 
 export async function DELETE(request: NextRequest) {
   try {
     // Check authentication and permissions
-    const session = await getServerSession(authOptions);
-
-    if (!session || !session.user) {
-      return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
+    const auth = await requireStaff(["admin", "moderator"]);
+    if (!auth.ok) {
+      return NextResponse.json({ error: auth.error }, { status: auth.status });
     }
-
-    if (!["admin", "moderator"].includes(session.user.role)) {
-      return NextResponse.json(
-        { error: "Insufficient permissions" },
-        { status: 403 },
-      );
-    }
+    const session = { user: { id: auth.user.id, role: auth.user.role } };
 
     // Connect to database
     await dbConnect();

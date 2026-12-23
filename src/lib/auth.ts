@@ -1,17 +1,21 @@
-import { AuthOptions, DefaultSession } from "next-auth";
+import { AuthOptions, DefaultSession, Session } from "next-auth";
 import CredentialsProvider from "next-auth/providers/credentials";
 import DiscordProvider from "next-auth/providers/discord";
 import GitHubProvider from "next-auth/providers/github";
 import dbConnect from "./db/mongodb";
 import User from "../models/User";
 import bcrypt from "bcryptjs";
-import { rateLimitLegacy } from "@/lib/rateLimit";
+import { shouldUseSecureCookies } from "@/lib/auth-cookie-policy";
+import { checkLoginRateLimit, clearLoginRateLimit } from "@/lib/login-rate-limit";
+import { getPublicOrigin } from "@/lib/public-url";
+import { resolveSafeRedirect } from "@/lib/safe-redirect";
 import { getServerSession } from "next-auth/next";
 import {
   buildBanMessage,
   isBanActive,
   resolveEffectiveRole,
 } from "@/lib/moderation";
+import { evaluateStaffIdentity, type StaffRole } from "@/lib/staff-guard";
 
 // Extend the built-in session types
 declare module "next-auth" {
@@ -50,11 +54,42 @@ declare module "next-auth/jwt" {
      * is invalidated by the periodic revalidation.
      */
     sessionVersion?: number;
+    /** Wall-clock ms when this login session stops being valid (8 h / 30 d). */
+    sessionExpiresAt?: number;
+    iat?: number;
   }
 }
 
-/** Minimum gap between two database revalidations of one session token. */
-const JWT_REVALIDATE_INTERVAL_MS = 10 * 60 * 1000; // 10 minutes
+/** Default session lifetime (8 h) and "stay logged in" lifetime (30 d). */
+const SESSION_SHORT_MS = 8 * 60 * 60 * 1000;
+const SESSION_LONG_MS = 30 * 24 * 60 * 60 * 1000;
+
+/** Secure cookies/prefixes are enforced in production even if NEXTAUTH_URL is
+ * misconfigured to http://localhost. */
+const useSecureCookies = shouldUseSecureCookies();
+
+/** Adapts NextAuth's plain header bag to the Headers-like shape getClientIp() takes. */
+function toClientIpRequest(req: any): { headers: { get(name: string): string | null } } {
+  const headers = req?.headers && typeof req.headers === "object" ? req.headers : {};
+  return {
+    headers: {
+      get(name: string): string | null {
+        const lower = name.toLowerCase();
+        let value: unknown = headers[lower];
+        if (value === undefined) {
+          for (const key of Object.keys(headers)) {
+            if (key.toLowerCase() === lower) {
+              value = headers[key];
+              break;
+            }
+          }
+        }
+        if (Array.isArray(value)) return value.join(",");
+        return typeof value === "string" ? value : null;
+      },
+    },
+  };
+}
 
 /** Raised while a banned account tries to sign in through an OAuth provider. */
 class BannedAccountError extends Error {}
@@ -287,18 +322,15 @@ export const authOptions: AuthOptions = {
             }
           }
 
-          // Apply rate limiting
-          const forwardedForRaw = req?.headers?.["x-forwarded-for"];
-          const realIpRaw = req?.headers?.["x-real-ip"];
-          const forwardedFor = Array.isArray(forwardedForRaw)
-            ? forwardedForRaw[0]
-            : forwardedForRaw;
-          const realIp = Array.isArray(realIpRaw) ? realIpRaw[0] : realIpRaw;
-          const ip =
-            forwardedFor?.split(",")[0]?.trim() || realIp || "anonymous";
-          const rateLimitKey = `login_${ip}_${credentials?.username || "unknown"}`;
-          const rateLimitResult = rateLimitLegacy(rateLimitKey, 5, 60);
-          if (rateLimitResult) {
+          // Apply rate limiting. Client IP comes from the trusted proxy hops
+          // (never the client-supplied first X-Forwarded-For entry) and a
+          // second per-account counter blocks header/IP rotation.
+          const ipRequest = toClientIpRequest(req);
+          const loginLimit = checkLoginRateLimit(
+            ipRequest,
+            credentials?.username,
+          );
+          if (loginLimit.limited) {
             throw new Error("Too many attempts. Please try again later");
           }
 
@@ -371,6 +403,9 @@ export const authOptions: AuthOptions = {
           // Check if user wants to stay logged in
           const stayLoggedIn = credentials.stayLoggedIn === "true";
 
+          // Successful credentials login clears the failed-attempt counters.
+          clearLoginRateLimit(ipRequest, credentials.username);
+
           return {
             id: user._id.toString(),
             email: user.email,
@@ -396,35 +431,65 @@ export const authOptions: AuthOptions = {
   },
   secret: process.env.NEXTAUTH_SECRET,
   debug: process.env.NODE_ENV === "development",
+  events: {
+    /**
+     * Revoke every outstanding JWT of the signing-out account. stateless
+     * NextAuth only cleared the browser cookie; bumping sessionVersion makes
+     * any copied/old session token fail revalidation immediately.
+     */
+    async signOut({ token }) {
+      const userId = typeof (token as any)?.id === "string" ? (token as any).id : "";
+      if (!userId) return;
+      try {
+        await dbConnect();
+        await User.updateOne(
+          { _id: userId },
+          { $inc: { "moderation.sessionVersion": 1 } },
+        );
+      } catch (error) {
+        console.error("[auth] Failed to revoke session on sign-out:", error);
+      }
+    },
+  },
   callbacks: {
     async redirect({ url, baseUrl }) {
+      // Compare parsed origins (never a string prefix): the old
+      // `url.startsWith(baseUrl)` check accepted
+      // `http://f0ck.org@evil.example`. In production also ignore an internal
+      // localhost base URL coming from a misconfigured environment.
+      const trustedBase =
+        process.env.NODE_ENV === "production"
+          ? getPublicOrigin()
+          : baseUrl || getPublicOrigin();
+      const target = resolveSafeRedirect(url, trustedBase);
+      let parsed: URL;
+      try {
+        parsed = new URL(target);
+      } catch {
+        return trustedBase;
+      }
+
       // Special treatment for Discord account linking
-      if (url.includes("discord-linked=true") || url.includes("/account")) {
-        return `${baseUrl}/account?discord-linked=true`;
+      if (
+        parsed.searchParams.get("discord-linked") === "true" ||
+        parsed.pathname === "/account" ||
+        parsed.pathname.startsWith("/account/") ||
+        (parsed.searchParams.get("state") || "").startsWith("link-account-")
+      ) {
+        return `${parsed.origin}/account?discord-linked=true`;
       }
 
-      // Treatment for Discord OAuth State (account linking)
-      if (url.includes("state=link-account-")) {
-        return `${baseUrl}/account?discord-linked=true`;
-      }
-
-      // Allow API routes
-      if (url.startsWith("/api/")) {
-        return url;
+      // Allow same-origin API routes
+      if (parsed.pathname.startsWith("/api/")) {
+        return parsed.toString();
       }
 
       // If no callback URL is provided, redirect to home
-      if (url.includes("/login") && !url.includes("callbackUrl")) {
-        return baseUrl;
+      if (parsed.pathname === "/login" && !parsed.searchParams.has("callbackUrl")) {
+        return parsed.origin;
       }
 
-      // For relative URLs, add the base URL
-      if (url.startsWith("/")) {
-        return `${baseUrl}${url}`;
-      }
-
-      // For absolute URLs, check if they belong to the same domain
-      return url.startsWith(baseUrl) ? url : baseUrl;
+      return parsed.toString();
     },
     async jwt({ token, user, trigger, session, account }) {
       // Discord OAuth Login Handling
@@ -803,89 +868,101 @@ export const authOptions: AuthOptions = {
         }
       }
 
+      // Session lifetime: 8 h by default, 30 days with "stay logged in".
+      // Enforced server-side on every session read (token exp from NextAuth
+      // stays at the 30-day cookie ceiling and is not per-login configurable).
+      if ((user || account) && token.id) {
+        const stayLoggedIn = token.stayLoggedIn === true;
+        token.sessionExpiresAt =
+          Date.now() + (stayLoggedIn ? SESSION_LONG_MS : SESSION_SHORT_MS);
+      }
+
       // ---------------------------------------------------------------------
-      // Periodic role/ban revalidation.
-      // Identity fields used to be refreshed only on trigger === "update", so a
-      // banned or demoted user kept full access for up to 30 days. Re-read the
-      // small identity slice from MongoDB at most once per
-      // JWT_REVALIDATE_INTERVAL_MS; every other request is a pure token read.
+      // Per-request role/ban/version revalidation.
+      // Identity and role are refreshed from MongoDB on every session read so
+      // demotions, bans, role changes and logout (sessionVersion bump) take
+      // effect immediately instead of after a refresh interval. Fail-closed
+      // for deleted/banned accounts; a transient DB error keeps the token and
+      // retries on the next request (staff gates still re-check the DB).
       // Skipped on sign-in (authorize/OAuth already came from the DB) and on
       // trigger === "update" (that path reads the DB itself).
       // ---------------------------------------------------------------------
       if (token.id && !user && !account && trigger !== "update") {
         const now = Date.now();
-        const lastValidated =
-          typeof token.lastRevalidated === "number" ? token.lastRevalidated : 0;
+        const issuedAt =
+          typeof token.iat === "number" ? token.iat * 1000 : now;
+        if (typeof token.sessionExpiresAt !== "number") {
+          token.sessionExpiresAt =
+            issuedAt + (token.stayLoggedIn ? SESSION_LONG_MS : SESSION_SHORT_MS);
+        }
+        if (now >= token.sessionExpiresAt) {
+          return {
+            ...token,
+            id: "",
+            username: "",
+            role: "banned",
+            exp: 0,
+          };
+        }
 
-        if (!lastValidated) {
-          // Token minted before this field existed (pre-deploy session) or the
-          // first callback after sign-in: start the clock, defer the first DB
-          // read to the next interval.
-          token.lastRevalidated = now;
-        } else if (now - lastValidated >= JWT_REVALIDATE_INTERVAL_MS) {
-          token.lastRevalidated = now;
-          try {
-            await dbConnect();
-            const freshUser = (await User.findById(token.id)
-              .select("username role discordUsername moderation")
-              .lean()) as any;
+        token.lastRevalidated = now;
+        try {
+          await dbConnect();
+          const freshUser = (await User.findById(token.id)
+            .select("username role discordUsername moderation")
+            .lean()) as any;
 
-            const dbSessionVersion =
-              typeof freshUser?.moderation?.sessionVersion === "number"
-                ? freshUser.moderation.sessionVersion
-                : 0;
-            const tokenSessionVersion =
-              typeof token.sessionVersion === "number"
-                ? token.sessionVersion
-                : 0;
+          const dbSessionVersion =
+            typeof freshUser?.moderation?.sessionVersion === "number"
+              ? freshUser.moderation.sessionVersion
+              : 0;
+          const tokenSessionVersion =
+            typeof token.sessionVersion === "number"
+              ? token.sessionVersion
+              : 0;
 
-            // Deleted or still banned (permanent or `bannedUntil` in the
-            // future) → invalidate exactly like the existing banned handling on
-            // trigger === "update": no id, role banned.
-            if (!freshUser || isBanActive(freshUser)) {
-              return {
-                ...token,
-                id: "",
-                username: "",
-                role: "banned",
-                exp: 0,
-              };
-            }
-
-            // The ban is over but the account was never normalised (the ban
-            // expired while this session was still live). Normalise it exactly
-            // like a sign-in would: role → "user", reason/date kept,
-            // `banNoticePending: true` so the banner shows once. The helper is
-            // a no-op unless `role` is still "banned", so this can only fire
-            // once per expired ban.
-            const effectiveRole = await normalizeExpiredBan(freshUser);
-
-            // Force-logout / ban: the token predates the current
-            // sessionVersion. Checked after the normalisation above so the
-            // account state is correct either way.
-            if (dbSessionVersion !== tokenSessionVersion) {
-              return {
-                ...token,
-                id: "",
-                username: "",
-                role: "banned",
-                exp: 0,
-              };
-            }
-
-            token.username = freshUser.username;
-            token.role = effectiveRole;
-            if (freshUser.discordUsername !== undefined) {
-              token.discordUsername = freshUser.discordUsername;
-            }
-          } catch (error) {
-            // Never sign somebody out because MongoDB blipped. Keep the token
-            // and retry on the next interval.
-            console.error(
-              "[auth] Periodic session revalidation failed:",
-              error,
-            );
+          // Deleted or still banned (permanent or `bannedUntil` in the
+          // future) → invalidate the session.
+          if (!freshUser || isBanActive(freshUser)) {
+            return {
+              ...token,
+              id: "",
+              username: "",
+              role: "banned",
+              exp: 0,
+            };
           }
+
+          // The ban is over but the account was never normalised (the ban
+          // expired while this session was still live). Normalise it exactly
+          // like a sign-in would: role → "user", reason/date kept,
+          // `banNoticePending: true` so the banner shows once.
+          const effectiveRole = await normalizeExpiredBan(freshUser);
+
+          // Force-logout / logout / role change: the token predates the
+          // current sessionVersion.
+          if (dbSessionVersion !== tokenSessionVersion) {
+            return {
+              ...token,
+              id: "",
+              username: "",
+              role: "banned",
+              exp: 0,
+            };
+          }
+
+          token.username = freshUser.username;
+          token.role = effectiveRole;
+          if (freshUser.discordUsername !== undefined) {
+            token.discordUsername = freshUser.discordUsername;
+          }
+        } catch (error) {
+          // Never sign somebody out because MongoDB blipped. Keep the token
+          // and retry on the next request.
+          console.error(
+            "[auth] Per-request session revalidation failed:",
+            error,
+          );
         }
       }
 
@@ -920,6 +997,12 @@ export const authOptions: AuthOptions = {
               if (dbSessionVersion !== tokenSessionVersion) {
                 throw new Error("Session has been invalidated");
               }
+              if (
+                typeof token.sessionExpiresAt === "number" &&
+                Date.now() >= token.sessionExpiresAt
+              ) {
+                throw new Error("Session has expired");
+              }
               token.username = latestUser.username;
               token.email = latestUser.email || null;
               token.role = effectiveRole;
@@ -938,7 +1021,8 @@ export const authOptions: AuthOptions = {
             if (
               error instanceof Error &&
               (error.message.includes("banned") ||
-                error.message.includes("invalidated"))
+                error.message.includes("invalidated") ||
+                error.message.includes("expired"))
             ) {
               return {
                 ...token,
@@ -968,7 +1052,19 @@ export const authOptions: AuthOptions = {
       return token;
     },
     async session({ session, token }) {
-      if (token && session.user) {
+      // Invalidated / logged-out / banned tokens produce no session at all, so
+      // every `if (!session)` route gate treats them as unauthenticated.
+      if (!token || !token.id || token.role === "banned") {
+        return null as unknown as Session;
+      }
+      const expiryMs =
+        typeof token.sessionExpiresAt === "number"
+          ? token.sessionExpiresAt
+          : null;
+      if (expiryMs !== null && expiryMs <= Date.now()) {
+        return null as unknown as Session;
+      }
+      if (session.user) {
         session.user.id = token.id;
         session.user.username = token.username;
         session.user.email = token.email || undefined;
@@ -980,8 +1076,15 @@ export const authOptions: AuthOptions = {
         (session.user as any).githubId = token.githubId;
         (session.user as any).githubUsername = token.githubUsername;
 
-        // Set session expiration time based on stayLoggedIn option
-        if (token.stayLoggedIn) {
+        // Align the advertised session lifetime with the enforced token
+        // lifetime (8 h default, 30 days with "stay logged in").
+        if (expiryMs !== null) {
+          session.expires = new Date(expiryMs).toISOString();
+          session.maxAge = Math.max(
+            0,
+            Math.floor((expiryMs - Date.now()) / 1000),
+          );
+        } else if (token.stayLoggedIn) {
           session.maxAge = 30 * 24 * 60 * 60;
         } else {
           session.maxAge = 8 * 60 * 60;
@@ -1004,61 +1107,108 @@ export const authOptions: AuthOptions = {
   },
   cookies: {
     sessionToken: {
-      name:
-        process.env.NEXTAUTH_URL?.startsWith("https://")
-          ? "__Secure-next-auth.session-token"
-          : "next-auth.session-token",
+      name: useSecureCookies
+        ? "__Secure-next-auth.session-token"
+        : "next-auth.session-token",
       options: {
         httpOnly: true,
         sameSite: "lax",
         path: "/",
-        secure: process.env.NEXTAUTH_URL?.startsWith("https://") ?? false,
+        secure: useSecureCookies,
         // Use NEXTAUTH_COOKIE_DOMAIN if set, otherwise no domain (works everywhere)
         domain: process.env.NEXTAUTH_COOKIE_DOMAIN || undefined,
       },
     },
     callbackUrl: {
-      name:
-        process.env.NEXTAUTH_URL?.startsWith("https://")
-          ? "__Secure-next-auth.callback-url"
-          : "next-auth.callback-url",
-      options: {
-        sameSite: "lax",
-        path: "/",
-        secure: process.env.NEXTAUTH_URL?.startsWith("https://") ?? false,
-        domain: process.env.NEXTAUTH_COOKIE_DOMAIN || undefined,
-      },
-    },
-    csrfToken: {
-      name:
-        process.env.NEXTAUTH_URL?.startsWith("https://")
-          ? "__Host-next-auth.csrf-token"
-          : "next-auth.csrf-token",
+      name: useSecureCookies
+        ? "__Secure-next-auth.callback-url"
+        : "next-auth.callback-url",
       options: {
         httpOnly: true,
         sameSite: "lax",
         path: "/",
-        secure: process.env.NEXTAUTH_URL?.startsWith("https://") ?? false,
+        secure: useSecureCookies,
+        domain: process.env.NEXTAUTH_COOKIE_DOMAIN || undefined,
+      },
+    },
+    csrfToken: {
+      name: useSecureCookies
+        ? "__Host-next-auth.csrf-token"
+        : "next-auth.csrf-token",
+      options: {
+        httpOnly: true,
+        sameSite: "lax",
+        path: "/",
+        secure: useSecureCookies,
         // No domain for CSRF token - __Host- prefix requires no domain
       },
     },
   },
 };
 
+export interface FreshStaffUser {
+  id: string;
+  username: string;
+  role: "admin" | "moderator";
+}
+
+export type FreshStaffResult =
+  | { ok: true; user: FreshStaffUser; session: Session }
+  | { ok: false; status: 401 | 403 | 503; error: string };
+
+/**
+ * Single staff gate used by every `/api/moderation/**` and `/api/admin/**`
+ * route (and `withModeratorAuth`). Loads the account from MongoDB on every
+ * call and checks the *current* role and ban state instead of trusting the
+ * role claim baked into the session JWT, so a demotion or ban takes effect
+ * immediately for already open sessions. Fails closed on DB errors.
+ */
+export async function requireStaff(
+  allowedRoles: readonly StaffRole[] = ["admin", "moderator"],
+): Promise<FreshStaffResult> {
+  const session = await getServerSession(authOptions);
+  if (!session?.user?.id) {
+    return { ok: false, status: 401, error: "Unauthorized" };
+  }
+
+  try {
+    await dbConnect();
+    const freshUser = (await User.findById(session.user.id)
+      .select("username role moderation")
+      .lean()) as any;
+
+    const decision = evaluateStaffIdentity(freshUser, allowedRoles);
+    if (!decision.ok) {
+      return {
+        ok: false,
+        status: decision.status,
+        error: decision.status === 401 ? "Unauthorized" : "Forbidden",
+      };
+    }
+
+    return {
+      ok: true,
+      user: {
+        id: String(freshUser._id),
+        username: String(freshUser.username || ""),
+        role: decision.role,
+      },
+      session,
+    };
+  } catch (error) {
+    console.error("[auth] Fresh staff check failed:", error);
+    return { ok: false, status: 503, error: "Service unavailable" };
+  }
+}
+
 export const withModeratorAuth = async (
   handler: (req: Request) => Promise<Response>,
 ) => {
   return async (req: Request) => {
-    const session = await getServerSession(authOptions);
-
-    if (!session) {
-      return new Response("Unauthorized", { status: 401 });
+    const auth = await requireStaff(["admin", "moderator"]);
+    if (!auth.ok) {
+      return new Response(auth.error, { status: auth.status });
     }
-
-    if (!session.user || !["admin", "moderator"].includes(session.user.role)) {
-      return new Response("Forbidden", { status: 403 });
-    }
-
     return handler(req);
   };
 };

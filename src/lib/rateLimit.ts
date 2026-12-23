@@ -88,6 +88,15 @@ function hit(rawKey: string, windowMs: number): RateLimitEntry {
   return entry;
 }
 
+/** Drops one or more counters (e.g. after a successful login). */
+export function resetRateLimitKeys(keys: readonly string[]): void {
+  for (const key of keys) {
+    if (typeof key === "string" && key.length > 0) {
+      store.delete(normalizeKey(key));
+    }
+  }
+}
+
 // Legacy function for backward compatibility
 export function rateLimitLegacy(
   key: string = "default",

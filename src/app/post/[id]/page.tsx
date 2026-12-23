@@ -298,10 +298,12 @@ const getRequestAccess = cache(async (): Promise<ContentAccessIdentity> => {
  */
 const getPostGate = cache(async (id: string) => {
   const postData = await getPostData(id);
-  if (!postData) return { postData: null, gated: false };
+  if (!postData) {
+    return { postData: null, gated: false, viewerAuthenticated: false };
+  }
   const access = await getRequestAccess();
   const gated = !canReadRating(access, postData.contentRating);
-  return { postData, gated };
+  return { postData, gated, viewerAuthenticated: access.authenticated };
 });
 
 const toPostRating = (value: string): PostData["contentRating"] =>
@@ -328,20 +330,33 @@ const toPostTagType = (
  * `initialPost` for posts the caller is allowed to see (see `canReadRating()`:
  * safe + sketchy for everyone, unsafe only for a session or API key).
  */
-function toInitialPost(post: PostPageData): PostData {
+function toInitialPost(
+  post: PostPageData,
+  options: { redactMedia?: boolean } = {},
+): PostData {
   const format = (post.meta.format || "").toLowerCase();
   const isAnimated =
     format === "gif" ||
     format === "apng" ||
     /\.(gif|apng)(\?|$)/i.test(post.imageUrl);
   const author = post.author;
+  const canonicalId = getCanonicalPostId(post) ?? String(post.id);
+  // Restricted media is never handed to anonymous clients: only the blurred
+  // preview endpoint URL is serialized (raw sketchy/unsafe URLs stay out of
+  // the HTML/RSC payload for crawlers and logged-out visitors).
+  const imageUrl = options.redactMedia
+    ? `/api/preview/${encodeURIComponent(canonicalId)}`
+    : post.imageUrl;
+  const thumbnailUrl = options.redactMedia
+    ? `/api/preview/${encodeURIComponent(canonicalId)}`
+    : post.thumbnailUrl;
 
   return {
     id: post.id,
     title: post.title,
     description: post.description,
-    imageUrl: post.imageUrl,
-    thumbnailUrl: post.thumbnailUrl,
+    imageUrl,
+    thumbnailUrl,
     uploadDate: new Date(post.createdAt).toISOString(),
     uploader: {
       id: "",
@@ -550,7 +565,7 @@ export async function generateMetadata({
 
   if (!postData) {
     return {
-      title: `Post not found | ${siteConfig.name}`,
+      title: { absolute: `Post not found | ${siteConfig.name}` },
       description: `This post could not be found on ${siteConfig.name}`,
       robots: { index: false, follow: false },
     };
@@ -560,16 +575,17 @@ export async function generateMetadata({
   const postId = getCanonicalPostId(postData);
   if (!postId) {
     return {
-      title: `Post not found | ${siteConfig.name}`,
+      title: { absolute: `Post not found | ${siteConfig.name}` },
       description: `This post could not be found on ${siteConfig.name}`,
       robots: { index: false, follow: false },
     };
   }
 
-  // Gated (the caller may not read this rating): never leak the post media
-  // into OG/Twitter previews, and mark the page noindex. The body renders the
-  // gate (same markup for crawlers and anonymous humans).
-  const readable = !gated && postData.contentRating !== "unsafe";
+  // Only safe posts may expose their media in OG/Twitter previews and be
+  // indexed. Sketchy is blurred for anonymous visitors and must stay out of
+  // Google; unsafe stays gated (same as before). Gated/restricted pages get
+  // the neutral default card and are marked noindex.
+  const readable = !gated && postData.contentRating === "safe";
   // Video detection also covers legacy posts that only carry an `.mp4`/
   // `.webm`/`.mov` URL (no `meta.isVideo`), because those still deserve an
   // inline player preview.
@@ -650,7 +666,7 @@ export default async function PostPage({
     getAdjacentPosts(id, ratingSelection),
     getPostGate(id),
   ]);
-  const { postData, gated } = gate;
+  const { postData, gated, viewerAuthenticated } = gate;
 
   if (!postData) {
     notFound();
@@ -751,7 +767,11 @@ export default async function PostPage({
               <PostDetails
                 postId={id}
                 initialUploader={postData.author}
-                initialPost={toInitialPost(postData)}
+                initialPost={toInitialPost(postData, {
+                  redactMedia:
+                    !viewerAuthenticated &&
+                    postData.contentRating !== "safe",
+                })}
                 prevPostId={
                   adjacentPosts.previous?.id ??
                   adjacentPosts.previous?.numericId?.toString() ??

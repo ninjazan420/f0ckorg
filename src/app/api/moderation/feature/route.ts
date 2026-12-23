@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
-import { getServerSession } from "next-auth/next";
-import { authOptions } from "@/lib/auth";
+import { requireStaff } from "@/lib/auth";
 import dbConnect from "@/lib/db/mongodb";
 import SiteSettings from "@/models/SiteSettings";
 import Post from "@/models/Post";
@@ -9,13 +8,9 @@ import mongoose from "mongoose";
 
 export async function POST(req: Request) {
   try {
-    const session = await getServerSession(authOptions);
-    if (!session?.user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
-    if (!["admin", "moderator"].includes(session.user.role)) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    const auth = await requireStaff(["admin", "moderator"]);
+    if (!auth.ok) {
+      return NextResponse.json({ error: auth.error }, { status: auth.status });
     }
 
     await dbConnect();
@@ -48,7 +43,7 @@ export async function POST(req: Request) {
     await settings.save();
 
     await ModLog.create({
-      moderator: session.user.id,
+      moderator: auth.user.id,
       action: "feature",
       targetType: "post",
       targetId: post._id,
@@ -67,13 +62,9 @@ export async function POST(req: Request) {
 
 export async function DELETE(req: Request) {
   try {
-    const session = await getServerSession(authOptions);
-    if (!session?.user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
-    if (!["admin", "moderator"].includes(session.user.role)) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    const auth = await requireStaff(["admin", "moderator"]);
+    if (!auth.ok) {
+      return NextResponse.json({ error: auth.error }, { status: auth.status });
     }
 
     await dbConnect();
@@ -95,7 +86,7 @@ export async function DELETE(req: Request) {
 
     if (post) {
       await ModLog.create({
-        moderator: session.user.id,
+        moderator: auth.user.id,
         action: "unfeature",
         targetType: "post",
         targetId: post._id,

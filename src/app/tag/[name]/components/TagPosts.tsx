@@ -44,7 +44,13 @@ interface TagPostsProps {
  * run after mount and the server HTML (and the first client render) stays
  * exactly what a visitor with an empty blacklist and the default ratings sees.
  */
-export function TagPostsGrid({ posts }: { posts: InitialPost[] }) {
+export function TagPostsGrid({
+  posts,
+  viewerAuthenticated = false,
+}: {
+  posts: InitialPost[];
+  viewerAuthenticated?: boolean;
+}) {
   const { hiddenTags } = useTagBlacklist();
   const { ready: ratingsReady, isVisible } = useContentRatingFilter();
   const [blacklistReady, setBlacklistReady] = useState(false);
@@ -65,7 +71,12 @@ export function TagPostsGrid({ posts }: { posts: InitialPost[] }) {
     return list;
   }, [posts, hiddenTags, blacklistReady, ratingsReady, isVisible]);
 
-  return <InitialPostsGrid posts={visiblePosts} />;
+  return (
+    <InitialPostsGrid
+      posts={visiblePosts}
+      blurRestricted={!viewerAuthenticated}
+    />
+  );
 }
 
 /**
@@ -152,10 +163,13 @@ export function TagPosts({
           aria-label={`Posts tagged ${displayName}`}
         >
           {visiblePosts.map((post) => {
-            const imageSrc = post.thumbnailUrl || post.imageUrl;
-            // Defensive: a visible rating is never blurred today, but if one
-            // ever is, the thumbnail is covered instead of shown sharp.
+            // Restricted ratings are always blurred for anonymous visitors
+            // (hook fails closed while the session is loading) and must not
+            // expose their raw media URL in the markup.
             const blurred = isBlurred(post.contentRating);
+            const imageSrc = blurred
+              ? `/api/preview/${encodeURIComponent(String(post.id))}`
+              : post.thumbnailUrl || post.imageUrl;
             return (
               <li key={post.id} className="min-w-0">
                 <Link

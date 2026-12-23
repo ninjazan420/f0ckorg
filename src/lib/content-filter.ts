@@ -151,9 +151,24 @@ export function shouldBlurMedia(
   ratings: readonly ContentRating[],
   blurNsfw: boolean,
 ): boolean {
+  return shouldBlurMediaForViewer(rating, ratings, blurNsfw, true);
+}
+
+/**
+ * Viewer-aware blur rule: anonymous visitors always see sketchy/unsafe media
+ * blurred until they sign in, regardless of the stored "blur NSFW" setting.
+ * Signed-in viewers keep the setting choice (plus the filter fail-closed rule).
+ */
+export function shouldBlurMediaForViewer(
+  rating: string | null | undefined,
+  ratings: readonly ContentRating[],
+  blurNsfw: boolean,
+  authenticated: boolean,
+): boolean {
   const value: ContentRating = isContentRatingValue(rating) ? rating : "safe";
   if (value === "safe") return false;
   if (!isRatingVisible(value, ratings)) return true;
+  if (!authenticated) return true;
   return blurNsfw;
 }
 

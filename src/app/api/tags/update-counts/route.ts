@@ -2,21 +2,16 @@ import { NextRequest, NextResponse } from "next/server";
 import dbConnect from "@/lib/db/mongodb";
 import Tag from "@/models/Tag";
 import Post from "@/models/Post";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
+import { requireStaff } from "@/lib/auth";
 
 export async function POST(request: NextRequest) {
   try {
     // Check authentication - only admin/mods can run this
-    const session = await getServerSession(authOptions);
-
-    if (
-      !session ||
-      !session.user?.role ||
-      !["admin", "moderator"].includes(session.user.role)
-    ) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    const auth = await requireStaff(["admin", "moderator"]);
+    if (!auth.ok) {
+      return NextResponse.json({ error: auth.error }, { status: auth.status });
     }
+    const session = { user: { id: auth.user.id, role: auth.user.role } };
 
     await dbConnect();
 

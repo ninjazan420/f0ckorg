@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
+import { requireStaff } from "@/lib/auth";
 import dbConnect from "@/lib/db/mongodb";
 import SiteConfig from "@/models/SiteConfig";
 
@@ -17,10 +16,11 @@ export async function GET() {
 
 export async function PUT(request: Request) {
   try {
-    const session = await getServerSession(authOptions);
-    if (!session?.user || !["admin", "moderator"].includes(session.user.role || "")) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
+    const auth = await requireStaff(["admin", "moderator"]);
+    if (!auth.ok) {
+      return NextResponse.json({ error: auth.error }, { status: auth.status });
     }
+    const session = { user: { id: auth.user.id, role: auth.user.role } };
 
     await dbConnect();
     const body = await request.json();

@@ -1,3 +1,4 @@
+import { getClientIp } from "@/lib/client-ip";
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
@@ -300,7 +301,7 @@ export async function POST(req: Request) {
       : null;
 
     // Rate limiting: 10 comments per minute per IP/user
-    const ip = req.headers.get("x-forwarded-for") || "anonymous";
+    const ip = getClientIp(req);
     const rateLimitKey = access.userId
       ? `comment_user_${access.userId}`
       : `comment_ip_${ip}`;
@@ -742,7 +743,7 @@ export async function PATCH(req: Request) {
 
       // Rate limiting für normale Benutzer (nicht für Staff)
       if (!isStaff) {
-        const ip = req.headers.get("x-forwarded-for") || "anonymous";
+        const ip = getClientIp(req);
         const rateLimitResult = rateLimitLegacy(`edit_comment_${ip}`, 5, 60);
         if (rateLimitResult) {
           return NextResponse.json(

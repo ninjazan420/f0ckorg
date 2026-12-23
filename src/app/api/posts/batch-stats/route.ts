@@ -1,3 +1,4 @@
+import { getClientIp } from "@/lib/client-ip";
 import { NextRequest, NextResponse } from "next/server";
 import dbConnect from "@/lib/db/mongodb";
 import Post from "@/models/Post";
@@ -15,7 +16,7 @@ export async function POST(request: NextRequest) {
     const gate = await requireWriteAccess(request);
     if (gate.response) return gate.response;
 
-    const ip = request.headers.get("x-forwarded-for") || "anonymous";
+    const ip = getClientIp(request);
     const throttle = rateLimitLegacy(`batch_stats_${ip}`, 60, 60);
     if (throttle) return throttle;
 

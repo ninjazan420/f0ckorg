@@ -532,7 +532,10 @@ export function Comment({
   // Staff see everything they moderate, unblurred and unfiltered.
   const mediaBlurred =
     contentFilterReady && !canModerate && isBlurred(commentRating);
-  const mediaHidden = mediaBlurred && !mediaRevealed;
+  // Anonymous visitors can never reveal restricted media before signing in.
+  const mediaHidden =
+    mediaBlurred &&
+    (!mediaRevealed || (!session?.user && commentRating !== "safe"));
   const isAuthor =
     session?.user?.id && author.id && session.user.id === author.id;
   const isPending = data.status === "pending";

@@ -1,3 +1,4 @@
+import { getClientIp } from "@/lib/client-ip";
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth/next";
 import { authOptions } from "@/lib/auth";
@@ -242,7 +243,7 @@ export async function PUT(req: Request) {
     }
 
     // Rate limiting: 10 profile updates per minute per user
-    const ip = req.headers.get("x-forwarded-for") || "anonymous";
+    const ip = getClientIp(req);
     const rateLimitKey = `user_update_${session.user.id}_${ip}`;
     const rateLimitResult = rateLimitLegacy(rateLimitKey, 10, 60);
     if (rateLimitResult) {

@@ -1,3 +1,4 @@
+import { getClientIp } from "@/lib/client-ip";
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth/next";
 import { authOptions } from "@/lib/auth";
@@ -98,7 +99,7 @@ export async function POST(req: NextRequest) {
     const userId = session.user.id;
 
     // Rate limiting: 5 avatar uploads per minute per user
-    const ip = req.headers.get("x-forwarded-for") || "anonymous";
+    const ip = getClientIp(req);
     const rateLimitKey = `avatar_upload_${userId}_${ip}`;
     const rateLimitResult = rateLimitLegacy(rateLimitKey, 5, 60);
     if (rateLimitResult) {
@@ -238,7 +239,7 @@ export async function DELETE(req: NextRequest) {
     const userId = session.user.id;
 
     // Rate limiting: 3 avatar deletions per minute per user
-    const ip = req.headers.get("x-forwarded-for") || "anonymous";
+    const ip = getClientIp(req);
     const rateLimitKey = `avatar_delete_${userId}_${ip}`;
     const rateLimitResult = rateLimitLegacy(rateLimitKey, 3, 60);
     if (rateLimitResult) {

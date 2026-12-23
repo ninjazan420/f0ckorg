@@ -143,7 +143,10 @@ export function generatePostMetadata(post: {
   const description =
     (post.description && post.description.trim()) ||
     (tagSummary ? `${cleanTitle} — ${tagSummary}` : `View ${cleanTitle} on ${siteConfig.name}`);
-  const isSafe = post.contentRating !== "unsafe";
+  // Only safe posts are indexable / get their own media in OG previews.
+  // Sketchy and unsafe posts stay noindex with the neutral site card.
+  const isSafe =
+    post.contentRating !== "sketchy" && post.contentRating !== "unsafe";
   const postUrl = `${siteConfig.url}/post/${post.postId}`;
   const imageUrl = isSafe && post.imageUrl
     ? post.imageUrl.startsWith("http")
@@ -559,12 +562,10 @@ export function shouldEmitPostMediaJsonLd(
   contentRating?: string,
   mediaUrl?: string | null,
 ): boolean {
-  // `sketchy` is publicly readable (only `unsafe` is gated), so its media may
-  // be described for search/image indexing. `unsafe` and unknown values stay
-  // out on purpose (fail closed).
-  return (
-    (contentRating === "safe" || contentRating === "sketchy") && !!mediaUrl
-  );
+  // Only safe posts may describe their media to search engines. Sketchy posts
+  // are blurred for anonymous visitors and must stay out of Google; unsafe
+  // stays out as before (fail closed for unknown ratings).
+  return contentRating === "safe" && !!mediaUrl;
 }
 
 export interface CollectionItem {

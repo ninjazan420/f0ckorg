@@ -1,3 +1,4 @@
+import { getClientIp } from "@/lib/client-ip";
 import { NextResponse } from "next/server";
 import dbConnect from "@/lib/db/mongodb";
 import Comment from "@/models/Comment";
@@ -11,7 +12,7 @@ export async function GET(
   try {
     const throttle = rateLimitLegacy(
       `fetch_comment_count_${
-        request.headers.get("x-forwarded-for") || "anonymous"
+        getClientIp(request)
       }`,
       120,
       60,

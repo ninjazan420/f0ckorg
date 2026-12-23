@@ -87,6 +87,7 @@ export async function GET(req: Request) {
           : post.numericId,
       title: post?.title || "Unknown Post",
       imageUrl: post?.thumbnailUrl || post?.imageUrl,
+      contentRating: post?.contentRating || "safe",
       type: resolvePostMediaKind(post),
     });
 

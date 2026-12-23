@@ -2,7 +2,11 @@ import { NextResponse } from "next/server";
 import dbConnect from "@/lib/db/mongodb";
 import SiteSettings from "@/models/SiteSettings";
 import Post from "@/models/Post";
-import { guardRestrictedContentFor, resolveContentAccess } from "@/lib/content-access";
+import {
+  guardRestrictedContentFor,
+  normalizeContentRating,
+  resolveContentAccess,
+} from "@/lib/content-access";
 
 export async function GET(request: Request) {
   try {
@@ -36,14 +40,19 @@ export async function GET(request: Request) {
       return NextResponse.json({ featured: null });
     }
 
+    const rating = normalizeContentRating(post.contentRating);
+    const redactForAnonymous = !access.authenticated && rating !== "safe";
+    const previewUrl = `/api/preview/${encodeURIComponent(String(post.id))}`;
+
     return NextResponse.json({
       featured: {
         id: post.id,
         _id: post._id,
         title: post.title,
         description: post.description,
-        imageUrl: post.imageUrl,
-        thumbnailUrl: post.thumbnailUrl,
+        contentRating: rating,
+        imageUrl: redactForAnonymous ? previewUrl : post.imageUrl,
+        thumbnailUrl: redactForAnonymous ? previewUrl : post.thumbnailUrl,
         author: post.author,
         createdAt: post.createdAt,
         meta: post.meta,

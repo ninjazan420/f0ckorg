@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
 import type { PipelineStage } from "mongoose";
-import { authOptions } from "@/lib/auth";
+import { requireStaff } from "@/lib/auth";
 import dbConnect from "@/lib/db/mongodb";
 import Comment from "@/models/Comment";
 import Post from "@/models/Post";
@@ -67,13 +66,9 @@ function toSlaSummary(rows: SlaAggregateRow[], now: number) {
 
 export async function GET() {
   try {
-    const session = await getServerSession(authOptions);
-
-    if (
-      !session?.user?.role ||
-      !["moderator", "admin"].includes(session.user.role)
-    ) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
+    const auth = await requireStaff(["admin", "moderator"]);
+    if (!auth.ok) {
+      return NextResponse.json({ error: auth.error }, { status: auth.status });
     }
 
     await dbConnect();

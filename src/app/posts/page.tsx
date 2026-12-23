@@ -130,6 +130,8 @@ export async function generateMetadata({
 interface InitialPostsResult {
   posts: InitialPost[];
   totalPages: number;
+  /** True when the caller has a session/API key (not an anonymous crawler). */
+  authenticated: boolean;
   /**
    * False when the count could not be read (DB unreachable). The out-of-range
    * `notFound()` must not fire on a guess: a transient DB failure would 404
@@ -157,6 +159,7 @@ async function getInitialPosts(page: number): Promise<InitialPostsResult> {
     await dbConnect();
 
     const access = await resolveContentAccess();
+    const authenticated = access.authenticated;
     const readable = ratingsQueryFilter(readableRatings(access));
 
     const hiddenAuthors = await User.find({
@@ -310,10 +313,11 @@ async function getInitialPosts(page: number): Promise<InitialPostsResult> {
       posts,
       totalPages: Math.max(1, Math.ceil(totalPosts / INITIAL_POSTS_LIMIT)),
       totalPagesKnown: true,
+      authenticated,
     };
   } catch (error) {
     console.warn("Server-side posts prefetch failed for /posts:", error);
-    return { posts: [], totalPages: 1, totalPagesKnown: false };
+    return { posts: [], totalPages: 1, totalPagesKnown: false, authenticated: false };
   }
 }
 
@@ -364,7 +368,10 @@ export default async function Posts({
           // Identical markup to the interactive list's initial state, so the
           // first server paint and the hydrated view match (no blank shell).
           <div className="container mx-auto px-4 pt-4">
-            <InitialPostsGrid posts={initial.posts} />
+            <InitialPostsGrid
+              posts={initial.posts}
+              blurRestricted={!initial.authenticated}
+            />
           </div>
         }
       >
@@ -373,6 +380,7 @@ export default async function Posts({
             initialPosts={initial.posts}
             initialPage={page}
             initialTotalPages={initial.totalPages}
+            viewerAuthenticated={initial.authenticated}
           />
           <PostStatsUpdater />
         </PostsWithTagCheck>

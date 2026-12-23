@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { useContentRatingFilter } from "@/hooks/useContentRatingFilter";
 import Link from "next/link";
 import { Footer } from "@/components/Footer";
 import { RandomLogo } from "@/components/RandomLogo";
@@ -101,6 +102,7 @@ interface Author {
 }
 
 interface FeaturedPost {
+  contentRating?: string;
   id: string;
   title: string;
   imageUrl: string;
@@ -115,6 +117,7 @@ interface FeaturedPost {
 
 function FeaturedPostSection() {
   const [featuredPost, setFeaturedPost] = useState<FeaturedPost | null>(null);
+  const { isBlurred, isVisible } = useContentRatingFilter();
   const [loading, setLoading] = useState(true);
   const season = useSeason();
 
@@ -168,6 +171,13 @@ function FeaturedPostSection() {
     );
   }
 
+  const featuredRating = featuredPost.contentRating;
+  const featuredRestricted =
+    !!featuredRating && featuredRating !== "safe";
+  const featuredBlurred =
+    featuredRestricted &&
+    (isBlurred(featuredRating) || !isVisible(featuredRating));
+
   return (
     <article className="w-full max-w-2xl mx-auto px-4">
       <div
@@ -177,15 +187,24 @@ function FeaturedPostSection() {
           <div className="relative aspect-[16/9] overflow-hidden bg-gray-100 dark:bg-gray-800">
             {season && (
               <span className={featuredBadgeClass} aria-hidden="true">
-                {season === "advent" ? "❄ ADVENT" : "7.1.0 UPDATE"}
+                {season === "advent" ? "❄ ADVENT" : "7.1.1 UPDATE"}
               </span>
             )}
             <img
               src={featuredPost.imageUrl}
               alt={featuredPost.title || "Featured post image"}
-              className="w-full h-full object-cover transition-transform hover:scale-105"
+              className={`w-full h-full object-cover transition-transform hover:scale-105${
+                featuredBlurred ? " blur-xl scale-105" : ""
+              }`}
               loading="lazy"
             />
+            {featuredBlurred && (
+              <span className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/30">
+                <span className="rounded-lg bg-black/75 px-3 py-1.5 text-xs font-semibold tracking-wide text-white uppercase">
+                  {featuredRating} · sign in to view
+                </span>
+              </span>
+            )}
           </div>
         </Link>
 

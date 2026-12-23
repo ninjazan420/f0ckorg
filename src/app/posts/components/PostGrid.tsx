@@ -80,7 +80,7 @@ export function PostGrid({
   const { settings } = useSettings();
   // The ONE site-wide content-rating filter (shared with the pools page). It
   // drives both the API request and the render-time visibility below.
-  const { ratings, ready: ratingFilterReady, isVisible } =
+  const { ratings, ready: ratingFilterReady, isVisible, blurRestricted } =
     useContentRatingFilter();
   const { data: session } = useSession();
   const premiumSettings = usePremiumSettings();
@@ -439,10 +439,10 @@ export function PostGrid({
     return filterHidden(filteredPosts, (post) => post.tags, hiddenTags);
   };
 
-  // A visible post can still be blurred by the "blur NSFW" setting; `safe` is
-  // never blurred, and a filtered-out rating is hidden instead of blurred.
+  // A visible post can still be blurred: anonymous visitors always see
+  // sketchy/unsafe blurred, signed-in viewers follow their blur setting.
   const shouldBlur = (rating: string) =>
-    settings.blurNsfw && rating !== "safe" && isVisible(rating);
+    blurRestricted && rating !== "safe" && isVisible(rating);
 
   const visiblePosts = getVisiblePosts();
 

@@ -30,6 +30,8 @@ import {
   resolveContentAccess,
 } from "@/lib/content-access";
 import { getUploadGate } from "@/lib/user-restrictions-server";
+import { rateLimitLegacy } from "@/lib/rateLimit";
+import { getClientIp } from "@/lib/client-ip";
 
 // Directories for chunks and temporary files
 const CHUNKS_DIR = join(process.cwd(), "public", "uploads", "chunks");
@@ -87,7 +89,19 @@ export async function POST(request: NextRequest) {
     const userId = access.userId as string;
     ownerId = userId;
 
-    // Upload gate (staff actions) — the assembly is the step that actually
+    const throttled = rateLimitLegacy(
+      `assemble_upload_${userId}_${getClientIp(request)}`,
+      30,
+      60,
+    );
+    if (throttled) {
+      return NextResponse.json(
+        { error: "Too many upload assemblies. Please slow down." },
+        { status: 429 },
+      );
+    }
+
+    // Upload gate (staff actions) - the assembly is the step that actually
     // produces a post, so the gate belongs here as well: a freshly read
     // `role: "banned"` lock (403 ACCOUNT_BANNED) or an active upload
     // suspension (403 UPLOAD_SUSPENDED).
@@ -198,11 +212,14 @@ export async function POST(request: NextRequest) {
 
     const meta = await readSessionMeta(userChunkDir);
 
-    // Bind the session to the caller before touching any bytes.
-    if (meta.ownerId !== undefined && meta.ownerId !== userId) {
+    // Bind the session to the caller before touching any bytes. A session id
+    // is never a capability: every message is owned by the authenticated user
+    // recorded at chunk time, and foreign/mismatched sessions answer 404 (no
+    // existence oracle).
+    if (meta.ownerId !== userId) {
       return NextResponse.json(
-        { error: "Upload session belongs to another user" },
-        { status: 403 },
+        { error: "Upload session not found" },
+        { status: 404 },
       );
     }
 
@@ -295,16 +312,46 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // The client's declared total must match reality (when it was recorded).
+    // The session must have declared a valid total and the bytes on disk must
+    // match both the declared total and the per-chunk accounting recorded at
+    // chunk time (rejects truncated / padded / swapped sessions).
     if (
-      typeof meta.totalFileSize === "number" &&
-      meta.totalFileSize > 0 &&
-      assembledSize !== meta.totalFileSize
+      typeof meta.totalFileSize !== "number" ||
+      !Number.isFinite(meta.totalFileSize) ||
+      meta.totalFileSize <= 0 ||
+      meta.totalFileSize > MAX_UPLOAD_SIZE
     ) {
+      return NextResponse.json(
+        { error: "Upload session has an invalid declared file size" },
+        { status: 400 },
+      );
+    }
+    if (assembledSize !== meta.totalFileSize) {
       return NextResponse.json(
         {
           error: `Assembled file size (${assembledSize} bytes) does not match the declared size (${meta.totalFileSize} bytes)`,
         },
+        { status: 400 },
+      );
+    }
+    if (
+      typeof meta.bytesReceived === "number" &&
+      meta.bytesReceived !== assembledSize
+    ) {
+      return NextResponse.json(
+        {
+          error: `Chunk accounting (${meta.bytesReceived} bytes) does not match the assembled file (${assembledSize} bytes)`,
+        },
+        { status: 400 },
+      );
+    }
+    if (
+      typeof meta.totalChunks === "number" &&
+      meta.totalChunks > 0 &&
+      chunkFiles.length !== meta.totalChunks
+    ) {
+      return NextResponse.json(
+        { error: "Chunk count does not match the upload session" },
         { status: 400 },
       );
     }

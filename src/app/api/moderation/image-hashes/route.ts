@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
 import mongoose from "mongoose";
-import { authOptions } from "@/lib/auth";
+import { requireStaff as requireFreshStaff } from "@/lib/auth";
 import dbConnect from "@/lib/db/mongodb";
 import ImageHashBlocklist from "@/models/ImageHashBlocklist";
 import Post from "@/models/Post";
@@ -33,22 +32,19 @@ interface StaffSession {
 async function requireStaff(): Promise<
   { ok: true; session: StaffSession } | { ok: false; response: NextResponse }
 > {
-  const session = await getServerSession(authOptions);
-  if (!session?.user?.role || !session.user.id) {
+  const auth = await requireFreshStaff(["admin", "moderator"]);
+  if (!auth.ok) {
     return {
       ok: false,
-      response: NextResponse.json({ error: "Unauthorized" }, { status: 401 }),
-    };
-  }
-  if (!["moderator", "admin"].includes(session.user.role)) {
-    return {
-      ok: false,
-      response: NextResponse.json({ error: "Forbidden" }, { status: 403 }),
+      response: NextResponse.json(
+        { error: auth.error },
+        { status: auth.status },
+      ),
     };
   }
   return {
     ok: true,
-    session: { userId: session.user.id, role: session.user.role },
+    session: { userId: auth.user.id, role: auth.user.role },
   };
 }
 

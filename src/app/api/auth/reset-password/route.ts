@@ -68,6 +68,11 @@ export async function POST(request: NextRequest) {
     user.resetPasswordToken = undefined;
     user.resetPasswordExpires = undefined;
     await user.save();
+    // Invalidate every existing session after a password reset.
+    await User.updateOne(
+      { _id: user._id },
+      { $inc: { "moderation.sessionVersion": 1 } },
+    );
 
     console.log(
       `Password successfully reset for user: ${user.username} (${user.email})`,

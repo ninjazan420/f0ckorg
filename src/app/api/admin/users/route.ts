@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
+import { requireStaff } from "@/lib/auth";
 import dbConnect from "@/lib/db/mongodb";
 import User from "@/models/User";
 import Post from "@/models/Post";
@@ -15,10 +14,9 @@ const BULK_DELETE_WINDOW = 60_000;
 
 export async function GET(req: Request) {
   try {
-    const session = await getServerSession(authOptions);
-
-    if (!session?.user?.role || session.user.role !== "admin") {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
+    const auth = await requireStaff(["admin"]);
+    if (!auth.ok) {
+      return NextResponse.json({ error: auth.error }, { status: auth.status });
     }
 
     const { searchParams } = new URL(req.url);
@@ -78,10 +76,9 @@ export async function GET(req: Request) {
 
 export async function PATCH(req: Request) {
   try {
-    const session = await getServerSession(authOptions);
-
-    if (!session?.user?.role || session.user.role !== "admin") {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
+    const auth = await requireStaff(["admin"]);
+    if (!auth.ok) {
+      return NextResponse.json({ error: auth.error }, { status: auth.status });
     }
 
     const body = await req.json();
@@ -98,7 +95,7 @@ export async function PATCH(req: Request) {
       return NextResponse.json({ error: "User not found" }, { status: 404 });
     }
 
-    if (user._id.toString() === session.user.id) {
+    if (user._id.toString() === auth.user.id) {
       return NextResponse.json(
         { error: "Cannot modify your own role" },
         { status: 400 },
@@ -139,14 +136,22 @@ export async function PATCH(req: Request) {
       );
     }
 
-    const updatedUser = await User.findByIdAndUpdate(userId, update, {
-      new: true,
-    }).select("username email role avatar createdAt");
+    // Any role change (promotion, demotion, premium toggle) invalidates the
+    // target's existing sessions immediately via moderation.sessionVersion.
+    const roleChanged =
+      typeof update.role === "string" && update.role !== previousRole;
+    const updatedUser = await User.findByIdAndUpdate(
+      userId,
+      roleChanged
+        ? { $set: update, $inc: { "moderation.sessionVersion": 1 } }
+        : update,
+      { new: true },
+    ).select("username email role avatar createdAt");
 
     // Audit trail: every admin role change lands in the ModLog.
     try {
       await ModLog.create({
-        moderator: session.user.id,
+        moderator: auth.user.id,
         action: "role_change",
         targetType: "user",
         targetId: updatedUser._id,
@@ -186,10 +191,9 @@ export async function PATCH(req: Request) {
 
 export async function DELETE(req: Request) {
   try {
-    const session = await getServerSession(authOptions);
-
-    if (!session?.user?.role || session.user.role !== "admin") {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
+    const auth = await requireStaff(["admin"]);
+    if (!auth.ok) {
+      return NextResponse.json({ error: auth.error }, { status: auth.status });
     }
 
     const now = Date.now();
@@ -220,7 +224,7 @@ export async function DELETE(req: Request) {
       );
     }
 
-    const selfId = session.user.id;
+    const selfId = auth.user.id;
     const filteredIds = userIds.filter((id) => id !== selfId);
 
     if (filteredIds.length === 0) {

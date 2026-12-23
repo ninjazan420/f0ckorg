@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getServerSession } from "next-auth/next";
-import { authOptions } from "@/lib/auth";
+import { requireStaff } from "@/lib/auth";
 import dbConnect from "@/lib/db/mongodb";
 import MoneroPayment from "@/models/MoneroPayment";
 import { rateLimitLegacy } from "@/lib/rateLimit";
@@ -34,10 +33,11 @@ const MAX_TICKETS_PER_CHECK = 200;
  */
 export async function GET(req: NextRequest) {
   try {
-    const session = await getServerSession(authOptions);
-    if (!session?.user || !["admin", "moderator"].includes(session.user.role)) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    const auth = await requireStaff(["admin", "moderator"]);
+    if (!auth.ok) {
+      return NextResponse.json({ error: auth.error }, { status: auth.status });
     }
+    const session = { user: { id: auth.user.id, role: auth.user.role } };
 
     const limited = rateLimitLegacy(`monero_check_${session.user.id}`, 10, 60);
     if (limited) return limited;

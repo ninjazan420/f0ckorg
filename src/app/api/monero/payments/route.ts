@@ -14,16 +14,12 @@ import {
 } from "@/lib/monero";
 import { renderMoneroQrDataUri } from "@/lib/moneroQr";
 import { rateLimitLegacy } from "@/lib/rateLimit";
+import { getClientIp } from "@/lib/client-ip";
 
 export const dynamic = "force-dynamic";
 
 function clientIp(req: NextRequest): string {
-  const forwarded = req.headers.get("x-forwarded-for");
-  return (
-    forwarded?.split(",")[0]?.trim() ||
-    req.headers.get("x-real-ip") ||
-    "anon"
-  );
+  return getClientIp(req);
 }
 
 /**

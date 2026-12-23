@@ -1,3 +1,4 @@
+import { getClientIp } from "@/lib/client-ip";
 import { NextResponse } from "next/server";
 import dbConnect from "@/lib/db/mongodb";
 import User from "@/models/User";
@@ -15,10 +16,7 @@ export async function GET(request: Request) {
     const limit = Number.isInteger(requestedLimit)
       ? Math.min(Math.max(requestedLimit, 1), 20)
       : 5;
-    const ip =
-      request.headers.get("x-forwarded-for") ||
-      request.headers.get("x-real-ip") ||
-      "anonymous";
+    const ip = getClientIp(request);
     const throttle = rateLimitLegacy(`user_search_${ip}`, 60, 60);
     if (throttle) return throttle;
 

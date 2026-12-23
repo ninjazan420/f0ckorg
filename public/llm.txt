@@ -1,6 +1,6 @@
 # f0ck.org
 
-> f0ck.org is an anonymous imageboard for images, GIFs and videos. Anyone can browse and upload without an account; accounts unlock sketchy/unsafe-rated posts, comments with a name, follows, pools, messages and API keys. Version 7.1.0.
+> f0ck.org is an anonymous imageboard for images, GIFs and videos. Anyone can browse and upload without an account; accounts unlock sketchy/unsafe-rated posts, comments with a name, follows, pools, messages and API keys. Version 7.1.1.
 
 ## About f0ck.org
 
@@ -9,8 +9,8 @@ f0ck.org is a tag-based imageboard. Every post has a title, tags, an uploader an
 Key facts:
 
 - Established content: images, GIFs and videos by community uploaders, from memes and screenshots to photography and art. Search the archive at https://f0ck.org/posts — there are thousands of posts and thousands of tags.
-- Browsing is free and anonymous. Uploading safe content is free and anonymous. An account is required for sketchy/unsafe uploads and for reading unsafe posts.
-- Ratings: `safe` posts are readable by everyone. `sketchy` posts are publicly readable. `unsafe` posts require a signed-in account and are excluded from sitemaps and anonymous search results.
+- Browsing is free and anonymous. Uploading safe content is free and anonymous. Sketchy media is shown blurred to anonymous visitors until sign-in; an account is required for sketchy/unsafe uploads and for reading unsafe posts.
+- Ratings: `safe` posts are readable and indexable by everyone. `sketchy` posts are readable by everyone, but anonymous visitors only see a blurred preview until they sign in, and sketchy posts are excluded from sitemaps and search-engine indexing. `unsafe` posts require a signed-in account and are excluded from sitemaps and anonymous search results.
 - The 18+ confirmation dialog is shown to human visitors only; crawlers see the public content directly.
 - Search is full-text over titles, tags and uploaders, and semantic when the CLIP/Qdrant backend answers: visitors can find posts by what is in the picture. Related posts are ranked the same way.
 - Shuffle mode randomises the post listing while always keeping page slices consistent.
@@ -73,7 +73,7 @@ Premium points: uploads, comments, likes and favorites slowly earn points (disli
 - [Help](https://f0ck.org/help) — how f0ck.org works.
 - [Rules](https://f0ck.org/rules) — community rules.
 - [Terms](https://f0ck.org/terms) — terms of use.
-- [Changelog](https://f0ck.org/f0ck/changelog) — release history (current: 7.1.0).
+- [Changelog](https://f0ck.org/f0ck/changelog) — release history (current: 7.1.1).
 - [Blog](https://f0ck.org/f0ck/blog) — announcements.
 - [Contact](https://f0ck.org/contact) — support and moderation contact tickets.
 

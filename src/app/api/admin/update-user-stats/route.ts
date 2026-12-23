@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
+import { requireStaff } from "@/lib/auth";
 import dbConnect from "@/lib/db/mongodb";
 import User from "@/models/User";
 import Post from "@/models/Post";
@@ -13,11 +12,9 @@ import Tag from "@/models/Tag";
  */
 export async function POST() {
   try {
-    const session = await getServerSession(authOptions);
-
-    // Only administrators can call this route
-    if (!session?.user?.role || session.user.role !== "admin") {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
+    const auth = await requireStaff(["admin"]);
+    if (!auth.ok) {
+      return NextResponse.json({ error: auth.error }, { status: auth.status });
     }
 
     await dbConnect();

@@ -1,3 +1,4 @@
+import { getClientIp } from "@/lib/client-ip";
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
@@ -55,10 +56,7 @@ export async function GET(
 ) {
   try {
     // Rate limit unauthenticated detail reads (IDOR/enumeration pressure).
-    const ip =
-      request.headers.get("x-forwarded-for") ||
-      request.headers.get("x-real-ip") ||
-      "anonymous";
+    const ip = getClientIp(request);
     const throttle = rateLimitLegacy(`fetch_feed_post_detail_${ip}`, 60, 60);
     if (throttle) return throttle;
 
@@ -297,6 +295,20 @@ export async function GET(
         name: "Anonymous",
         stats: {},
       };
+    }
+
+    // Anonymous callers get only the blurred preview for restricted media
+    // (never the raw sketchy/unsafe file URL).
+    if (
+      !access.authenticated &&
+      serializedPost.contentRating &&
+      serializedPost.contentRating !== "safe"
+    ) {
+      const previewUrl = `/api/preview/${encodeURIComponent(
+        String(serializedPost.id ?? post.id ?? rawId),
+      )}`;
+      serializedPost.imageUrl = previewUrl;
+      serializedPost.thumbnailUrl = previewUrl;
     }
 
     return NextResponse.json(serializedPost);

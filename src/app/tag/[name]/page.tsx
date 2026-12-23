@@ -64,6 +64,10 @@ interface TagPageData {
   description: string;
   type: string | null;
   count: number;
+  /** Safe posts only - controls whether the tag page may be indexed. */
+  safeCount: number;
+  /** True when the caller has a session/API key (vs anonymous crawler). */
+  viewerAuthenticated: boolean;
   followersCount: number;
   newPostsToday: number;
   newPostsThisWeek: number;
@@ -145,6 +149,7 @@ const getTagData = cache(async (name: string): Promise<TagPageData | null> => {
     // because the 18+ dialog is a client-side confirmation, not an access gate.
     // Nobody ever gets a list they cannot open; only "unsafe" is session-only.
     const access = await resolveContentAccess();
+    const viewerAuthenticated = access.authenticated;
     const viewerRatings = readableRatings(access);
     // Canonical name + slug + configured aliases: posts that still carry an
     // old spelling stay visible on the canonical page until a merge re-tags them.
@@ -172,6 +177,7 @@ const getTagData = cache(async (name: string): Promise<TagPageData | null> => {
     const [
       recentPosts,
       publicPostCount,
+      safePostCount,
       newPostsToday,
       newPostsThisWeek,
       topPostRows,
@@ -183,6 +189,13 @@ const getTagData = cache(async (name: string): Promise<TagPageData | null> => {
         .lean()
         .exec(),
       Post.countDocuments(publicFilter),
+      // Safe posts are the only ones search engines may index: a tag with
+      // only sketchy/unsafe posts stays noindex even though anonymous
+      // visitors can browse the blurred previews.
+      Post.countDocuments({
+        tags: { $in: tagNames },
+        contentRating: "safe",
+      }),
       Post.countDocuments({
         ...publicFilter,
         createdAt: { $gte: startOfLocalDay(now) },
@@ -224,11 +237,18 @@ const getTagData = cache(async (name: string): Promise<TagPageData | null> => {
       })
       .filter((post): post is TagPostSummary => post !== null);
 
-    // First page of posts for the JSON-LD ItemList (same public content).
-    const items = posts.slice(0, 10).map((post) => ({
-      name: post.title,
-      url: `${getBaseUrl()}/post/${post.id}`,
-    }));
+    // First page of SAFE posts for the JSON-LD ItemList: sketchy/unsafe
+    // posts are noindex and must not appear in structured data.
+    const safeRecentPosts = recentPosts.filter(
+      (post) => normalizeContentRating(post.contentRating) === "safe",
+    );
+    const items = safeRecentPosts.slice(0, 10).map((post) => {
+      const postId = getCanonicalPostId(post);
+      return {
+        name: (post.title || "").trim() || `Post #${postId ?? ""}`,
+        url: `${getBaseUrl()}/post/${postId}`,
+      };
+    });
 
     // Same tile data the `/posts` grid is built from, so a tag page shows the
     // real posts (links + thumbnails) in the shared markup instead of a header
@@ -258,7 +278,8 @@ const getTagData = cache(async (name: string): Promise<TagPageData | null> => {
       })
       .filter((post): post is InitialPost => post !== null);
 
-    const samplePost = recentPosts[0];
+    // OG fallback image: prefer a safe post, never a sketchy/unsafe image.
+    const samplePost = safeRecentPosts[0];
     const description =
       typeof tag.description === "string" ? tag.description.trim() : "";
 
@@ -286,6 +307,8 @@ const getTagData = cache(async (name: string): Promise<TagPageData | null> => {
       type: tag.type ?? null,
       // Public count (unsafe posts excluded) — always matches the list below.
       count: publicPostCount,
+      safeCount: safePostCount,
+      viewerAuthenticated,
       followersCount: tag.followersCount ?? 0,
       newPostsToday,
       newPostsThisWeek,
@@ -328,33 +351,19 @@ export async function generateMetadata({
     .map((word: string) => word.charAt(0).toUpperCase() + word.slice(1))
     .join(" ");
 
-  // Create a title based on tag type
-  let typeDescription = "";
-  switch (tagData.type) {
-    case "character":
-      typeDescription = "Character";
-      break;
-    case "copyright":
-      typeDescription = "Series";
-      break;
-    case "artist":
-      typeDescription = "Artist";
-      break;
-    case "meta":
-      typeDescription = "Meta tag";
-      break;
-    default:
-      typeDescription = "Tag";
-  }
-
-  const title = `${formattedName} ${typeDescription} | ${tagData.count} posts | ${siteConfig.name}`;
+  // Human title: "<Tag> — <N> posts | f0ck.org". No trailing "Tag"/"Series"
+  // type word after the name (that produced titles like "The Tag | 27 posts")
+  // and a real singular for one-post tags.
+  const count = tagData.count;
+  const postWord = count === 1 ? "post" : "posts";
+  const title = `${formattedName} — ${count} ${postWord} | ${siteConfig.name}`;
 
   // Meta descriptions are one line: the curated text is collapsed and capped,
   // the counts are appended so the snippet always states what the page holds.
   const summary = toTagMetaDescription(tagData.description, 140);
   const description = summary
-    ? `${summary} | ${tagData.count} posts tagged with ${tagData.name}`
-    : `Browse ${tagData.count} posts tagged with ${tagData.name} on ${siteConfig.name}`;
+    ? `${summary} | ${count} ${postWord} tagged with ${tagData.name}`
+    : `Browse ${count} ${postWord} tagged with ${tagData.name} on ${siteConfig.name}`;
 
   // A sample post image when the tag has one, otherwise the generated tag card
   // (`/api/tag-image/[name]`, 1200×630) so every tag shares a real preview.
@@ -373,10 +382,11 @@ export async function generateMetadata({
         "application/rss+xml": `${canonicalUrl}/rss.xml`,
       },
     },
-    // A tag with zero readable posts has nothing an anonymous crawler can read;
-    // keeping it indexable produced thin/empty pages in Search Console.
+    // Only tags with at least one SAFE post are indexable. Sketchy posts are
+    // blurred for anonymous visitors and excluded from Google; a tag whose
+    // posts are all sketchy/unsafe must stay noindex.
     robots:
-      tagData.count > 0
+      tagData.safeCount > 0
         ? { index: true, follow: true }
         : { index: false, follow: true },
     openGraph: {
@@ -444,7 +454,9 @@ export default async function TagPage({
   const summary = tagData.description || undefined;
 
   const jsonLd = generateCollectionPageJsonLd({
-    name: `${formattedName} - Tag`,
+    name: `${formattedName} — ${tagData.count} ${
+      tagData.count === 1 ? "post" : "posts"
+    }`,
     description,
     url: tagUrl,
     items: tagData.items,
@@ -492,7 +504,10 @@ export default async function TagPage({
               {tagData.count === 1 ? "post" : "posts"}
             </span>
           </div>
-          <TagPostsGrid posts={tagData.initialPosts} />
+          <TagPostsGrid
+            posts={tagData.initialPosts}
+            viewerAuthenticated={tagData.viewerAuthenticated}
+          />
         </section>
       </div>
     </>

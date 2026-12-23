@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
+import { getPublicUrl } from "@/lib/public-url";
+import { shouldUseSecureCookies } from "@/lib/auth-cookie-policy";
 import { authOptions } from "@/lib/auth";
 import { DISCORD_CALLBACK_URL } from "@/lib/config";
 
@@ -7,7 +9,7 @@ export async function GET(request: NextRequest) {
   const session = await getServerSession(authOptions);
 
   if (!session || !session.user) {
-    return NextResponse.redirect(new URL("/login", request.url));
+    return NextResponse.redirect(getPublicUrl("/login"));
   }
 
   // Erstelle Discord OAuth URL mit spezieller State für Account-Verknüpfung
@@ -37,7 +39,7 @@ export async function GET(request: NextRequest) {
   // Set state cookie for verification
   response.cookies.set("discord_oauth_state", state, {
     httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
+    secure: shouldUseSecureCookies(),
     sameSite: "lax",
     maxAge: 60 * 10, // 10 minutes
   });
