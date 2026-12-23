@@ -12,6 +12,18 @@
   overflow: hidden;
 }
 
+.heroSnowBank {
+  position: absolute;
+  left: -1%;
+  right: -1%;
+  bottom: -1px;
+  width: 102%;
+  height: clamp(44px, 5vw, 64px);
+  opacity: 0.9;
+  filter: drop-shadow(0 -3px 10px rgba(255, 255, 255, 0.14));
+  pointer-events: none;
+}
+
 .heroTree {
   position: absolute;
   bottom: 8px;
@@ -45,16 +57,6 @@
 }
 .heroTreeRightNear {
   animation: treeBreathe 6.6s ease-in-out -2s infinite;
-}
-
-.heroSnowBank {
-  position: absolute;
-  left: -2%;
-  right: -2%;
-  bottom: -2px;
-  width: 104%;
-  height: clamp(38px, 4.6vw, 58px);
-  filter: drop-shadow(0 -4px 12px rgba(255, 255, 255, 0.14));
 }
 
 .heroStarA,
@@ -141,12 +143,13 @@
   filter: blur(10px);
 }
 .logoStage img {
-  filter: brightness(1.16) drop-shadow(0 0 16px rgba(253, 224, 71, 0.24));
+  filter: brightness(1.34) saturate(1.08)
+    drop-shadow(0 0 18px rgba(253, 224, 71, 0.32));
 }
 
 .logoDecor {
   position: absolute;
-  inset: -30px -64px -26px;
+  inset: -30px -64px -8px;
   z-index: 2;
   pointer-events: none;
 }
@@ -181,14 +184,20 @@
   overflow: visible;
 }
 
-.logoSnow {
-  position: absolute;
-  left: 2px;
-  right: 2px;
-  bottom: -18px;
-  width: calc(100% - 4px);
-  height: 42px;
-  filter: drop-shadow(0 4px 8px rgba(15, 23, 42, 0.25));
+.bottomSnow {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 20;
+  height: clamp(52px, 8.5vh, 104px);
+  pointer-events: none;
+  filter: drop-shadow(0 -4px 12px rgba(255, 255, 255, 0.12));
+}
+.bottomSnowSvg {
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 
 .logoGiftLeft {
@@ -1197,7 +1206,7 @@
 
 @media (max-width: 640px) {
   .logoDecor {
-    inset: -26px -34px -22px;
+    inset: -26px -34px -6px;
   }
   .logoLanternLeft {
     left: -28px;

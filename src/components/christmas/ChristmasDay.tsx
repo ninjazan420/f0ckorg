@@ -16,17 +16,21 @@ import {
 import styles from "./ChristmasDay.module.css";
 
 /* -------------------------------------------------------------------------
- * Cookies / opt-out
+ * Cookies / overlay visibility
  *
- * - `f0ck_xmas_off=1`        : visitor hid the Christmas layer for this season
- * - `f0ck_xmas_seen=1`       : a direct link already showed the layer once
+ * - `f0ck_xmas_overlay_hidden=1` : visitor closed the Santa overlay for this
+ *   season (the winter base decor stays; a "Show Christmas" button brings the
+ *   overlay back)
+ * - `f0ck_xmas_seen=1`           : a direct link already showed the layer once
  * - localStorage `f0ck_xmas_muted` : sound preference
+ * - legacy `f0ck_xmas_off=1`     : older full opt-out, treated as overlay hidden
  * ---------------------------------------------------------------------- */
 
-const OPT_OUT_COOKIE = "f0ck_xmas_off";
+const OVERLAY_HIDDEN_COOKIE = "f0ck_xmas_overlay_hidden";
+const LEGACY_OPT_OUT_COOKIE = "f0ck_xmas_off";
 const SEEN_COOKIE = "f0ck_xmas_seen";
 const MUTED_STORAGE = "f0ck_xmas_muted";
-const OPT_OUT_EVENT = "f0ck:christmas-opt-out";
+const OVERLAY_HIDDEN_EVENT = "f0ck:christmas-overlay-hidden";
 
 function readCookie(name: string): string | null {
   if (typeof document === "undefined") return null;
@@ -54,6 +58,15 @@ function writeSeasonCookie(name: string, value: string): void {
   document.cookie = `${name}=${encodeURIComponent(value)}; Max-Age=${maxAge}; Path=/; SameSite=Lax${secure}`;
 }
 
+function clearCookie(name: string): void {
+  if (typeof document === "undefined") return;
+  const secure =
+    typeof window !== "undefined" && window.location.protocol === "https:"
+      ? "; Secure"
+      : "";
+  document.cookie = `${name}=; Max-Age=0; Path=/; SameSite=Lax${secure}`;
+}
+
 function readStoredFlag(key: string): boolean {
   try {
     return typeof window !== "undefined" && window.localStorage.getItem(key) === "1";
@@ -72,41 +85,55 @@ function writeStoredFlag(key: string, enabled: boolean): void {
   }
 }
 
-/** Shared opt-out state for the overlay and the homepage decorations. */
-export function useChristmasOptOut(): {
-  optedOut: boolean;
-  optOut: () => void;
+/**
+ * State of the full-screen Santa overlay only. Closing the overlay keeps the
+ * homepage winter decorations (trees, lanterns, snow, greeting) and renders a
+ * "Show Christmas" button so the overlay can be brought back at any time.
+ */
+export function useChristmasOverlayHidden(): {
+  hidden: boolean;
+  setHidden: (hidden: boolean) => void;
 } {
-  const [optedOut, setOptedOut] = useState(false);
+  const [hidden, setHiddenState] = useState(false);
 
   useEffect(() => {
     const sync = () => {
-      setOptedOut(
-        readCookie(OPT_OUT_COOKIE) === "1" ||
-          readStoredFlag(OPT_OUT_COOKIE),
+      setHiddenState(
+        readCookie(OVERLAY_HIDDEN_COOKIE) === "1" ||
+          readStoredFlag(OVERLAY_HIDDEN_COOKIE) ||
+          readCookie(LEGACY_OPT_OUT_COOKIE) === "1" ||
+          readStoredFlag(LEGACY_OPT_OUT_COOKIE),
       );
     };
     sync();
-    window.addEventListener(OPT_OUT_EVENT, sync);
+    window.addEventListener(OVERLAY_HIDDEN_EVENT, sync);
     window.addEventListener("storage", sync);
     return () => {
-      window.removeEventListener(OPT_OUT_EVENT, sync);
+      window.removeEventListener(OVERLAY_HIDDEN_EVENT, sync);
       window.removeEventListener("storage", sync);
     };
   }, []);
 
-  const optOut = useCallback(() => {
-    writeSeasonCookie(OPT_OUT_COOKIE, "1");
-    writeStoredFlag(OPT_OUT_COOKIE, true);
-    setOptedOut(true);
+  const setHidden = useCallback((next: boolean) => {
+    if (next) {
+      writeSeasonCookie(OVERLAY_HIDDEN_COOKIE, "1");
+      writeStoredFlag(OVERLAY_HIDDEN_COOKIE, true);
+    } else {
+      clearCookie(OVERLAY_HIDDEN_COOKIE);
+      writeStoredFlag(OVERLAY_HIDDEN_COOKIE, false);
+    }
+    // Drop the old full opt-out so the base decor and the Show button stay usable.
+    clearCookie(LEGACY_OPT_OUT_COOKIE);
+    writeStoredFlag(LEGACY_OPT_OUT_COOKIE, false);
+    setHiddenState(next);
     try {
-      window.dispatchEvent(new Event(OPT_OUT_EVENT));
+      window.dispatchEvent(new Event(OVERLAY_HIDDEN_EVENT));
     } catch {
       // ignore
     }
   }, []);
 
-  return { optedOut, optOut };
+  return { hidden, setHidden };
 }
 
 /* -------------------------------------------------------------------------
@@ -734,21 +761,6 @@ export function ChristmasLogoDecor() {
           <circle cx="338" cy="31" r="4" fill="#22c55e" className={styles.bauble} />
         </g>
       </svg>
-      {/* snowy base */}
-      <svg viewBox="0 0 380 46" className={styles.logoSnow} aria-hidden="true">
-        <path
-          d="M6 34 Q54 10 118 22 Q190 34 262 20 Q324 10 374 30 L374 44 L6 44 Z"
-          fill="#f8fafc"
-          opacity="0.95"
-        />
-        <path
-          d="M52 34 Q84 22 110 29 M250 31 Q294 20 330 32"
-          stroke="#cbd5e1"
-          strokeWidth="2"
-          fill="none"
-          opacity="0.7"
-        />
-      </svg>
       <GiftBox className={styles.logoGiftLeft} color="red" size="sm" />
       <GiftBox className={styles.logoGiftRight} color="green" size="sm" />
       <span className={styles.logoStarLeft}>✦</span>
@@ -764,6 +776,39 @@ export function ChristmasHeroDecor() {
       <span className={styles.heroStarB}>✧</span>
       <span className={styles.heroStarC}>✦</span>
       <span className={styles.heroStarD}>✧</span>
+      {/* Soft full-width snow drift at the bottom of the hero (below the
+          greeting); the logo/tagline area above stays completely clear. */}
+      <svg
+        viewBox="0 0 1200 96"
+        preserveAspectRatio="none"
+        className={styles.heroSnowBank}
+        aria-hidden="true"
+      >
+        <defs>
+          <linearGradient id="xmas-hero-snow" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor="#ffffff" stopOpacity="0.95" />
+            <stop offset="0.5" stopColor="#f1f5f9" stopOpacity="0.88" />
+            <stop offset="1" stopColor="#cbd5e1" stopOpacity="0.8" />
+          </linearGradient>
+        </defs>
+        <path
+          d="M0 58 Q110 22 250 42 Q380 64 520 40 Q670 14 820 40 Q960 66 1080 38 Q1150 22 1200 40 L1200 96 L0 96 Z"
+          fill="url(#xmas-hero-snow)"
+        />
+        <path
+          d="M0 76 Q180 48 380 68 Q620 92 860 64 Q1040 44 1200 68 L1200 96 L0 96 Z"
+          fill="#e2e8f0"
+          opacity="0.72"
+        />
+        <path
+          d="M70 62 Q150 42 250 54 M760 50 Q880 64 980 48 M1040 56 Q1110 44 1180 54"
+          stroke="#ffffff"
+          strokeWidth="4"
+          strokeLinecap="round"
+          fill="none"
+          opacity="0.55"
+        />
+      </svg>
       <PineTreeSvg className={`${styles.heroTree} ${styles.heroTreeLeftFar}`} />
       <PineTreeSvg className={`${styles.heroTree} ${styles.heroTreeLeftNear}`} />
       <PineTreeSvg className={`${styles.heroTree} ${styles.heroTreeRightFar}`} />
@@ -772,16 +817,36 @@ export function ChristmasHeroDecor() {
       <GiftBox className={styles.heroGiftLeft2} color="gold" size="sm" />
       <GiftBox className={styles.heroGiftRight} color="green" size="md" />
       <GiftBox className={styles.heroGiftRight2} color="blue" size="sm" />
-      <svg viewBox="0 0 1200 96" preserveAspectRatio="none" className={styles.heroSnowBank} aria-hidden="true">
+    </div>
+  );
+}
+
+/**
+ * Fixed snow drift along the very bottom of the viewport. It belongs to the
+ * base winter decoration (stays when the Santa overlay is closed).
+ */
+export function ChristmasBottomSnow() {
+  return (
+    <div className={styles.bottomSnow} aria-hidden="true">
+      <svg
+        viewBox="0 0 1440 130"
+        preserveAspectRatio="none"
+        className={styles.bottomSnowSvg}
+      >
         <path
-          d="M0 58 Q120 18 260 44 Q380 68 520 42 Q660 16 800 42 Q930 66 1060 36 Q1140 18 1200 40 L1200 96 L0 96 Z"
+          d="M0 52 Q160 16 340 44 Q520 78 720 42 Q920 10 1120 44 Q1280 70 1440 36 L1440 130 L0 130 Z"
           fill="#f8fafc"
-          opacity="0.9"
+          opacity="0.92"
         />
         <path
-          d="M0 74 Q180 46 380 66 Q620 90 860 62 Q1040 42 1200 66 L1200 96 L0 96 Z"
+          d="M0 72 Q180 44 380 68 Q620 94 860 62 Q1040 42 1200 68 Q1320 84 1440 62 L1440 130 L0 130 Z"
           fill="#e2e8f0"
-          opacity="0.75"
+          opacity="0.78"
+        />
+        <path
+          d="M0 94 Q240 72 480 92 Q760 114 1040 88 Q1260 70 1440 92 L1440 130 L0 130 Z"
+          fill="#ffffff"
+          opacity="0.86"
         />
       </svg>
     </div>
@@ -793,9 +858,9 @@ export function ChristmasGreeting() {
     <div className={styles.greetingWrap}>
       <Candle />
       <div className={styles.greetingInner}>
-        <p className={styles.greeting} aria-label="Frohe Weihnachten">
-          <span className={styles.greetingText}>Frohe</span>{" "}
-          <span className={styles.greetingBrand}>Weihnachten!</span>
+        <p className={styles.greeting} aria-label="Merry Christmas">
+          <span className={styles.greetingText}>Merry</span>{" "}
+          <span className={styles.greetingBrand}>Christmas!</span>
         </p>
         <p className={styles.greetingSub}>Ho ho ho · Merry Christmas from f0ck.org</p>
       </div>
@@ -811,7 +876,8 @@ export function ChristmasGreeting() {
 export function ChristmasDayOverlay() {
   const pathname = usePathname();
   const { mode } = useSeasonalState();
-  const { optedOut, optOut } = useChristmasOptOut();
+  const { hidden: overlayHidden, setHidden: setOverlayHidden } =
+    useChristmasOverlayHidden();
   const initialPathRef = useRef<string | null>(pathname);
 
   const [directFirst, setDirectFirst] = useState(false);
@@ -824,7 +890,6 @@ export function ChristmasDayOverlay() {
     const initialPath = initialPathRef.current;
     if (!initialPath || initialPath === "/") return;
     if (!isChristmasDayMode()) return;
-    if (readCookie(OPT_OUT_COOKIE) === "1") return;
     if (readCookie(SEEN_COOKIE) !== "1") {
       writeSeasonCookie(SEEN_COOKIE, "1");
       setDirectFirst(true);
@@ -835,14 +900,16 @@ export function ChristmasDayOverlay() {
     setMuted(readStoredFlag(MUTED_STORAGE));
   }, []);
 
-  const active = mode === "christmas" && !optedOut;
+  const active = mode === "christmas";
   const onHome = pathname === "/";
   const onInitialDirect =
     directFirst &&
     !!initialPathRef.current &&
     initialPathRef.current !== "/" &&
     pathname === initialPathRef.current;
-  const visible = active && (onHome || onInitialDirect);
+  const canShowOverlay = onHome || onInitialDirect;
+  const visible = active && !overlayHidden && canShowOverlay;
+  const showToggleButton = active && overlayHidden && canShowOverlay;
 
   // Audio refs
   const musicRef = useRef<HTMLAudioElement | null>(null);
@@ -1009,20 +1076,33 @@ export function ChristmasDayOverlay() {
     }
   }, [muted, needsGesture]);
 
-  const handleOptOut = useCallback(() => {
-    optOut();
+  const handleCloseOverlay = useCallback(() => {
+    setOverlayHidden(true);
     setNeedsGesture(false);
-    try {
-      window.localStorage.removeItem(MUTED_STORAGE);
-    } catch {
-      // ignore
-    }
-  }, [optOut]);
+  }, [setOverlayHidden]);
 
-  if (!visible) return null;
+  if (!visible) {
+    if (!showToggleButton) return null;
+    return (
+      <div className={styles.controls} role="group" aria-label="Christmas mode">
+        <span className={styles.controlsBadge} aria-hidden="true">
+          🎄 Christmas
+        </span>
+        <button
+          type="button"
+          onClick={() => setOverlayHidden(false)}
+          className={styles.controlBtn}
+          aria-label="Show Christmas"
+          title="Show the Santa overlay again"
+        >
+          🎄 Show Christmas
+        </button>
+      </div>
+    );
+  }
 
   const soundLabel =
-    muted ? "Ton einschalten" : needsGesture ? "Ton einschalten" : "Ton aus";
+    muted || needsGesture ? "Sound on" : "Sound off";
   const soundIcon = muted || needsGesture ? "🔔" : "🔊";
 
   return (
@@ -1113,9 +1193,9 @@ export function ChristmasDayOverlay() {
         </div>
       </div>
 
-      <div className={styles.controls} role="group" aria-label="Weihnachtsmodus">
+      <div className={styles.controls} role="group" aria-label="Christmas mode">
         <span className={styles.controlsBadge} aria-hidden="true">
-          🎄 Weihnachten
+          🎄 Christmas
         </span>
         <button
           type="button"
@@ -1129,12 +1209,12 @@ export function ChristmasDayOverlay() {
         </button>
         <button
           type="button"
-          onClick={handleOptOut}
+          onClick={handleCloseOverlay}
           className={styles.controlBtn}
-          aria-label="Weihnachtsmodus ausblenden"
-          title="Weihnachtsmodus für diese Saison ausblenden"
+          aria-label="Close Christmas overlay"
+          title="Close the Santa overlay (winter decorations stay)"
         >
-          ✕ <span className={styles.hideLabel}>Weihnachten ausblenden</span>
+          ✕ <span className={styles.hideLabel}>Close Christmas</span>
         </button>
       </div>
     </div>

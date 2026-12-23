@@ -82,7 +82,16 @@ export const ANNIVERSARY_END_MS = Date.UTC(2026, 11, 31, 23, 0, 0, 0);
 export const CHRISTMAS_DAY_START_MS = Date.UTC(2026, 11, 23, 23, 0, 0, 0);
 export const CHRISTMAS_DAY_END_MS = Date.UTC(2026, 11, 26, 23, 0, 0, 0);
 
+/**
+ * Local dev preview escape hatch only (`NEXT_PUBLIC_XMAS_PREVIEW=1` in
+ * development). Production builds ignore it, so the public window stays exact.
+ */
+const CHRISTMAS_PREVIEW =
+  process.env.NODE_ENV !== "production" &&
+  process.env.NEXT_PUBLIC_XMAS_PREVIEW === "1";
+
 export function isChristmasDayMode(now: number = Date.now()): boolean {
+  if (CHRISTMAS_PREVIEW) return true;
   return now >= CHRISTMAS_DAY_START_MS && now < CHRISTMAS_DAY_END_MS;
 }
 

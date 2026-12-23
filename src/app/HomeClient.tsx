@@ -16,10 +16,10 @@ import {
 } from "@/components/christmas/ChristmasHome";
 import { AnniversaryLogo } from "@/components/christmas/AnniversaryLogo";
 import {
+  ChristmasBottomSnow,
   ChristmasGreeting,
   ChristmasHeroDecor,
   ChristmasLogoDecor,
-  useChristmasOptOut,
 } from "@/components/christmas/ChristmasDay";
 import christmasDayStyles from "@/components/christmas/ChristmasDay.module.css";
 import {
@@ -35,10 +35,8 @@ export default function HomeClient() {
   // `mode` is null on the server and on the first client paint, so the
   // prerendered HTML always matches hydration.
   const { mode: season, adventOrdinal } = useSeasonalState();
-  const { optedOut: christmasOptedOut } = useChristmasOptOut();
-  const showChristmas = season === "christmas" && !christmasOptedOut;
-  const showSeasonal =
-    season !== null && !(season === "christmas" && christmasOptedOut);
+  const showChristmas = season === "christmas";
+  const showSeasonal = season !== null;
 
   return (
     <div className="min-h-[calc(100vh-36.8px)] flex flex-col items-center">
@@ -48,7 +46,7 @@ export default function HomeClient() {
       <div className="flex-1 flex flex-col items-center w-full">
         <section
           className={`relative flex w-full flex-col items-center gap-3 overflow-hidden px-4 pt-8 ${
-            showChristmas ? "pb-16" : "pb-6"
+            showChristmas ? "pb-14" : "pb-6"
           }`}
           aria-label="Welcome"
         >
@@ -61,7 +59,7 @@ export default function HomeClient() {
           <div
             className={
               showChristmas
-                ? `relative pb-4 ${christmasDayStyles.logoStage}`
+                ? `relative ${christmasDayStyles.logoStage}`
                 : "relative"
             }
           >
@@ -112,6 +110,7 @@ export default function HomeClient() {
           </Link>
         </nav>
       </div>
+      {showChristmas && <ChristmasBottomSnow />}
       <Footer />
     </div>
   );
@@ -145,10 +144,7 @@ function FeaturedPostSection() {
   const { isBlurred, isVisible } = useContentRatingFilter();
   const [loading, setLoading] = useState(true);
   const season = useSeason();
-  const { optedOut: christmasOptedOut } = useChristmasOptOut();
-  const showChristmasCard = season === "christmas" && !christmasOptedOut;
-  const visualSeason =
-    season === "christmas" ? (showChristmasCard ? "christmas" : null) : season;
+  const visualSeason = season;
 
   useEffect(() => {
     async function fetchFeaturedPost() {
@@ -216,7 +212,7 @@ function FeaturedPostSection() {
           <div className="relative aspect-[16/9] overflow-hidden bg-gray-100 dark:bg-gray-800">
             {visualSeason && (
               <span className={featuredBadgeClass} aria-hidden="true">
-                {visualSeason === "advent" ? "❄ ADVENT" : visualSeason === "christmas" ? "🎄 WEIHNACHTEN" : "7.1.1 UPDATE"}
+                {visualSeason === "advent" ? "❄ ADVENT" : visualSeason === "christmas" ? "🎄 CHRISTMAS" : "7.1.1 UPDATE"}
               </span>
             )}
             <img
