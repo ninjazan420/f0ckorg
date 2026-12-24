@@ -145,48 +145,122 @@ function pseudoRandom(seed: number): number {
   return x - Math.floor(x);
 }
 
-interface FlakeSpec {
-  left: number;
-  size: number;
-  delay: number;
-  duration: number;
-  drift: number;
-  opacity: number;
-  blur: boolean;
-}
-
-function makeFlakes(count: number, seedOffset: number, big: boolean): FlakeSpec[] {
-  return Array.from({ length: count }, (_, i) => {
-    const seed = i + seedOffset;
-    const size = big
-      ? 5 + pseudoRandom(seed * 4.3) * 9
-      : 2 + pseudoRandom(seed * 4.3) * 4.5;
-    return {
-      left: pseudoRandom(seed * 1.7) * 100,
-      size,
-      delay: -pseudoRandom(seed * 2.3) * 18,
-      duration: big
-        ? 9 + pseudoRandom(seed * 3.1) * 9
-        : 13 + pseudoRandom(seed * 3.1) * 14,
-      drift: (pseudoRandom(seed * 5.7) - 0.5) * (big ? 160 : 100),
-      opacity: big
-        ? 0.55 + pseudoRandom(seed * 6.1) * 0.4
-        : 0.35 + pseudoRandom(seed * 6.1) * 0.45,
-      blur: big,
-    };
-  });
-}
-
-const SNOW_BACK = makeFlakes(42, 3, false);
-const SNOW_FRONT = makeFlakes(20, 77, true);
-
-const STARS = Array.from({ length: 34 }, (_, i) => ({
+const STARS = Array.from({ length: 18 }, (_, i) => ({
   left: pseudoRandom(i * 3.3 + 11) * 100,
   top: pseudoRandom(i * 5.1 + 17) * 58,
   size: 2 + pseudoRandom(i * 2.7) * 3,
   delay: pseudoRandom(i * 4.9) * 4,
   duration: 2.4 + pseudoRandom(i * 6.3) * 3.2,
 }));
+
+/**
+ * Picture-book snowfall on a single lightweight canvas (one layer, ~44 flakes,
+ * capped to 30 fps and DPR <= 1.15). Replaces dozens of animated DOM nodes
+ * with box-shadows/blur filters that kept laptops hot on the homepage.
+ */
+function SnowCanvas() {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d", { alpha: true });
+    if (!ctx) return;
+
+    const reduceMotion =
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    const flakes = Array.from({ length: 44 }, (_, i) => {
+      const front = i < 10;
+      const seed = i + 3;
+      return {
+        x: pseudoRandom(seed * 1.7),
+        y: pseudoRandom(seed * 2.3),
+        r: front
+          ? 1.5 + pseudoRandom(seed * 4.1) * 2.1
+          : 0.7 + pseudoRandom(seed * 4.1) * 1.5,
+        vy: front
+          ? 58 + pseudoRandom(seed * 3.3) * 52
+          : 22 + pseudoRandom(seed * 3.3) * 28,
+        vx: (pseudoRandom(seed * 5.7) - 0.5) * 26,
+        phase: pseudoRandom(seed * 6.1) * Math.PI * 2,
+        amplitude: front ? 11 : 6,
+        alpha: front
+          ? 0.62 + pseudoRandom(seed * 7.3) * 0.3
+          : 0.3 + pseudoRandom(seed * 7.3) * 0.35,
+      };
+    });
+
+    let width = 1;
+    let height = 1;
+    let raf = 0;
+    let last = 0;
+
+    const resize = () => {
+      const rect = canvas.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.15);
+      width = Math.max(1, rect.width);
+      height = Math.max(1, rect.height);
+      canvas.width = Math.max(1, Math.floor(width * dpr));
+      canvas.height = Math.max(1, Math.floor(height * dpr));
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    };
+
+    const draw = (dt: number) => {
+      ctx.clearRect(0, 0, width, height);
+      ctx.fillStyle = "#ffffff";
+      for (const f of flakes) {
+        f.phase += dt * 0.9;
+        f.y += (f.vy * dt) / height;
+        f.x += ((f.vx + Math.sin(f.phase) * f.amplitude) * dt) / width;
+        if (f.y > 1.04) {
+          f.y = -0.04;
+          f.x = (f.x + 0.37) % 1;
+        }
+        if (f.x < -0.04) f.x += 1.08;
+        if (f.x > 1.04) f.x -= 1.08;
+        ctx.globalAlpha = f.alpha;
+        ctx.beginPath();
+        ctx.arc(f.x * width, f.y * height, f.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    };
+
+    resize();
+    window.addEventListener("resize", resize);
+
+    if (reduceMotion) {
+      draw(0);
+      return () => window.removeEventListener("resize", resize);
+    }
+
+    const loop = (now: number) => {
+      raf = requestAnimationFrame(loop);
+      if (document.hidden) return;
+      // 30 fps is plenty for snow and halves the frame budget.
+      if (now - last < 33) return;
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      draw(dt);
+    };
+    raf = requestAnimationFrame(loop);
+
+    const onVisibility = () => {
+      if (!document.hidden) last = performance.now();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener("resize", resize);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, []);
+
+  return <canvas ref={canvasRef} className={styles.snowCanvas} aria-hidden="true" />;
+}
 
 /* -------------------------------------------------------------------------
  * Inline SVG artwork
@@ -1137,47 +1211,8 @@ export function ChristmasDayOverlay() {
           </div>
         </div>
 
-        {/* layered snowfall */}
-        <div className={styles.snowBack}>
-          {SNOW_BACK.map((flake, i) => (
-            <span
-              key={i}
-              className={styles.flake}
-              style={
-                {
-                  left: `${flake.left}%`,
-                  width: flake.size,
-                  height: flake.size,
-                  opacity: flake.opacity,
-                  animationDelay: `${flake.delay}s`,
-                  animationDuration: `${flake.duration}s`,
-                  "--drift": `${flake.drift}px`,
-                } as CSSProperties
-              }
-            />
-          ))}
-        </div>
-        <div className={styles.snowFront}>
-          {SNOW_FRONT.map((flake, i) => (
-            <span
-              key={i}
-              className={`${styles.flake} ${styles.flakeFront} ${
-                flake.blur ? styles.flakeBlur : ""
-              }`}
-              style={
-                {
-                  left: `${flake.left}%`,
-                  width: flake.size,
-                  height: flake.size,
-                  opacity: flake.opacity,
-                  animationDelay: `${flake.delay}s`,
-                  animationDuration: `${flake.duration}s`,
-                  "--drift": `${flake.drift}px`,
-                } as CSSProperties
-              }
-            />
-          ))}
-        </div>
+        {/* canvas snowfall (one lightweight layer) */}
+        <SnowCanvas />
 
         {/* snowy village silhouette */}
         <div className={styles.town}>

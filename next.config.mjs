@@ -26,6 +26,9 @@ const nextConfig = {
   },
   turbopack: {},
   experimental: {
+    // Keep production builds inside the server's memory budget (webpack
+    // previously spiked into the OOM killer on the shared host).
+    webpackMemoryOptimizations: true,
     // Allow large file uploads (videos up to 100MB) through the Next.js server/proxy.
     // Default is 10MB which caused "failed to parse body as form data" for videos.
     proxyClientMaxBodySize: "100mb",

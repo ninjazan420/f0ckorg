@@ -20,6 +20,7 @@ import {
   ChristmasGreeting,
   ChristmasHeroDecor,
   ChristmasLogoDecor,
+  useChristmasOverlayHidden,
 } from "@/components/christmas/ChristmasDay";
 import christmasDayStyles from "@/components/christmas/ChristmasDay.module.css";
 import {
@@ -35,13 +36,23 @@ export default function HomeClient() {
   // `mode` is null on the server and on the first client paint, so the
   // prerendered HTML always matches hydration.
   const { mode: season, adventOrdinal } = useSeasonalState();
+  const { hidden: xmasOverlayHidden } = useChristmasOverlayHidden();
   const showChristmas = season === "christmas";
-  const showSeasonal = season !== null;
+  // While the full-screen overlay is open its canvas owns the snowfall; the
+  // lightweight CSS snowfall only runs on the base page (overlay closed).
+  const showSeasonal =
+    season !== null && (season !== "christmas" || xmasOverlayHidden);
 
   return (
     <div className="min-h-[calc(100vh-36.8px)] flex flex-col items-center">
       {showSeasonal && (
-        <Snowfall density={season === "anniversary" ? "light" : "full"} />
+        <Snowfall
+          density={
+            season === "anniversary" || season === "christmas"
+              ? "light"
+              : "full"
+          }
+        />
       )}
       <div className="flex-1 flex flex-col items-center w-full">
         <section
