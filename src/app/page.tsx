@@ -32,17 +32,26 @@ export const metadata: Metadata = {
     type: "website",
     url: `${siteConfig.url}/`,
     siteName: siteConfig.name,
-    title: "f0ck.org — Anonymous Imageboard",
+    title: "f0ck.org - Anonymous Imageboard",
     description:
       "Browse and share images, GIFs and videos anonymously. Tag-based discovery, pools, comments, no account required for safe content.",
+    images: [
+      {
+        url: `${siteConfig.url}${siteConfig.ogImage}`,
+        width: 1200,
+        height: 630,
+        alt: "f0ck.org - Anonymous Imageboard",
+      },
+    ],
   },
   twitter: {
     card: "summary_large_image",
     site: siteConfig.twitterHandle,
     creator: siteConfig.twitterHandle,
-    title: "f0ck.org — Anonymous Imageboard",
+    title: "f0ck.org - Anonymous Imageboard",
     description:
       "Browse and share images, GIFs and videos anonymously. Tag-based discovery, pools, comments, no account required for safe content.",
+    images: [`${siteConfig.url}${siteConfig.ogImage}`],
   },
   robots: {
     index: true,

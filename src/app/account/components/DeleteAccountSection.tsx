@@ -9,6 +9,24 @@ interface DeleteAccountSectionProps {
   username: string;
 }
 
+/**
+ * Username display inside the delete dialog: visible but not selectable or
+ * copyable, so the confirmation username really has to be typed by hand.
+ */
+function UncopyableUsername({ username }: { username: string }) {
+  return (
+    <span
+      className="select-none font-mono font-semibold text-gray-900 dark:text-gray-100"
+      onCopy={(event) => event.preventDefault()}
+      onCut={(event) => event.preventDefault()}
+      onDragStart={(event) => event.preventDefault()}
+      onContextMenu={(event) => event.preventDefault()}
+    >
+      {username}
+    </span>
+  );
+}
+
 export function DeleteAccountSection({ username }: DeleteAccountSectionProps) {
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState<1 | 2>(1);
@@ -127,9 +145,14 @@ export function DeleteAccountSection({ username }: DeleteAccountSectionProps) {
                       : "Final confirmation"}
                   </h2>
                   <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">
-                    {step === 1
-                      ? "Read what happens before you continue."
-                      : `This cannot be undone. Type "${username}" to confirm.`}
+                    {step === 1 ? (
+                      "Read what happens before you continue."
+                    ) : (
+                      <>
+                        This cannot be undone. Type{" "}
+                        <UncopyableUsername username={username} /> to confirm.
+                      </>
+                    )}
                   </p>
                 </div>
               </div>
@@ -203,7 +226,8 @@ export function DeleteAccountSection({ username }: DeleteAccountSectionProps) {
             ) : (
               <div className="mt-5 space-y-4">
                 <div className="rounded-xl border border-red-500/25 bg-red-500/5 p-4 text-xs leading-relaxed text-gray-700 dark:text-gray-300">
-                  Last warning: deleting <strong>{username}</strong> is final.
+                  Last warning: deleting{" "}
+                  <UncopyableUsername username={username} /> is final.
                   Your profile will be gone immediately and can never be
                   restored. All uploads and comments become anonymous.
                 </div>
@@ -219,15 +243,46 @@ export function DeleteAccountSection({ username }: DeleteAccountSectionProps) {
                     id="delete-account-confirmation"
                     autoFocus
                     value={confirmation}
-                    onChange={(event) => setConfirmation(event.target.value)}
-                    placeholder={username}
+                    onChange={(event) => {
+                      setConfirmation(event.target.value);
+                      if (error) setError(null);
+                    }}
+                    onPaste={(event) => {
+                      event.preventDefault();
+                      setError(
+                        "Pasting is disabled — type your username manually.",
+                      );
+                    }}
+                    onDrop={(event) => {
+                      event.preventDefault();
+                      setError(
+                        "Dropping text is disabled — type your username manually.",
+                      );
+                    }}
+                    onDragOver={(event) => event.preventDefault()}
+                    onKeyDown={(event) => {
+                      if (
+                        (event.ctrlKey || event.metaKey) &&
+                        event.key.toLowerCase() === "v"
+                      ) {
+                        event.preventDefault();
+                        setError(
+                          "Pasting is disabled — type your username manually.",
+                        );
+                      }
+                    }}
+                    placeholder="Type your username"
                     autoComplete="off"
+                    autoCorrect="off"
+                    autoCapitalize="off"
                     spellCheck={false}
                     disabled={submitting}
                     className="w-full rounded-xl border border-gray-200 bg-white/70 p-2.5 text-sm text-gray-900 transition focus:border-red-500/50 focus:outline-none focus:ring-2 focus:ring-red-500/30 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900/40 dark:text-gray-100"
                   />
                   <p className="mt-1.5 text-[11px] text-gray-500 dark:text-gray-400">
-                    Must match exactly: <span className="font-mono">{username}</span>
+                    Must match exactly:{" "}
+                    <UncopyableUsername username={username} />. Copy/paste is
+                    disabled — type it by hand.
                   </p>
                 </div>
 

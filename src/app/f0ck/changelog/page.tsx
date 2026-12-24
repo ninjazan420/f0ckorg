@@ -101,12 +101,21 @@ export const metadata: Metadata = {
       "Structured release notes, version history, security updates, and feature changes for f0ck.org.",
     type: "website",
     url: "https://f0ck.org/f0ck/changelog",
+    images: [
+      {
+        url: "https://f0ck.org/default-og.png",
+        width: 1200,
+        height: 630,
+        alt: "f0ck.org Changelog",
+      },
+    ],
   },
   twitter: {
     card: "summary_large_image",
     title: "Changelog",
     description:
       "Track every release and hardening update for f0ck.org in one structured changelog.",
+    images: ["https://f0ck.org/default-og.png"],
   },
 };
 

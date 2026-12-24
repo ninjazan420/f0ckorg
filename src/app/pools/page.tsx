@@ -40,6 +40,14 @@ export const metadata: Metadata = {
     siteName: siteConfig.name,
     locale: siteConfig.locale,
     url: `${siteConfig.url}/pools`,
+    images: [
+      {
+        url: `${siteConfig.url}${siteConfig.ogImage}`,
+        width: 1200,
+        height: 630,
+        alt: "Curated Pools & Collections on f0ck.org",
+      },
+    ],
   },
 };
 

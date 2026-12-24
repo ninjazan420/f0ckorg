@@ -28,6 +28,21 @@ export const metadata: Metadata = {
     type: "website",
     url: `${siteConfig.url}/upload`,
     siteName: siteConfig.name,
+    images: [
+      {
+        url: `${siteConfig.url}${siteConfig.ogImage}`,
+        width: 1200,
+        height: 630,
+        alt: "Upload Images, GIFs & Videos Anonymously on f0ck.org",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Upload Images, GIFs & Videos Anonymously | f0ck.org",
+    description:
+      "Upload safe images, GIFs and videos to f0ck.org without an account. Tag, rate and share on the anonymous imageboard.",
+    images: [`${siteConfig.url}${siteConfig.ogImage}`],
   },
 };
 

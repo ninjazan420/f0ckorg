@@ -18,12 +18,21 @@ export const metadata: Metadata = {
       "Project-native hub page for changelog, releases, and upcoming f0ck.org platform sections.",
     type: "website",
     url: "https://f0ck.org/f0ck",
+    images: [
+      {
+        url: "https://f0ck.org/default-og.png",
+        width: 1200,
+        height: 630,
+        alt: "f0ck.org Project Hub",
+      },
+    ],
   },
   twitter: {
     card: "summary_large_image",
     title: "f0ck.org Project Hub",
     description:
       "Central entry point for project-native pages and release updates.",
+    images: ["https://f0ck.org/default-og.png"],
   },
 };
 

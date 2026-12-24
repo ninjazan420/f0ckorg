@@ -26,6 +26,21 @@ export const metadata: Metadata = {
       "Reach the f0ck.org team through the encrypted contact ticket system.",
     type: "website",
     url: `${siteConfig.url}/contact`,
+    images: [
+      {
+        url: `${siteConfig.url}${siteConfig.ogImage}`,
+        width: 1200,
+        height: 630,
+        alt: "Contact f0ck.org support",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Contact",
+    description:
+      "Reach the f0ck.org team through the encrypted contact ticket system.",
+    images: [`${siteConfig.url}${siteConfig.ogImage}`],
   },
   icons: { icon: [{ url: siteConfig.icon, type: "image/x-icon" }] },
 };
