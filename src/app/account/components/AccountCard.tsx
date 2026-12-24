@@ -862,7 +862,8 @@ export function AccountCard() {
                   (maxPremiumDays + 1) *
                   PREMIUM_POINT_COST_PER_DAY
                 ).toLocaleString("en-US")}{" "}
-                pts · next day costs {PREMIUM_POINT_COST_PER_DAY} pts
+                pts total for {maxPremiumDays + 1} Premium day
+                {maxPremiumDays + 1 === 1 ? "" : "s"}
               </div>
             </div>
           </div>
