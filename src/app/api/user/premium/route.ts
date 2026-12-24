@@ -5,7 +5,11 @@ import dbConnect from '@/lib/db/mongodb';
 import User from '@/models/User';
 import MoneroPayment from '@/models/MoneroPayment';
 import { getStripe } from '@/lib/stripe';
-import { isEffectivePremium, type PremiumAccessUser } from '@/lib/premium-access';
+import {
+  isEffectivePremium,
+  premiumEffectiveEnd,
+  type PremiumAccessUser,
+} from '@/lib/premium-access';
 import {
   normalizeHistory,
   normalizeSubscription,
@@ -32,6 +36,7 @@ interface StoredPremiumLike extends PremiumStateLike {
   hideAds?: boolean | null;
   maxGifSize?: boolean | null;
   keepOriginalVideoQuality?: boolean | null;
+  bonusMs?: number | null;
   nicknameStyle?: unknown;
   avatarFrame?: string | null;
   font?: string | null;
@@ -111,6 +116,7 @@ function activeFeatureKeys(
  * "what does this account have", never "which billing objects back it".
  */
 function publicPremiumView(premium: StoredPremiumLike | null) {
+  const effectiveEnd = premiumEffectiveEnd(premium);
   return {
     isActive: premium?.isActive === true,
     hideAds: premium?.hideAds,
@@ -119,7 +125,10 @@ function publicPremiumView(premium: StoredPremiumLike | null) {
     plan: premium?.plan ?? null,
     tier: premium?.tier ?? null,
     startDate: premium?.startDate ?? null,
-    endDate: premium?.endDate ?? null,
+    endDate:
+      effectiveEnd.present && effectiveEnd.time !== null
+        ? new Date(effectiveEnd.time).toISOString()
+        : (premium?.endDate ?? null),
     cancelAtPeriodEnd: premium?.cancelAtPeriodEnd === true,
     stripeStatus: premium?.stripeStatus ?? null,
   };

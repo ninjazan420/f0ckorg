@@ -469,11 +469,11 @@ export const authOptions: AuthOptions = {
         return trustedBase;
       }
 
-      // Special treatment for Discord account linking
+      // Special treatment for the legacy Discord account-linking flow only.
+      // Plain sign-in callbacks to /account (including ?error=... or other
+      // query parameters) must keep their destination untouched.
       if (
         parsed.searchParams.get("discord-linked") === "true" ||
-        parsed.pathname === "/account" ||
-        parsed.pathname.startsWith("/account/") ||
         (parsed.searchParams.get("state") || "").startsWith("link-account-")
       ) {
         return `${parsed.origin}/account?discord-linked=true`;

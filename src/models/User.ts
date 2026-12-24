@@ -16,6 +16,8 @@ interface IPremiumInfo {
   tier?: 'basic' | 'pro' | 'enterprise';
   startDate?: Date;
   endDate?: Date;
+  /** Extra gift/points duration stacked after endDate (milliseconds). */
+  bonusMs?: number;
   cancelAtPeriodEnd?: boolean;
   /**
    * Stripe webhook bookkeeping. Historically written through the raw
@@ -461,6 +463,11 @@ const userSchema = new mongoose.Schema(
       },
       startDate: Date,
       endDate: Date,
+      bonusMs: {
+        type: Number,
+        default: 0,
+        min: 0,
+      },
       cancelAtPeriodEnd: {
         type: Boolean,
         default: false,

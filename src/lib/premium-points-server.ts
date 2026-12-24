@@ -2,6 +2,10 @@ import mongoose from "mongoose";
 import PremiumPointTransaction from "@/models/PremiumPointTransaction";
 import User from "@/models/User";
 import {
+  premiumBonusMs,
+  premiumEffectiveEndDate,
+} from "@/lib/premium-entitlement";
+import {
   canEarnToday,
   pointsForAction,
   PREMIUM_POINT_COST_PER_DAY,
@@ -95,6 +99,7 @@ export interface PremiumPointsSummary {
 }
 
 const MAX_IDEMPOTENCY_KEY_LENGTH = 200;
+const DAY_MS = 24 * 60 * 60 * 1000;
 const DEFAULT_TRANSACTION_LIMIT = 20;
 const MAX_TRANSACTION_LIMIT = 100;
 
@@ -395,15 +400,18 @@ export async function redeemPointsForPremium(
         .select("_id points")
         .lean();
       if (existing) {
-        const user = await User.findById(uid).select("premium.endDate").lean();
+        const user = await User.findById(uid).select("premium").lean();
         const balanceAfter = await getPointsBalance(uid);
+        const effectiveEnd = premiumEffectiveEndDate(
+          (user as { premium?: { endDate?: Date; bonusMs?: number } | null } | null)?.premium,
+        );
         return {
           ok: true,
           duplicate: true,
           days,
           totalCost: Math.abs(existing.points),
           balanceAfter,
-          endDate: user?.premium?.endDate ? new Date(user.premium.endDate).toISOString() : null,
+          endDate: effectiveEnd ? effectiveEnd.toISOString() : null,
         };
       }
 
@@ -436,24 +444,56 @@ export async function redeemPointsForPremium(
         bookedId = booked._id;
 
         const now = new Date();
-        const currentEnd = user.premium?.endDate ? new Date(user.premium.endDate) : null;
-        const periodRunning = Boolean(
-          currentEnd && currentEnd.getTime() > now.getTime(),
+        const previous =
+          (user.premium as any)?.toObject?.() ?? user.premium ?? {};
+        const currentEnd = previous.endDate
+          ? new Date(previous.endDate)
+          : null;
+        const stripePeriodRunning = Boolean(
+          previous.subscriptionId &&
+            currentEnd &&
+            currentEnd.getTime() > now.getTime(),
         );
-        const base = periodRunning ? currentEnd! : now;
-        const newEnd = new Date(base.getTime() + days * 24 * 60 * 60 * 1000);
+        const effectiveCurrent = premiumEffectiveEndDate(previous);
+        const accessRunning = Boolean(
+          effectiveCurrent && effectiveCurrent.getTime() > now.getTime(),
+        );
+
+        let effectiveEnd: Date;
+        let nextPremium: Record<string, any>;
+        if (stripePeriodRunning) {
+          // Running Stripe subscription: stack the days as a bonus on top of
+          // the Stripe period so renewal/update events cannot overwrite them.
+          const bonusMs = premiumBonusMs(previous.bonusMs) + days * DAY_MS;
+          nextPremium = {
+            ...previous,
+            isActive: true,
+            startDate: previous.startDate ?? now,
+            bonusMs,
+          };
+          effectiveEnd = new Date(currentEnd!.getTime() + bonusMs);
+        } else {
+          const base = accessRunning ? effectiveCurrent! : now;
+          const newEnd = new Date(base.getTime() + days * DAY_MS);
+          nextPremium = {
+            ...previous,
+            isActive: true,
+            bonusMs: 0,
+            startDate: accessRunning
+              ? (previous.startDate ?? now)
+              : now,
+            endDate: newEnd,
+          };
+          effectiveEnd = newEnd;
+        }
 
         // Match paid purchases: an active points grant carries the premium
-        // role for non-staff accounts (effective expiry still comes from endDate).
+        // role for non-staff accounts (effective expiry comes from endDate
+        // plus any stacked bonusMs).
         if (!["admin", "moderator", "banned"].includes(String(user.role || ""))) {
           user.role = "premium";
         }
-        user.premium = {
-          ...(user.premium?.toObject?.() ?? user.premium ?? {}),
-          isActive: true,
-          startDate: periodRunning ? (user.premium?.startDate ?? now) : now,
-          endDate: newEnd,
-        };
+        user.premium = nextPremium as any;
         await user.save();
 
         return {
@@ -461,7 +501,7 @@ export async function redeemPointsForPremium(
           days,
           totalCost: quote.totalCost,
           balanceAfter: quote.remainingBalance,
-          endDate: newEnd.toISOString(),
+          endDate: effectiveEnd.toISOString(),
         };
       } catch (error) {
         if (bookedId) {

@@ -13,6 +13,7 @@ import {
   isMoneroPlanId,
 } from "@/lib/monero";
 import { recordPaidPremiumGift } from "@/lib/premium-gift-server";
+import { premiumEffectiveEndDate } from "@/lib/premium-entitlement";
 
 export const dynamic = "force-dynamic";
 
@@ -364,41 +365,74 @@ export async function POST(req: NextRequest) {
     const now = new Date();
     // Never shorten an already-running period: stack on top of it. A future
     // endDate is a real paid period even if `isActive` was left false.
-    const existingEnd = user.premium?.endDate
-      ? new Date(user.premium.endDate)
+    const previousPremium: Record<string, any> =
+      (user.premium as any)?.toObject?.() ?? user.premium ?? {};
+    const existingEnd = previousPremium.endDate
+      ? new Date(previousPremium.endDate)
       : null;
-    const periodRunning = Boolean(
-      existingEnd && existingEnd.getTime() > now.getTime(),
+    const stripePeriodRunning = Boolean(
+      previousPremium.subscriptionId &&
+        existingEnd &&
+        existingEnd.getTime() > now.getTime(),
     );
-    const base = periodRunning ? existingEnd! : now;
-    const startDate = periodRunning
-      ? (user.premium?.startDate ?? now)
-      : now;
-    const endDate = computePremiumEndDate(confirmed.plan, base);
+    const effectiveCurrent = premiumEffectiveEndDate(previousPremium);
+    const accessRunning = Boolean(
+      effectiveCurrent && effectiveCurrent.getTime() > now.getTime(),
+    );
+
+    const invoiceEntry = {
+      id: `xmr_${confirmed._id.toString()}`,
+      amount: confirmed.xmrAmount,
+      currency: "xmr",
+      status: "paid",
+      created: now,
+    };
+    const invoices = [...(previousPremium.invoices || []), invoiceEntry];
+
+    let nextPremium: Record<string, any>;
+    let effectiveEndDate: Date;
+    if (stripePeriodRunning) {
+      const base = existingEnd!;
+      const effectiveBase =
+        effectiveCurrent && effectiveCurrent.getTime() > base.getTime()
+          ? effectiveCurrent
+          : base;
+      const newEffective = computePremiumEndDate(confirmed.plan, effectiveBase);
+      const bonusMs = Math.max(0, newEffective.getTime() - base.getTime());
+      effectiveEndDate = new Date(base.getTime() + bonusMs);
+      nextPremium = {
+        ...previousPremium,
+        isActive: true,
+        plan: previousPremium.plan ?? confirmed.plan,
+        startDate: previousPremium.startDate ?? now,
+        endDate: base,
+        bonusMs,
+        cancelAtPeriodEnd: previousPremium.cancelAtPeriodEnd === true,
+        invoices,
+      };
+    } else {
+      const base = accessRunning ? effectiveCurrent! : now;
+      effectiveEndDate = computePremiumEndDate(confirmed.plan, base);
+      nextPremium = {
+        ...previousPremium,
+        isActive: true,
+        plan: confirmed.plan,
+        startDate: accessRunning
+          ? (previousPremium.startDate ?? now)
+          : now,
+        endDate: effectiveEndDate,
+        bonusMs: 0,
+        cancelAtPeriodEnd: false,
+        invoices,
+      };
+    }
 
     // Preserve staff roles: a moderator/admin who buys premium must not be
     // silently demoted to "premium" by the role overwrite.
     if (!["admin", "moderator"].includes(user.role)) {
       user.role = "premium";
     }
-    user.premium = {
-      ...user.premium,
-      isActive: true,
-      plan: confirmed.plan,
-      startDate,
-      endDate,
-      cancelAtPeriodEnd: false,
-      invoices: [
-        ...(user.premium?.invoices || []),
-        {
-          id: `xmr_${confirmed._id.toString()}`,
-          amount: confirmed.xmrAmount,
-          currency: "xmr",
-          status: "paid",
-          created: now,
-        },
-      ],
-    };
+    user.premium = nextPremium as any;
     await user.save();
 
     return NextResponse.json({
@@ -408,7 +442,7 @@ export async function POST(req: NextRequest) {
         isActive: user.premium.isActive,
         plan: user.premium.plan,
         startDate: user.premium.startDate,
-        endDate: user.premium.endDate,
+        endDate: effectiveEndDate,
       },
     });
   } catch (error) {

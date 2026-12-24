@@ -15,6 +15,9 @@ export {
   isBannedRole,
   isEffectivePremium,
   isStaffRole,
+  premiumBonusMs,
+  premiumEffectiveEnd,
+  premiumEffectiveEndDate,
   premiumEndTime,
 } from "@/lib/premium-entitlement";
 export type { PremiumAccessUser } from "@/lib/premium-entitlement";

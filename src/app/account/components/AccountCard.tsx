@@ -20,6 +20,10 @@ import { DeleteAccountSection } from "./DeleteAccountSection";
 import { GiftPremiumButton } from "@/components/GiftPremiumModal";
 import { PointsCalculator } from "@/components/PointsCalculator";
 import { invalidatePremiumSettings } from "@/hooks/usePremiumSettings";
+import {
+  PREMIUM_POINT_COST_PER_DAY,
+  maxAffordablePremiumDays,
+} from "@/lib/premium-points";
 
 interface ActivityItem {
   id: string;
@@ -131,14 +135,45 @@ export function AccountCard() {
   const [isSignedOut, setIsSignedOut] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
 
-  // Refresh session after OAuth account linking to update avatar/ids
+  // Refresh session after OAuth account linking / surface link errors cleanly.
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    if (params.get("discord-linked") === "true" || params.get("github-linked") === "true") {
+    const discordLinked = params.get("discord-linked") === "true";
+    const githubLinked = params.get("github-linked") === "true";
+    const errorCode = params.get("error");
+    if (discordLinked || githubLinked || errorCode) {
+      if (discordLinked) {
+        toast.success("Discord account linked successfully.");
+      } else if (githubLinked) {
+        toast.success("GitHub account linked successfully.");
+      }
+      if (errorCode) {
+        const messages: Record<string, string> = {
+          discord_already_linked:
+            "That Discord account is already linked to another f0ck.org account.",
+          github_already_linked:
+            "That GitHub account is already linked to another f0ck.org account.",
+          invalid_state:
+            "The linking request expired or was invalid. Please try again.",
+          token_exchange_failed:
+            "Could not verify the login provider response. Please try again.",
+          user_info_failed:
+            "Could not read your profile from the login provider. Please try again.",
+          server_configuration_error:
+            "Account linking is not configured correctly on the server.",
+          unauthorized: "Please sign in again before linking an account.",
+          server_error: "Account linking failed. Please try again.",
+        };
+        toast.error(
+          messages[errorCode] ||
+            "Account linking failed. Please try again.",
+        );
+      }
       // Clean URL
       window.history.replaceState({}, "", window.location.pathname);
-      // Refresh session to get latest user data
-      updateSession().catch(console.error);
+      if (discordLinked || githubLinked) {
+        updateSession().catch(console.error);
+      }
     }
   }, [updateSession]);
 
@@ -585,6 +620,17 @@ export function AccountCard() {
     }
   };
 
+  const pointsBalance = pointsSummary
+    ? Math.max(0, Math.floor(pointsSummary.balance))
+    : 0;
+  const maxPremiumDays = maxAffordablePremiumDays(
+    pointsBalance,
+    PREMIUM_POINT_COST_PER_DAY,
+  );
+  const leftoverPoints =
+    pointsBalance - maxPremiumDays * PREMIUM_POINT_COST_PER_DAY;
+  const pointsToNextPremiumDay = PREMIUM_POINT_COST_PER_DAY - leftoverPoints;
+
   return (
     <div className="space-y-6">
       {profileLoading ? (
@@ -766,55 +812,123 @@ export function AccountCard() {
       <div id="section-premium-points" className="mb-8 scroll-mt-24">
       {pointsSummary && (
         <div className="rounded-2xl border border-purple-500/25 bg-gradient-to-r from-purple-500/10 via-pink-500/10 to-orange-500/10 p-5">
-          <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <h3 className="text-sm font-semibold text-zinc-800 dark:text-zinc-100">
+              <h3 className="text-base font-bold text-zinc-900 dark:text-zinc-50">
                 Premium points
               </h3>
               <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
                 Earned today:{" "}
                 <span className="font-semibold text-purple-600 dark:text-purple-300">
-                  {pointsSummary.earnedToday}
+                  {pointsSummary.earnedToday.toLocaleString("en-US")} pts
                 </span>
               </p>
             </div>
             <div className="text-right">
-              <div className="text-2xl font-bold tabular-nums text-purple-700 dark:text-purple-300">
-                {pointsSummary.balance.toLocaleString("en-US")}
+              <div className="text-3xl font-extrabold tabular-nums leading-none text-purple-700 dark:text-purple-300">
+                {pointsBalance.toLocaleString("en-US")}
+                <span className="ml-1 text-sm font-bold">pts</span>
               </div>
-              <div className="text-[11px] uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
-                Points balance
+              <div className="mt-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                Your balance
               </div>
             </div>
           </div>
-          <p className="mt-2 text-[11px] leading-relaxed text-zinc-500 dark:text-zinc-400">
-            Uploads, comments, likes and favorites slowly fill your balance
-            (full rules in the Premium FAQ). 250 points buy one Premium day.
-            Redeem them on your own account or gift them to a friend — by
-            username or as a one-time gift link.
+
+          <div className="mt-3 grid gap-2 sm:grid-cols-2">
+            <div className="rounded-xl border border-zinc-200/70 bg-white/70 p-3 dark:border-zinc-800 dark:bg-zinc-950/40">
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                Your balance covers
+              </div>
+              <div className="mt-0.5 text-xl font-extrabold text-zinc-900 dark:text-zinc-50">
+                {maxPremiumDays} Premium day{maxPremiumDays === 1 ? "" : "s"}
+              </div>
+              <div className="mt-0.5 text-[11px] text-zinc-500 dark:text-zinc-400">
+                {maxPremiumDays > 0
+                  ? `${leftoverPoints.toLocaleString("en-US")} pts left over after ${maxPremiumDays} day${maxPremiumDays === 1 ? "" : "s"}`
+                  : "Not enough for a full Premium day yet"}
+              </div>
+            </div>
+            <div className="rounded-xl border border-zinc-200/70 bg-white/70 p-3 dark:border-zinc-800 dark:bg-zinc-950/40">
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                Next Premium day
+              </div>
+              <div className="mt-0.5 text-xl font-extrabold text-zinc-900 dark:text-zinc-50">
+                {pointsToNextPremiumDay.toLocaleString("en-US")} pts to go
+              </div>
+              <div className="mt-0.5 text-[11px] text-zinc-500 dark:text-zinc-400">
+                {pointsBalance.toLocaleString("en-US")} /{" "}
+                {(
+                  (maxPremiumDays + 1) *
+                  PREMIUM_POINT_COST_PER_DAY
+                ).toLocaleString("en-US")}{" "}
+                pts · next day costs {PREMIUM_POINT_COST_PER_DAY} pts
+              </div>
+            </div>
+          </div>
+
+          <p className="mt-2.5 text-[11px] leading-relaxed text-zinc-500 dark:text-zinc-400">
+            Earn points from uploads (+15), comments (+2) and likes/favorites
+            (+1 each, received favorites +2). 250 points = 1 Premium day —
+            redeem them for yourself below or gift them to a friend by username
+            or as a one-time gift link.
           </p>
-          <div className="mt-3 flex flex-wrap gap-2">
+
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-600 dark:text-zinc-300">
+              Redeem for yourself
+            </span>
+            <span className="text-[10px] text-zinc-500 dark:text-zinc-400">
+              Unaffordable options show exactly how many points are missing
+            </span>
+          </div>
+          <div className="mt-2 grid gap-2 sm:grid-cols-4">
             {([1, 7, 30] as const).map((days) => {
-              const cost = days * 250;
-              const affordable = pointsSummary.balance >= cost;
+              const cost = days * PREMIUM_POINT_COST_PER_DAY;
+              const remaining = pointsBalance - cost;
+              const affordable = remaining >= 0;
               return (
                 <button
                   key={days}
                   type="button"
                   disabled={!affordable || redeemingDays !== null}
                   onClick={() => void handleRedeemPoints(days)}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-purple-600 to-pink-600 px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition enabled:hover:from-purple-500 enabled:hover:to-pink-500 disabled:cursor-not-allowed disabled:opacity-50"
+                  className={`rounded-xl border px-3 py-2.5 text-left transition ${
+                    affordable
+                      ? "border-purple-500/40 bg-gradient-to-r from-purple-600 to-pink-600 text-white shadow-sm enabled:hover:from-purple-500 enabled:hover:to-pink-500 disabled:cursor-not-allowed"
+                      : "cursor-not-allowed border-zinc-200 bg-white/50 text-zinc-500 dark:border-zinc-800 dark:bg-zinc-900/40 dark:text-zinc-400"
+                  }`}
                 >
-                  {redeemingDays === days ? "Redeeming…" : `${days}d Premium`}
-                  <span className="rounded-full bg-white/20 px-1.5 py-px text-[10px] tabular-nums">
-                    {cost} pts
+                  <span className="block text-xs font-bold">
+                    {redeemingDays === days
+                      ? "Redeeming..."
+                      : `${days} day${days === 1 ? "" : "s"}`}
+                  </span>
+                  <span
+                    className={`block text-[11px] font-semibold tabular-nums ${
+                      affordable ? "text-white/90" : "text-zinc-500 dark:text-zinc-400"
+                    }`}
+                  >
+                    {cost.toLocaleString("en-US")} pts
+                  </span>
+                  <span
+                    className={`mt-0.5 block text-[10px] font-medium tabular-nums ${
+                      affordable
+                        ? "text-emerald-100"
+                        : "text-red-500 dark:text-red-400"
+                    }`}
+                  >
+                    {affordable
+                      ? `${remaining.toLocaleString("en-US")} pts left after`
+                      : `Need ${Math.abs(remaining).toLocaleString("en-US")} more pts`}
                   </span>
                 </button>
               );
             })}
             <GiftPremiumButton
               label="Gift Premium"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-purple-500/40 bg-white/60 px-3 py-1.5 text-xs font-semibold text-purple-700 shadow-sm transition hover:bg-purple-500/10 disabled:cursor-not-allowed disabled:opacity-50 dark:border-purple-400/30 dark:bg-white/5 dark:text-purple-300 dark:hover:bg-purple-500/15"
+              subLabel="Send to a username or create a one-time gift link"
+              className="flex h-full w-full items-center justify-start rounded-xl border border-purple-500/40 bg-white/70 px-3 py-2.5 text-left text-xs font-semibold text-purple-700 shadow-sm transition hover:bg-purple-500/10 disabled:cursor-not-allowed disabled:opacity-50 dark:border-purple-400/30 dark:bg-white/5 dark:text-purple-300 dark:hover:bg-purple-500/15"
               onPointsBalanceChange={(balance) =>
                 setPointsSummary((prev) =>
                   prev ? { ...prev, balance } : prev,
@@ -822,7 +936,7 @@ export function AccountCard() {
               }
             />
           </div>
-          <PointsCalculator balance={pointsSummary.balance} />
+          <PointsCalculator balance={pointsBalance} />
         </div>
       )}
       </div>

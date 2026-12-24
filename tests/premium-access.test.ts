@@ -3,6 +3,8 @@ import {
   isBannedRole,
   isEffectivePremium,
   isStaffRole,
+  premiumBonusMs,
+  premiumEffectiveEnd,
 } from "@/lib/premium-access";
 
 /**
@@ -90,6 +92,48 @@ describe("isEffectivePremium", () => {
         ),
       ).toBe(true);
     }
+  });
+
+  it("adds stacked bonusMs to the effective end date", () => {
+    const base = inDays(10);
+    const bonusMs = 5 * 24 * 60 * 60 * 1000;
+    expect(premiumBonusMs(undefined)).toBe(0);
+    expect(premiumBonusMs(-50)).toBe(0);
+    expect(premiumBonusMs("not-a-number")).toBe(0);
+    expect(premiumBonusMs(bonusMs)).toBe(bonusMs);
+
+    const effective = premiumEffectiveEnd({ endDate: base, bonusMs });
+    expect(effective.present).toBe(true);
+    expect(effective.time).toBe(base.getTime() + bonusMs);
+
+    // Base period already timed out, but gifted bonus days keep access alive.
+    expect(
+      isEffectivePremium(
+        {
+          role: "premium",
+          premium: {
+            isActive: true,
+            endDate: inDays(-2),
+            bonusMs: 5 * 24 * 60 * 60 * 1000,
+          },
+        },
+        NOW,
+      ),
+    ).toBe(true);
+    // Once base + bonus are over, access fails closed again.
+    expect(
+      isEffectivePremium(
+        {
+          role: "premium",
+          premium: {
+            isActive: true,
+            endDate: inDays(-10),
+            bonusMs: 5 * 24 * 60 * 60 * 1000,
+          },
+        },
+        NOW,
+      ),
+    ).toBe(false);
   });
 
   it("does not count an inactive subscription with a future end date", () => {

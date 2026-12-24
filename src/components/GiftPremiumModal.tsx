@@ -31,6 +31,7 @@ interface GiftResult {
   url?: string;
   recipient?: string;
   endDate?: string | null;
+  balanceAfter?: number;
 }
 
 const GIFT_PLANS = [
@@ -53,6 +54,8 @@ interface GiftPremiumButtonProps {
   /** When set, the recipient is fixed to this profile (no search needed). */
   presetRecipient?: string | null;
   label?: string;
+  /** Optional second line for card-style triggers (e.g. points card). */
+  subLabel?: string;
   className?: string;
   disabled?: boolean;
   onPointsBalanceChange?: (balance: number) => void;
@@ -62,6 +65,7 @@ interface GiftPremiumButtonProps {
 export function GiftPremiumButton({
   presetRecipient,
   label = "Gift Premium",
+  subLabel,
   className,
   disabled,
   onPointsBalanceChange,
@@ -181,6 +185,9 @@ export function GiftPremiumButton({
     balance !== null
       ? maxAffordablePremiumDays(wholeBalance, PREMIUM_POINT_COST_PER_DAY)
       : 0;
+  const leftoverAfterMaxDays =
+    wholeBalance - maxDays * PREMIUM_POINT_COST_PER_DAY;
+  const pointsToNextDay = PREMIUM_POINT_COST_PER_DAY - leftoverAfterMaxDays;
   const recipientName = (presetRecipient || recipient).trim();
 
   const copyLink = async () => {
@@ -243,6 +250,10 @@ export function GiftPremiumButton({
           type: "link",
           days: Number(data.days) || days,
           url: data.giftUrl,
+          balanceAfter:
+            typeof data.balanceAfter === "number"
+              ? data.balanceAfter
+              : undefined,
         });
         toast.success("Gift link created — points deducted now");
       } else {
@@ -251,6 +262,10 @@ export function GiftPremiumButton({
           days: Number(data.days) || days,
           recipient: data.recipient?.username || recipientName,
           endDate: data.endDate || null,
+          balanceAfter:
+            typeof data.balanceAfter === "number"
+              ? data.balanceAfter
+              : undefined,
         });
         toast.success(
           `Gift sent to @${data.recipient?.username || recipientName}`,
@@ -323,22 +338,42 @@ export function GiftPremiumButton({
           "inline-flex items-center gap-1.5 rounded-lg border border-purple-500/30 bg-purple-500/10 px-3 py-1.5 text-xs font-semibold text-purple-700 transition hover:bg-purple-500/15 disabled:cursor-not-allowed disabled:opacity-50 dark:text-purple-300"
         }
       >
-        <Gift className="h-3.5 w-3.5" aria-hidden="true" />
-        {label}
+        {subLabel ? (
+          <span className="flex min-w-0 flex-col items-start">
+            <span className="inline-flex items-center gap-1.5">
+              <Gift className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              {label}
+            </span>
+            <span className="mt-0.5 text-[10px] font-normal opacity-80">
+              {subLabel}
+            </span>
+          </span>
+        ) : (
+          <>
+            <Gift className="h-3.5 w-3.5" aria-hidden="true" />
+            {label}
+          </>
+        )}
       </button>
 
       {open && (
         <div
-          className="fixed inset-0 z-[200] flex items-start justify-center overflow-y-auto bg-black/60 p-4 backdrop-blur-sm sm:items-center"
+          className="fixed inset-0 z-[200] overflow-y-auto bg-black/60 backdrop-blur-sm"
           onClick={(event) => {
             if (event.target === event.currentTarget) setOpen(false);
           }}
         >
           <div
+            className="flex min-h-full items-center justify-center p-4 sm:p-6"
+            onClick={(event) => {
+              if (event.target === event.currentTarget) setOpen(false);
+            }}
+          >
+          <div
             role="dialog"
             aria-modal="true"
             aria-labelledby="gift-premium-title"
-            className="my-6 w-full max-w-lg rounded-2xl border border-zinc-200 bg-white shadow-2xl dark:border-zinc-800 dark:bg-zinc-950"
+            className="my-auto w-full max-w-lg rounded-2xl border border-zinc-200 bg-white shadow-2xl dark:border-zinc-800 dark:bg-zinc-950"
           >
             <div className="flex items-start justify-between gap-3 border-b border-zinc-200 px-5 py-4 dark:border-zinc-800">
               <div className="flex items-center gap-3">
@@ -384,6 +419,27 @@ export function GiftPremiumButton({
                           friend — it stays valid until redeemed once.
                         </div>
                       </div>
+                      {typeof result.balanceAfter === "number" && (
+                        <p className="rounded-lg border border-purple-500/20 bg-purple-500/5 p-2.5 text-xs text-zinc-700 dark:text-zinc-200">
+                          Remaining points balance:{" "}
+                          <strong className="text-purple-700 dark:text-purple-300">
+                            {result.balanceAfter.toLocaleString("en-US")} pts
+                          </strong>{" "}
+                          · covers{" "}
+                          {maxAffordablePremiumDays(
+                            result.balanceAfter,
+                            PREMIUM_POINT_COST_PER_DAY,
+                          )}{" "}
+                          Premium day
+                          {maxAffordablePremiumDays(
+                            result.balanceAfter,
+                            PREMIUM_POINT_COST_PER_DAY,
+                          ) === 1
+                            ? ""
+                            : "s"}
+                          .
+                        </p>
+                      )}
                       <div className="space-y-2">
                         <label className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
                           One-time gift link
@@ -456,6 +512,27 @@ export function GiftPremiumButton({
                           If they have an email on file, a confirmation was sent too.
                         </div>
                       </div>
+                      {typeof result.balanceAfter === "number" && (
+                        <p className="rounded-lg border border-purple-500/20 bg-purple-500/5 p-2.5 text-xs text-zinc-700 dark:text-zinc-200">
+                          Remaining points balance:{" "}
+                          <strong className="text-purple-700 dark:text-purple-300">
+                            {result.balanceAfter.toLocaleString("en-US")} pts
+                          </strong>{" "}
+                          · covers{" "}
+                          {maxAffordablePremiumDays(
+                            result.balanceAfter,
+                            PREMIUM_POINT_COST_PER_DAY,
+                          )}{" "}
+                          Premium day
+                          {maxAffordablePremiumDays(
+                            result.balanceAfter,
+                            PREMIUM_POINT_COST_PER_DAY,
+                          ) === 1
+                            ? ""
+                            : "s"}
+                          .
+                        </p>
+                      )}
                       <div className="flex gap-2">
                         <button
                           type="button"
@@ -584,46 +661,84 @@ export function GiftPremiumButton({
                         </p>
                       )}
 
-                      <div className="mb-1 flex items-center justify-between gap-2">
-                        <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-                          Premium days
-                        </span>
-                        <span className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                          {balanceLoading || balance === null
-                            ? "Loading balance…"
-                            : `Balance: ${wholeBalance.toLocaleString("en-US")} pts · covers ${maxDays}d`}
-                        </span>
+                      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-zinc-200 bg-zinc-50 p-3 text-xs dark:border-zinc-800 dark:bg-zinc-900/60">
+                        <div>
+                          <span className="block text-[10px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                            Your balance
+                          </span>
+                          <strong className="text-base text-purple-700 dark:text-purple-300">
+                            {balanceLoading
+                              ? "Loading..."
+                              : balance === null
+                                ? "Unavailable"
+                                : `${wholeBalance.toLocaleString("en-US")} pts`}
+                          </strong>
+                        </div>
+                        <div className="text-right">
+                          <span className="block text-[10px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                            Covers up to
+                          </span>
+                          <strong className="text-base text-zinc-900 dark:text-zinc-50">
+                            {balanceLoading || balance === null
+                              ? "…"
+                              : `${maxDays} Premium day${maxDays === 1 ? "" : "s"}`}
+                          </strong>
+                          {balance !== null && (
+                            <span className="block text-[10px] text-zinc-500 dark:text-zinc-400">
+                              {maxDays > 0
+                                ? `${leftoverAfterMaxDays.toLocaleString("en-US")} pts left over · ${pointsToNextDay.toLocaleString("en-US")} pts to next day`
+                                : `Need ${pointsToNextDay.toLocaleString("en-US")} more pts for 1 day`}
+                            </span>
+                          )}
+                        </div>
                       </div>
                       <div className="mb-3 grid grid-cols-3 gap-2">
                         {PREMIUM_REDEEM_ALLOWED_DAYS.map((d) => {
                           const dCost = d * PREMIUM_POINT_COST_PER_DAY;
+                          const dRemaining = wholeBalance - dCost;
                           const affordable =
-                            balance === null || wholeBalance >= dCost;
+                            balance === null || dRemaining >= 0;
                           return (
                             <button
                               key={d}
                               type="button"
-                              disabled={!affordable}
                               onClick={() => setDays(d)}
                               aria-pressed={days === d}
                               className={`rounded-xl border p-2.5 text-center transition ${
                                 days === d
                                   ? "border-purple-500 bg-purple-600 text-white shadow-sm"
-                                  : "border-zinc-200 bg-white text-zinc-700 hover:border-purple-300 disabled:cursor-not-allowed disabled:opacity-45 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200"
+                                  : "border-zinc-200 bg-white text-zinc-700 hover:border-purple-300 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200"
                               }`}
                             >
                               <span className="block text-sm font-bold">
                                 {d} day{d === 1 ? "" : "s"}
                               </span>
                               <span
-                                className={`block text-[10px] tabular-nums ${
+                                className={`block text-[10px] font-semibold tabular-nums ${
                                   days === d
-                                    ? "text-white/80"
+                                    ? "text-white/85"
                                     : "text-zinc-500 dark:text-zinc-400"
                                 }`}
                               >
                                 {dCost.toLocaleString("en-US")} pts
                               </span>
+                              {balance !== null && (
+                                <span
+                                  className={`mt-0.5 block text-[10px] font-medium tabular-nums ${
+                                    days === d
+                                      ? affordable
+                                        ? "text-emerald-200"
+                                        : "text-red-200"
+                                      : affordable
+                                        ? "text-emerald-600 dark:text-emerald-400"
+                                        : "text-red-500"
+                                  }`}
+                                >
+                                  {affordable
+                                    ? `${dRemaining.toLocaleString("en-US")} pts left`
+                                    : `Need ${Math.abs(dRemaining).toLocaleString("en-US")} more`}
+                                </span>
+                              )}
                             </button>
                           );
                         })}
@@ -633,14 +748,24 @@ export function GiftPremiumButton({
                         <PointsCalculator
                           balance={wholeBalance}
                           compact
-                          defaultAction="gift"
+                          fixedDays={days}
+                          fixedAction="gift"
                         />
                       )}
 
                       {balance !== null && !canAfford && (
-                        <p className="mt-2 text-[11px] font-medium text-red-500">
-                          You need {(cost - wholeBalance).toLocaleString("en-US")}{" "}
-                          more points for this gift.
+                        <p
+                          role="status"
+                          className="mt-2 rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-xs font-medium text-red-600 dark:text-red-300"
+                        >
+                          You need{" "}
+                          <strong>
+                            {(cost - wholeBalance).toLocaleString("en-US")} more
+                            points
+                          </strong>{" "}
+                          for this gift: cost{" "}
+                          {cost.toLocaleString("en-US")} pts, your balance{" "}
+                          {wholeBalance.toLocaleString("en-US")} pts.
                         </p>
                       )}
 
@@ -778,6 +903,7 @@ export function GiftPremiumButton({
                 </>
               )}
             </div>
+          </div>
           </div>
         </div>
       )}

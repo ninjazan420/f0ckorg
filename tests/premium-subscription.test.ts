@@ -238,6 +238,49 @@ describe("normalizeSubscription", () => {
     expect(sub.currentPeriodEnd).toBeNull();
   });
 
+  it("reports the effective end date including stacked bonusMs", () => {
+    const baseEnd = inDays(10);
+    const bonusMs = 7 * 24 * 60 * 60 * 1000;
+    const sub = normalizeSubscription(
+      {
+        role: "premium",
+        premium: {
+          isActive: true,
+          plan: "yearly",
+          subscriptionId: "sub_123",
+          startDate: inDays(-10),
+          endDate: baseEnd,
+          bonusMs,
+        },
+      },
+      { now: NOW },
+    );
+    expect(sub.status).toBe("active");
+    expect(sub.provider).toBe("stripe");
+    expect(sub.currentPeriodEnd).toBe(
+      new Date(baseEnd.getTime() + bonusMs).toISOString(),
+    );
+    expect(sub.canCancel).toBe(true);
+
+    // Base exited but bonus still running -> still active.
+    const boosted = normalizeSubscription(
+      {
+        role: "premium",
+        premium: {
+          isActive: true,
+          subscriptionId: "sub_123",
+          endDate: inDays(-2),
+          bonusMs: 5 * 24 * 60 * 60 * 1000,
+        },
+      },
+      { now: NOW },
+    );
+    expect(boosted.status).toBe("active");
+    expect(boosted.currentPeriodEnd).toBe(
+      new Date(inDays(-2).getTime() + 5 * 24 * 60 * 60 * 1000).toISOString(),
+    );
+  });
+
   it("treats a future endDate as a paid period even when isActive is false", () => {
     const sub = normalizeSubscription(
       {

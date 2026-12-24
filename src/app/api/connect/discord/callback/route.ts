@@ -4,6 +4,7 @@ import { authOptions } from "@/lib/auth";
 import dbConnect from "@/lib/db/mongodb";
 import User from "@/models/User";
 import { DISCORD_CALLBACK_URL } from "@/lib/config";
+import { getPublicUrl } from "@/lib/public-url";
 
 export async function GET(request: NextRequest) {
   try {
@@ -14,16 +15,14 @@ export async function GET(request: NextRequest) {
     // Verify session
     const session = await getServerSession(authOptions);
     if (!session || !session.user) {
-      return NextResponse.redirect(
-        new URL("/login?error=unauthorized", request.url),
-      );
+      return NextResponse.redirect(getPublicUrl("/login?error=unauthorized"));
     }
 
     // Verify state
     const savedState = request.cookies.get("discord_oauth_state")?.value;
     if (!state || !savedState || state !== savedState) {
       return NextResponse.redirect(
-        new URL("/account?error=invalid_state", request.url),
+        getPublicUrl("/account?error=invalid_state"),
       );
     }
 
@@ -33,7 +32,7 @@ export async function GET(request: NextRequest) {
     if (!discordClientId || !discordClientSecret) {
       console.error("Discord credentials missing");
       return NextResponse.redirect(
-        new URL("/account?error=server_configuration_error", request.url),
+        getPublicUrl("/account?error=server_configuration_error"),
       );
     }
 
@@ -58,7 +57,7 @@ export async function GET(request: NextRequest) {
         await tokenResponse.text(),
       );
       return NextResponse.redirect(
-        new URL("/account?error=token_exchange_failed", request.url),
+        getPublicUrl("/account?error=token_exchange_failed"),
       );
     }
 
@@ -74,7 +73,7 @@ export async function GET(request: NextRequest) {
 
     if (!userResponse.ok) {
       return NextResponse.redirect(
-        new URL("/account?error=user_info_failed", request.url),
+        getPublicUrl("/account?error=user_info_failed"),
       );
     }
 
@@ -87,7 +86,7 @@ export async function GET(request: NextRequest) {
     const existingUser = await User.findOne({ discordId: discordUser.id });
     if (existingUser && existingUser._id.toString() !== session.user.id) {
       return NextResponse.redirect(
-        new URL("/account?error=discord_already_linked", request.url),
+        getPublicUrl("/account?error=discord_already_linked"),
       );
     }
 
@@ -102,7 +101,7 @@ export async function GET(request: NextRequest) {
 
     // Success redirect
     const response = NextResponse.redirect(
-      new URL("/account?discord-linked=true", request.url),
+      getPublicUrl("/account?discord-linked=true"),
     );
 
     // Clear state cookie
@@ -111,8 +110,6 @@ export async function GET(request: NextRequest) {
     return response;
   } catch (error) {
     console.error("Discord linking error:", error);
-    return NextResponse.redirect(
-      new URL("/account?error=server_error", request.url),
-    );
+    return NextResponse.redirect(getPublicUrl("/account?error=server_error"));
   }
 }

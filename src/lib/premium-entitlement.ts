@@ -19,6 +19,8 @@ export interface PremiumAccessUser {
   premium?: {
     isActive?: boolean | null;
     endDate?: Date | string | number | null;
+    /** Extra paid/gifted duration stacked on top of a running Stripe period. */
+    bonusMs?: unknown;
   } | null;
 }
 
@@ -58,6 +60,47 @@ export function premiumEndTime(
   return { present: true, time: Number.isFinite(time) ? time : null };
 }
 
+/** Normalise the stored stacked-duration field into positive milliseconds. */
+export function premiumBonusMs(value: unknown): number {
+  const numeric =
+    typeof value === "number"
+      ? value
+      : typeof value === "string" && value.trim()
+        ? Number(value)
+        : 0;
+  if (!Number.isFinite(numeric) || numeric <= 0) return 0;
+  return Math.floor(numeric);
+}
+
+/**
+ * Effective end of a Premium period: the stored base `endDate` (Stripe
+ * period end, Monero/points expiry, ...) plus any stacked gift/points bonus
+ * (`bonusMs`) that must survive renewal events rewriting `endDate`.
+ */
+export function premiumEffectiveEnd(
+  premium?: {
+    endDate?: Date | string | number | null;
+    bonusMs?: unknown;
+  } | null,
+): { present: boolean; time: number | null } {
+  const base = premiumEndTime(premium?.endDate);
+  const bonus = premiumBonusMs(premium?.bonusMs);
+  if (!base.present) return base;
+  if (base.time === null) return base;
+  return { present: true, time: base.time + bonus };
+}
+
+/** Effective end date (or null when no parseable endDate is on record). */
+export function premiumEffectiveEndDate(
+  premium?: {
+    endDate?: Date | string | number | null;
+    bonusMs?: unknown;
+  } | null,
+): Date | null {
+  const end = premiumEffectiveEnd(premium);
+  return end.present && end.time !== null ? new Date(end.time) : null;
+}
+
 /**
  * SINGLE SOURCE OF TRUTH for premium entitlement.
  *
@@ -84,7 +127,7 @@ export function isEffectivePremium(
   // A ban is never lifted by a leftover premium flag.
   if (isBannedRole(user.role)) return false;
 
-  const { present, time } = premiumEndTime(user.premium?.endDate);
+  const { present, time } = premiumEffectiveEnd(user.premium);
 
   // An unparsable end date must not be read as "never expires".
   if (present && time === null) return false;

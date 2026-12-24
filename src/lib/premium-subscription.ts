@@ -25,7 +25,7 @@ import { getMoneroPlan } from "@/lib/monero";
 import {
   isEffectivePremium,
   isStaffRole,
-  premiumEndTime,
+  premiumEffectiveEnd,
   type PremiumAccessUser,
 } from "@/lib/premium-entitlement";
 
@@ -92,6 +92,8 @@ export interface PremiumStateLike {
   plan?: string | null;
   startDate?: Date | string | number | null;
   endDate?: Date | string | number | null;
+  /** Extra gift/points duration stacked after endDate (milliseconds). */
+  bonusMs?: number | null;
   cancelAtPeriodEnd?: boolean | null;
   subscriptionId?: string | null;
   customerId?: string | null;
@@ -235,10 +237,11 @@ export function normalizeSubscription(
     typeof premium?.subscriptionId === "string" && premium.subscriptionId
       ? premium.subscriptionId
       : null;
-  const { present: endPresent, time: endTime } = premiumEndTime(
-    premium?.endDate,
-  );
-  const endDateIso = toIso(premium?.endDate);
+  const { present: endPresent, time: endTime } = premiumEffectiveEnd(premium);
+  const endDateIso =
+    endPresent && endTime !== null
+      ? new Date(endTime).toISOString()
+      : toIso(premium?.endDate);
   const startDateIso = toIso(premium?.startDate);
 
   const isActiveFlag = premium?.isActive === true;

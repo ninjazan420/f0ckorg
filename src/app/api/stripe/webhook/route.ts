@@ -11,6 +11,10 @@ import {
 import Stripe from "stripe";
 import { revalidatePath } from "next/cache";
 import { recordPaidPremiumGift } from "@/lib/premium-gift-server";
+import {
+  premiumBonusMs,
+  premiumEffectiveEnd,
+} from "@/lib/premium-entitlement";
 
 /**
  * Premium subdocument as stored in Mongo. We write it through the raw
@@ -284,6 +288,17 @@ async function activatePremium(
   const banned = isBanned(user);
   const customerId = options.customerId || customerIdOf(subscription) || previous.customerId;
 
+  // Keep stacked gift/points time (bonusMs) across renewals while the
+  // previous effective period has not fully lapsed; a later fresh
+  // subscription starts clean instead of reviving an expired bonus.
+  const previousBonus = premiumBonusMs(previous.bonusMs);
+  const previousEffective = premiumEffectiveEnd(previous);
+  const carryBonus =
+    previousBonus > 0 &&
+    previousEffective.present &&
+    previousEffective.time !== null &&
+    previousEffective.time > eventTime(options.event);
+
   const premium: PremiumState = {
     // Seed schema defaults explicitly: this write bypasses Mongoose casting.
     hideAds: previous.hideAds ?? false,
@@ -291,6 +306,7 @@ async function activatePremium(
     keepOriginalVideoQuality: previous.keepOriginalVideoQuality ?? false,
     tier: previous.tier || "basic",
     ...previous,
+    bonusMs: carryBonus ? previousBonus : 0,
     isActive: !banned,
     customerId,
     plan,
@@ -338,12 +354,27 @@ async function revokePremium(
   reason: string,
 ): Promise<void> {
   const previous = user.premium || {};
+  const bonus = premiumBonusMs(previous.bonusMs);
+  let preservedEnd: Date | null = null;
+  if (bonus > 0) {
+    const baseRaw = previous.endDate
+      ? new Date(previous.endDate).getTime()
+      : Number.NaN;
+    const baseMs =
+      Number.isFinite(baseRaw) && baseRaw > 0 ? baseRaw : eventTime(event);
+    preservedEnd = new Date(baseMs + bonus);
+  }
+  const hasStackedAccess = Boolean(
+    preservedEnd && preservedEnd.getTime() > Date.now(),
+  );
+
   const premium: PremiumState = {
     ...previous,
-    isActive: false,
+    isActive: hasStackedAccess,
     cancelAtPeriodEnd: true,
     stripeStatus: subscription?.status || "canceled",
     revocationReason: reason,
+    bonusMs: 0,
     lastEventId: event.id,
     lastEventType: event.type,
     lastEventAt: new Date(eventTime(event)),
@@ -351,10 +382,17 @@ async function revokePremium(
 
   delete premium.subscriptionId;
   delete premium.plan;
-  delete premium.startDate;
-  delete premium.endDate;
+  if (hasStackedAccess && preservedEnd) {
+    // The subscription itself ended, but prepaid gift/points days stacked on
+    // top remain valid as a non-renewing account credit.
+    premium.endDate = preservedEnd;
+  } else {
+    delete premium.startDate;
+    delete premium.endDate;
+  }
 
-  const role = user.role === "premium" ? "user" : user.role;
+  const role =
+    user.role === "premium" && !hasStackedAccess ? "user" : user.role;
 
   await persistPremiumState(user, premium, role);
 }

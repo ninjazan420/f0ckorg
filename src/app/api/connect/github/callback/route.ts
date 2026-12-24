@@ -4,6 +4,7 @@ import { authOptions } from "@/lib/auth";
 import dbConnect from "@/lib/db/mongodb";
 import User from "@/models/User";
 import { GITHUB_CALLBACK_URL } from "@/lib/config";
+import { getPublicUrl } from "@/lib/public-url";
 
 export async function GET(request: NextRequest) {
   try {
@@ -14,16 +15,14 @@ export async function GET(request: NextRequest) {
     // Verify session
     const session = await getServerSession(authOptions);
     if (!session || !session.user) {
-      return NextResponse.redirect(
-        new URL("/login?error=unauthorized", request.url),
-      );
+      return NextResponse.redirect(getPublicUrl("/login?error=unauthorized"));
     }
 
     // Verify state (CSRF protection, same contract as the Discord flow)
     const savedState = request.cookies.get("github_oauth_state")?.value;
     if (!state || !savedState || state !== savedState) {
       return NextResponse.redirect(
-        new URL("/account?error=invalid_state", request.url),
+        getPublicUrl("/account?error=invalid_state"),
       );
     }
 
@@ -33,7 +32,7 @@ export async function GET(request: NextRequest) {
     if (!githubClientId || !githubClientSecret) {
       console.error("GitHub credentials missing");
       return NextResponse.redirect(
-        new URL("/account?error=server_configuration_error", request.url),
+        getPublicUrl("/account?error=server_configuration_error"),
       );
     }
 
@@ -59,7 +58,7 @@ export async function GET(request: NextRequest) {
     if (!tokenResponse.ok) {
       console.error("GitHub token exchange failed:", await tokenResponse.text());
       return NextResponse.redirect(
-        new URL("/account?error=token_exchange_failed", request.url),
+        getPublicUrl("/account?error=token_exchange_failed"),
       );
     }
 
@@ -68,7 +67,7 @@ export async function GET(request: NextRequest) {
 
     if (!accessToken) {
       return NextResponse.redirect(
-        new URL("/account?error=token_exchange_failed", request.url),
+        getPublicUrl("/account?error=token_exchange_failed"),
       );
     }
 
@@ -82,7 +81,7 @@ export async function GET(request: NextRequest) {
 
     if (!userResponse.ok) {
       return NextResponse.redirect(
-        new URL("/account?error=user_info_failed", request.url),
+        getPublicUrl("/account?error=user_info_failed"),
       );
     }
 
@@ -94,7 +93,7 @@ export async function GET(request: NextRequest) {
     const existingUser = await User.findOne({ githubId: String(githubUser.id) });
     if (existingUser && existingUser._id.toString() !== session.user.id) {
       return NextResponse.redirect(
-        new URL("/account?error=github_already_linked", request.url),
+        getPublicUrl("/account?error=github_already_linked"),
       );
     }
 
@@ -106,7 +105,7 @@ export async function GET(request: NextRequest) {
     });
 
     const response = NextResponse.redirect(
-      new URL("/account?github-linked=true", request.url),
+      getPublicUrl("/account?github-linked=true"),
     );
 
     response.cookies.delete("github_oauth_state");
@@ -114,8 +113,6 @@ export async function GET(request: NextRequest) {
     return response;
   } catch (error) {
     console.error("GitHub linking error:", error);
-    return NextResponse.redirect(
-      new URL("/account?error=server_error", request.url),
-    );
+    return NextResponse.redirect(getPublicUrl("/account?error=server_error"));
   }
 }

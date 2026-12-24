@@ -14,6 +14,10 @@ import PremiumGift from "@/models/PremiumGift";
 import PremiumPointTransaction from "@/models/PremiumPointTransaction";
 import User from "@/models/User";
 import {
+  premiumBonusMs,
+  premiumEffectiveEndDate,
+} from "@/lib/premium-entitlement";
+import {
   PREMIUM_GIFT_ACTION,
   PREMIUM_POINT_COST_PER_DAY,
   maxAffordablePremiumDays,
@@ -120,28 +124,52 @@ async function extendUserPremiumDays(
     throw new GiftRecipientError("recipient_banned");
   }
 
-  const currentEnd = user.premium?.endDate
-    ? new Date(user.premium.endDate)
-    : null;
-  const periodRunning = Boolean(
-    currentEnd && currentEnd.getTime() > now.getTime(),
+  const previous = (user.premium as any)?.toObject?.() ?? user.premium ?? {};
+  const currentEnd = previous.endDate ? new Date(previous.endDate) : null;
+  const stripePeriodRunning = Boolean(
+    previous.subscriptionId &&
+      currentEnd &&
+      currentEnd.getTime() > now.getTime(),
   );
-  const base = periodRunning ? currentEnd! : now;
-  const newEnd = new Date(base.getTime() + days * DAY_MS);
+  const effectiveCurrent = premiumEffectiveEndDate(previous);
+  const accessRunning = Boolean(
+    effectiveCurrent && effectiveCurrent.getTime() > now.getTime(),
+  );
+
+  let effectiveEnd: Date;
+  let nextPremium: Record<string, any>;
+  if (stripePeriodRunning) {
+    // Stack on top of the running Stripe period as a bonus so renewal/update
+    // events rewriting endDate can never discard gifted/points days.
+    const bonusMs = premiumBonusMs(previous.bonusMs) + days * DAY_MS;
+    nextPremium = {
+      ...previous,
+      isActive: true,
+      startDate: previous.startDate ?? now,
+      bonusMs,
+    };
+    effectiveEnd = new Date(currentEnd!.getTime() + bonusMs);
+  } else {
+    const base = accessRunning ? effectiveCurrent! : now;
+    const newEnd = new Date(base.getTime() + days * DAY_MS);
+    nextPremium = {
+      ...previous,
+      isActive: true,
+      bonusMs: 0,
+      startDate: accessRunning ? (previous.startDate ?? now) : now,
+      endDate: newEnd,
+    };
+    effectiveEnd = newEnd;
+  }
 
   // A grant from a paid gift / points never demotes staff roles.
   if (!["admin", "moderator", "banned"].includes(String(user.role || ""))) {
     user.role = "premium";
   }
-  user.premium = {
-    ...((user.premium as any)?.toObject?.() ?? user.premium ?? {}),
-    isActive: true,
-    startDate: periodRunning ? (user.premium?.startDate ?? now) : now,
-    endDate: newEnd,
-  };
+  user.premium = nextPremium as any;
   await user.save();
   return {
-    endDate: newEnd,
+    endDate: effectiveEnd,
     username: String(user.username || user.name || "user"),
     email: user.email || undefined,
   };
@@ -934,11 +962,15 @@ export async function recordPaidPremiumGift(
 
       const previous = (recipientUser.premium as any)?.toObject?.() ?? recipientUser.premium ?? {};
       const currentEnd = previous.endDate ? new Date(previous.endDate) : null;
-      const periodRunning = Boolean(
-        currentEnd && currentEnd.getTime() > now.getTime(),
+      const stripePeriodRunning = Boolean(
+        previous.subscriptionId &&
+          currentEnd &&
+          currentEnd.getTime() > now.getTime(),
       );
-      const base = periodRunning ? currentEnd! : now;
-      endDate = computePremiumEndDate(plan, base);
+      const effectiveCurrent = premiumEffectiveEndDate(previous);
+      const accessRunning = Boolean(
+        effectiveCurrent && effectiveCurrent.getTime() > now.getTime(),
+      );
 
       // Invoice entries follow the stored history convention: Stripe entries
       // are in minor units (cents), XMR entries are stored in XMR.
@@ -951,37 +983,61 @@ export async function recordPaidPremiumGift(
           : 0;
       const invoiceAmount = premiumGiftInvoiceAmount(amountMajor, currency);
 
+      const invoices = [
+        ...(Array.isArray(previous.invoices) ? previous.invoices : []),
+        {
+          id: `${input.source}_gift_${paymentRef}`.slice(0, 200),
+          amount: invoiceAmount,
+          currency,
+          status: "paid",
+          created: now,
+        },
+      ];
+
       // A recipient with an active Stripe subscription keeps their plan and
-      // cancellation schedule; the gift only adds time. Otherwise use the
-      // gifted plan and clear any stale cancellation flag for the new period.
-      const keepsStripeTerms = Boolean(
-        previous.subscriptionId && periodRunning,
-      );
+      // cancellation schedule; the gifted plan duration is stacked as
+      // `bonusMs` on top of the Stripe period so renewals cannot discard it.
+      let nextPremium: Record<string, any>;
+      if (stripePeriodRunning) {
+        const base = currentEnd!;
+        const effectiveBase =
+          effectiveCurrent && effectiveCurrent.getTime() > base.getTime()
+            ? effectiveCurrent
+            : base;
+        const newEffective = computePremiumEndDate(plan, effectiveBase);
+        const bonusMs = Math.max(0, newEffective.getTime() - base.getTime());
+        endDate = new Date(base.getTime() + bonusMs);
+        nextPremium = {
+          ...previous,
+          isActive: true,
+          plan: previous.plan ?? plan,
+          startDate: previous.startDate ?? now,
+          endDate: base,
+          bonusMs,
+          cancelAtPeriodEnd: previous.cancelAtPeriodEnd === true,
+          invoices,
+        };
+      } else {
+        const base = accessRunning ? effectiveCurrent! : now;
+        endDate = computePremiumEndDate(plan, base);
+        nextPremium = {
+          ...previous,
+          isActive: true,
+          plan,
+          startDate: accessRunning ? (previous.startDate ?? now) : now,
+          endDate,
+          bonusMs: 0,
+          cancelAtPeriodEnd: false,
+          invoices,
+        };
+      }
+
       // A paid gift upgrades a regular account to the premium role exactly
       // like Stripe/Monero self-purchases do; staff roles are preserved.
       if (!["admin", "moderator", "banned"].includes(String(recipientUser.role || ""))) {
         recipientUser.role = "premium";
       }
-      recipientUser.premium = {
-        ...previous,
-        isActive: true,
-        plan: keepsStripeTerms ? (previous.plan ?? plan) : plan,
-        startDate: periodRunning ? (previous.startDate ?? now) : now,
-        endDate,
-        cancelAtPeriodEnd: keepsStripeTerms
-          ? previous.cancelAtPeriodEnd === true
-          : false,
-        invoices: [
-          ...(Array.isArray(previous.invoices) ? previous.invoices : []),
-          {
-            id: `${input.source}_gift_${paymentRef}`.slice(0, 200),
-            amount: invoiceAmount,
-            currency,
-            status: "paid",
-            created: now,
-          },
-        ],
-      };
+      recipientUser.premium = nextPremium as any;
       await recipientUser.save();
     } catch (error) {
       const isBanned = error instanceof GiftRecipientError;
