@@ -328,6 +328,7 @@ const userSchema = new mongoose.Schema(
       newFollowers: { type: Boolean, default: true },
       dms: { type: Boolean, default: true },
       tagUpdates: { type: Boolean, default: true },
+      premiumGifts: { type: Boolean, default: true },
     },
     // Web Push subscriptions for browser notifications. `select: false`
     // keeps them out of every normal query - only the push routes and the

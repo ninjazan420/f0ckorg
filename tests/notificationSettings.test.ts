@@ -17,6 +17,7 @@ describe("notificationTypeToSettingKey", () => {
     expect(notificationTypeToSettingKey("follow")).toBe("newFollowers");
     expect(notificationTypeToSettingKey("dm")).toBe("dms");
     expect(notificationTypeToSettingKey("tagUpdate")).toBe("tagUpdates");
+    expect(notificationTypeToSettingKey("premiumGift")).toBe("premiumGifts");
     expect(notificationTypeToSettingKey("system")).toBe("system");
   });
 
@@ -88,6 +89,7 @@ describe("sanitizeNotificationSettings", () => {
       newFollowers: true,
       dms: false,
       tagUpdates: true,
+      premiumGifts: true,
     });
   });
 
@@ -112,8 +114,21 @@ describe("sanitizeNotificationSettings", () => {
   });
 
   it("exposes one key per supported notification type", () => {
-    expect([...NOTIFICATION_SETTING_KEYS].sort()).toEqual(
-      ["comments", "favorites", "likes", "mentions", "newFollowers", "replies", "system", "dms", "tagUpdates"].sort(),
+    expect([
+      ...NOTIFICATION_SETTING_KEYS,
+    ].sort()).toEqual(
+      [
+        "comments",
+        "dms",
+        "favorites",
+        "likes",
+        "mentions",
+        "newFollowers",
+        "premiumGifts",
+        "replies",
+        "system",
+        "tagUpdates",
+      ].sort(),
     );
   });
 });

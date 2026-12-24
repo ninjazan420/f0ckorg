@@ -22,6 +22,10 @@ function clientIp(req: NextRequest): string {
   return getClientIp(req);
 }
 
+function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
 /**
  * POST /api/monero/payments
  *
@@ -68,6 +72,10 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    // Optional paid gift: buy this plan for another account instead.
+    const giftTo =
+      typeof body?.giftTo === "string" ? body.giftTo.trim().slice(0, 50) : "";
+
     await dbConnect();
 
     const user = await User.findById(userId);
@@ -84,8 +92,38 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Mirror the Stripe checkout rule: no second purchase on top of active premium.
+    let giftRecipient: { _id: any; username: string; role?: string } | null = null;
+    if (giftTo) {
+      const recipient = await User.findOne({
+        username: new RegExp(`^${escapeRegex(giftTo)}$`, "i"),
+      })
+        .select("_id username role")
+        .lean();
+      if (!recipient) {
+        return NextResponse.json(
+          { error: "Recipient account not found" },
+          { status: 404 },
+        );
+      }
+      if (String(recipient._id) === String(user._id)) {
+        return NextResponse.json(
+          { error: "You cannot gift Premium to yourself — use the regular plans." },
+          { status: 400 },
+        );
+      }
+      if (recipient.role === "banned") {
+        return NextResponse.json(
+          { error: "That account cannot receive Premium gifts" },
+          { status: 403 },
+        );
+      }
+      giftRecipient = recipient as unknown as { _id: any; username: string; role?: string };
+    }
+
+    // Mirror the Stripe checkout rule: no second purchase on top of active
+    // premium (a paid gift does not conflict with the giver's own premium).
     if (
+      !giftRecipient &&
       user.premium?.isActive &&
       user.premium?.endDate &&
       new Date(user.premium.endDate).getTime() > Date.now()
@@ -128,6 +166,13 @@ export async function POST(req: NextRequest) {
       userId: user._id,
       username: user.username,
       plan,
+      ...(giftRecipient
+        ? {
+            isGift: true,
+            giftRecipientId: giftRecipient._id,
+            giftRecipientUsername: giftRecipient.username,
+          }
+        : {}),
       usdAmount: quote.usd,
       xmrAmount: quote.xmr,
       rateUsdPerXmr: pricing.rateUsdPerXmr,

@@ -357,7 +357,10 @@ export interface RedeemPointsResult {
 // check-then-book race between two concurrent clicks.
 const redeemLocks = new Map<string, Promise<void>>();
 
-async function withRedeemLock<T>(userId: string, run: () => Promise<T>): Promise<T> {
+export async function withPremiumPointsLock<T>(
+  userId: string,
+  run: () => Promise<T>,
+): Promise<T> {
   const previous = redeemLocks.get(userId) ?? Promise.resolve();
   let release!: () => void;
   const acquired = new Promise<void>((resolve) => {
@@ -387,7 +390,7 @@ export async function redeemPointsForPremium(
   const idempotencyKey = `redeem:${uid}:${rid}`;
 
   try {
-    return await withRedeemLock(uid, async () => {
+    return await withPremiumPointsLock(uid, async () => {
       const existing = await PremiumPointTransaction.findOne({ idempotencyKey })
         .select("_id points")
         .lean();

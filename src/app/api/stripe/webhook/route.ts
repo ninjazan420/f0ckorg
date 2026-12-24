@@ -10,6 +10,7 @@ import {
 } from "@/lib/stripe";
 import Stripe from "stripe";
 import { revalidatePath } from "next/cache";
+import { recordPaidPremiumGift } from "@/lib/premium-gift-server";
 
 /**
  * Premium subdocument as stored in Mongo. We write it through the raw
@@ -392,6 +393,76 @@ export async function POST(req: NextRequest) {
     switch (event.type) {
       case "checkout.session.completed": {
         const session = event.data.object as Stripe.Checkout.Session;
+
+        // One-time paid Premium gifts (for another user's account).
+        if (session.metadata?.giftType === "premium-gift") {
+          if (session.mode !== "payment") {
+            console.warn(
+              `[stripe] ignoring gift checkout ${session.id} with mode "${session.mode}" (payment flow only)`,
+            );
+            return NextResponse.json({ received: true });
+          }
+          const giverId = session.metadata?.userId || session.client_reference_id;
+          const recipientId = session.metadata?.recipientId;
+          const giftPlan = session.metadata?.plan;
+          if (
+            !giverId ||
+            !recipientId ||
+            !giftPlan ||
+            !/^[a-f\d]{24}$/i.test(recipientId) ||
+            !/^[a-f\d]{24}$/i.test(giverId) ||
+            !PREMIUM_PLANS[giftPlan as keyof typeof PREMIUM_PLANS]
+          ) {
+            console.error(
+              `[stripe] gift checkout ${session.id} has incomplete/malformed metadata (giver=${giverId ?? "none"}, recipient=${recipientId ?? "none"}, plan=${giftPlan ?? "none"})`,
+            );
+            return NextResponse.json({ received: true });
+          }
+          const settled =
+            session.payment_status === "paid" ||
+            session.payment_status === "no_payment_required";
+          if (!settled) {
+            console.warn(
+              `[stripe] gift checkout ${session.id} is not settled (payment_status=${session.payment_status}); not activating`,
+            );
+            return NextResponse.json({ received: true });
+          }
+          const expected = expectedAmountCents(giftPlan);
+          const paid =
+            typeof session.amount_total === "number"
+              ? session.amount_total
+              : null;
+          if (expected === null || paid !== expected) {
+            console.error(
+              `[stripe] GIFT PRICE MISMATCH for gift checkout ${session.id}: plan "${giftPlan}" expects ${expected} (minor units) but Stripe charged ${paid}. Not activating.`,
+            );
+            return NextResponse.json({ received: true });
+          }
+          if (
+            session.currency &&
+            session.currency.toLowerCase() !== "eur"
+          ) {
+            console.warn(
+              `[stripe] gift checkout ${session.id} is charged in ${session.currency.toUpperCase()} while gift prices are listed in EUR; amount matched so activation continues`,
+            );
+          }
+          const giftResult = await recordPaidPremiumGift({
+            source: "stripe",
+            giverId,
+            recipientId,
+            plan: giftPlan,
+            paymentRef: session.id,
+            amountUsd: expected / 100,
+            currency: "eur",
+          });
+          if (!giftResult.ok) {
+            console.error(
+              `[stripe] paid gift checkout ${session.id} paid but not credited: ${giftResult.reason}`,
+            );
+          }
+          return NextResponse.json({ received: true });
+        }
+
         const userId = session.metadata?.userId || session.client_reference_id || undefined;
         const hintedPlan = session.metadata?.plan;
 

@@ -118,6 +118,7 @@ export default function SettingsClient({
       newFollowers: true,
       dms: true,
       tagUpdates: true,
+      premiumGifts: true,
     },
   });
 
@@ -227,7 +228,7 @@ export default function SettingsClient({
   // (PUT /api/user { notificationSettings }); enforced server-side by
   // NotificationService.createNotification. localStorage is not used.
   const handleNotificationChange =
-    (setting: "comments" | "replies" | "likes" | "favorites" | "mentions" | "system" | "newFollowers" | "dms" | "tagUpdates") =>
+    (setting: "comments" | "replies" | "likes" | "favorites" | "mentions" | "system" | "newFollowers" | "dms" | "tagUpdates" | "premiumGifts") =>
     (e: ChangeEvent<HTMLInputElement>) => {
       const newValue = e.target.checked;
       setSettings((prev) => {
@@ -389,6 +390,12 @@ export default function SettingsClient({
               description="Get notified about new posts in tags you favorited"
               checked={settings.notifications.tagUpdates}
               onChange={handleNotificationChange("tagUpdates")}
+            />
+            <SettingRow
+              label="Premium Gifts"
+              description="Get notified when you receive, send or redeem a Premium gift"
+              checked={settings.notifications.premiumGifts}
+              onChange={handleNotificationChange("premiumGifts")}
             />
 
             {/* Browser push for the notification types above. Own opt-in:

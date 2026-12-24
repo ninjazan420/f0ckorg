@@ -38,6 +38,8 @@ interface MoneroQuote {
 interface MoneroPayment {
   id: string;
   plan: MoneroPlanId;
+  isGift?: boolean;
+  giftRecipientUsername?: string | null;
   usdAmount: number;
   xmrAmount: number;
   rateSource: "live" | "manual" | "default";
@@ -61,6 +63,11 @@ interface MoneroCheckoutProps {
    * one surface instead of a card inside a card.
    */
   bare?: boolean;
+  /**
+   * When set, the payment buys the selected plan as a gift for this username
+   * instead of activating Premium on the payer's own account.
+   */
+  giftTo?: string;
 }
 
 const RATE_LABEL: Record<MoneroQuote["rateSource"], string> = {
@@ -98,7 +105,7 @@ function Countdown({ expiresAt }: { expiresAt: string }) {
   );
 }
 
-export function MoneroCheckout({ selectedPlan, onSelectPlan, bare = false }: MoneroCheckoutProps) {
+export function MoneroCheckout({ selectedPlan, onSelectPlan, bare = false, giftTo }: MoneroCheckoutProps) {
   const { data: session } = useSession();
   const router = useRouter();
   const pathname = usePathname();
@@ -166,12 +173,14 @@ export function MoneroCheckout({ selectedPlan, onSelectPlan, bare = false }: Mon
     if (!activeQuote) return;
     setSubmitting(true);
     try {
+      const giftRecipient = typeof giftTo === "string" ? giftTo.trim() : "";
       const res = await fetch("/api/monero/payments", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           plan: selectedPlan,
           txHash: txHash.trim() || undefined,
+          ...(giftRecipient ? { giftTo: giftRecipient } : {}),
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -179,7 +188,11 @@ export function MoneroCheckout({ selectedPlan, onSelectPlan, bare = false }: Mon
         toast.error(data.error || "Could not register your payment");
         return;
       }
-      toast.success("Payment registered — we will confirm it shortly");
+      toast.success(
+        giftRecipient
+          ? `Gift payment registered for @${giftRecipient} — we will confirm it shortly`
+          : "Payment registered — we will confirm it shortly",
+      );
       setTxHash("");
       await loadPayments();
     } catch {
@@ -226,7 +239,12 @@ export function MoneroCheckout({ selectedPlan, onSelectPlan, bare = false }: Mon
   // Anonymous visitors get the whole preview; the button is the only gate.
   let primaryLabel = "Sign in to open a payment ticket";
   if (isSignedIn) {
-    primaryLabel = submitting ? "Registering…" : "I have sent the payment";
+    const giftName = typeof giftTo === "string" ? giftTo.trim() : "";
+    primaryLabel = submitting
+      ? "Registering…"
+      : giftName
+        ? `I have sent the payment for @${giftName}'s gift`
+        : "I have sent the payment";
   }
 
   return (
@@ -278,6 +296,14 @@ export function MoneroCheckout({ selectedPlan, onSelectPlan, bare = false }: Mon
       {quoteError && (
         <div className="mb-4 p-3 rounded-xl bg-red-500/10 border border-red-500/20 text-xs text-red-500">
           Monero prices could not be loaded. The wallet may not be configured yet.
+        </div>
+      )}
+
+      {giftTo?.trim() && (
+        <div className="mb-4 rounded-xl border border-purple-500/25 bg-purple-500/10 p-3 text-xs leading-relaxed text-purple-800 dark:text-purple-200">
+          🎁 Gift mode: this payment buys Premium for{" "}
+          <strong>@{giftTo.trim()}</strong>. Once an admin confirms the
+          transfer, the plan is credited to their account.
         </div>
       )}
 
@@ -470,6 +496,9 @@ function OpenTicket({
           <div>
             <div className="text-xs text-gray-600 dark:text-zinc-400 mb-1">
               Plan · {PLAN_LABEL[ticket.plan] ?? ticket.plan}
+              {ticket.isGift && ticket.giftRecipientUsername
+                ? ` · 🎁 gift for @${ticket.giftRecipientUsername}`
+                : ""}
             </div>
             <div className="text-2xl font-bold font-mono text-orange-500">
               {formatXmr(ticket.xmrAmount)} XMR

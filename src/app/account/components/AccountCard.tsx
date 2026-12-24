@@ -17,6 +17,8 @@ import { SecurityIntegrations } from "./SecurityIntegrations";
 import { PasswordChangeSection } from "./PasswordChangeSection";
 import { RecentActivity } from "./RecentActivity";
 import { DeleteAccountSection } from "./DeleteAccountSection";
+import { GiftPremiumButton } from "@/components/GiftPremiumModal";
+import { PointsCalculator } from "@/components/PointsCalculator";
 
 interface ActivityItem {
   id: string;
@@ -757,10 +759,10 @@ export function AccountCard() {
       <PremiumPanel />
 
       {/* Premium points (7.1): earned by uploads, comments, likes and favorites.
-          Redeeming points for Premium days ships with the 7.1 release; the
-          balance already accumulates. */}
+          Redeem points for Premium days or gift Premium to someone else. */}
+      <div id="section-premium-points" className="mb-8 scroll-mt-24">
       {pointsSummary && (
-        <div className="rounded-2xl border border-purple-500/25 bg-gradient-to-r from-purple-500/10 via-pink-500/10 to-orange-500/10 p-5 mb-8">
+        <div className="rounded-2xl border border-purple-500/25 bg-gradient-to-r from-purple-500/10 via-pink-500/10 to-orange-500/10 p-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h3 className="text-sm font-semibold text-zinc-800 dark:text-zinc-100">
@@ -785,6 +787,8 @@ export function AccountCard() {
           <p className="mt-2 text-[11px] leading-relaxed text-zinc-500 dark:text-zinc-400">
             Uploads, comments, likes and favorites slowly fill your balance
             (full rules in the Premium FAQ). 250 points buy one Premium day.
+            Redeem them on your own account or gift them to a friend — by
+            username or as a one-time gift link.
           </p>
           <div className="mt-3 flex flex-wrap gap-2">
             {([1, 7, 30] as const).map((days) => {
@@ -805,9 +809,20 @@ export function AccountCard() {
                 </button>
               );
             })}
+            <GiftPremiumButton
+              label="Gift Premium"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-purple-500/40 bg-white/60 px-3 py-1.5 text-xs font-semibold text-purple-700 shadow-sm transition hover:bg-purple-500/10 disabled:cursor-not-allowed disabled:opacity-50 dark:border-purple-400/30 dark:bg-white/5 dark:text-purple-300 dark:hover:bg-purple-500/15"
+              onPointsBalanceChange={(balance) =>
+                setPointsSummary((prev) =>
+                  prev ? { ...prev, balance } : prev,
+                )
+              }
+            />
           </div>
+          <PointsCalculator balance={pointsSummary.balance} />
         </div>
       )}
+      </div>
 
       {/* Premium profile header — upload + live preview (honest upsell for
           non-premium accounts instead of a dead UI). */}

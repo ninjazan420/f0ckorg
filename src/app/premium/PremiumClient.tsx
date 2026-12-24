@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { Footer } from "@/components/Footer";
 import { RandomLogo } from "@/components/RandomLogo";
 import { useState, useEffect } from 'react';
@@ -9,6 +10,7 @@ import {
   CreditCard,
   Crown,
   EyeOff,
+  Gift,
   Image as ImageIcon,
   KeyRound,
   Layers,
@@ -233,7 +235,9 @@ const faqs = [
   { q: "What are automatic tags?", a: "Premium uploads get up to eight tags generated from the image itself. The three-tag minimum no longer applies — you can still edit or remove every tag afterwards." },
   { q: "Where is my profile banner shown?", a: "Always on your profile page. User lists and the uploader box on the post page follow the 'show profile header' privacy toggle in your settings." },
   { q: "Ratings without Premium?", a: "Any free account unlocks sketchy and unsafe content. Premium covers styling, auto-tags, upload limits, messages and API keys." },
-  { q: "What are Premium points?", a: "Points accumulate slowly from real activity: uploads (+15), comments (+2), and likes/favorites you give or receive (+1 each, favorites you receive +2). Dislikes never earn points, at most 100 points per day count, and liking your own post pays nothing. Your balance lives in your account. 250 points buy one Premium day — redeem 1, 7 or 30 days from your account page whenever your balance allows it." },
+  { q: "What are Premium points?", a: "Points accumulate slowly from real activity: uploads (+15), comments (+2), and likes/favorites you give or receive (+1 each, favorites you receive +2). Dislikes never earn points, at most 100 points per day count, and liking your own post pays nothing. Your balance lives in your account. 250 points buy one Premium day — redeem 1, 7 or 30 days for yourself from your account page, or gift them to someone else. The points calculator in your account shows how many points remain after a redemption or gift and how many Premium days your balance can afford." },
+  { q: "How do I gift Premium to someone?", a: "Open your account, Premium points card, and press 'Gift Premium' — or open any user's profile while signed in and press 'Gift Premium' there. You can gift points as 1, 7 or 30 Premium days either directly to a username (with autofill search) or as a one-time gift link you share yourself. With points, 250 points buy one day and points are deducted immediately at creation: a link stays valid until someone redeems it once and unredeemed links are not refunded. You can also buy a paid plan as a gift on another user's profile (card or Monero): the full term is credited to their account, never yours. Recipients get an in-app notification and, if they have an email on file, a confirmation email — senders get confirmation emails too." },
+  { q: "How do one-time gift links work?", a: "A points gift link is a single-use link tied to the Premium days you paid for. Send it to your friend; when they open it while signed in they can claim the days with one click, and their Premium is extended (an existing active period is extended, never shortened). If they open the link while logged out, the page invites them to create a free account and brings them right back to the same link. Once redeemed, the link is dead for everyone else." },
 ];
 
 function SectionHead({
@@ -742,6 +746,67 @@ export default function PremiumClient() {
                   </div>
                 </details>
               </div>
+            </div>
+          </section>
+
+          {/* 4b. GIFT PREMIUM — points gifting, gift links and paid gifts */}
+          <section id="gift" className="mt-12 scroll-mt-6">
+            <SectionHead eyebrow="Spread the love" title="Gift Premium">
+              Premium makes a great gift. Send it with your earned points or buy
+              a plan for someone else — credited straight to their account.
+            </SectionHead>
+
+            <div className="grid gap-3 md:grid-cols-3">
+              <div className="rounded-2xl border border-purple-200/70 bg-gradient-to-br from-purple-50/80 to-pink-50/50 p-4 dark:border-purple-500/20 dark:from-purple-950/30 dark:to-pink-950/10">
+                <span className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-purple-700 dark:text-purple-300">
+                  <Gift className="h-4 w-4" aria-hidden="true" />
+                  Gift by username
+                </span>
+                <p className="mt-2 text-xs leading-relaxed text-gray-600 dark:text-zinc-400">
+                  Spend your points (250 pts = 1 day) on 1, 7 or 30 days for
+                  another account. Autofill finds the username; the recipient
+                  gets the days instantly with an in-app notification and email
+                  if they have one on file.
+                </p>
+              </div>
+              <div className="rounded-2xl border border-pink-200/70 bg-gradient-to-br from-pink-50/80 to-orange-50/40 p-4 dark:border-pink-500/20 dark:from-pink-950/25 dark:to-orange-950/10">
+                <span className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-pink-700 dark:text-pink-300">
+                  <Sparkles className="h-4 w-4" aria-hidden="true" />
+                  One-time gift link
+                </span>
+                <p className="mt-2 text-xs leading-relaxed text-gray-600 dark:text-zinc-400">
+                  Don&apos;t know their username yet? Create a single-use link
+                  instead. Points are deducted at creation; the link stays valid
+                  until one signed-in account redeems it. Logged-out visitors
+                  are invited to create a free account and return to the link.
+                </p>
+              </div>
+              <div className="rounded-2xl border border-orange-200/70 bg-gradient-to-br from-orange-50/70 to-amber-50/40 p-4 dark:border-orange-500/20 dark:from-orange-950/20 dark:to-amber-950/10">
+                <span className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-orange-700 dark:text-orange-300">
+                  <CreditCard className="h-4 w-4" aria-hidden="true" />
+                  Buy a plan for them
+                </span>
+                <p className="mt-2 text-xs leading-relaxed text-gray-600 dark:text-zinc-400">
+                  Open any user&apos;s profile while signed in and choose Gift
+                  Premium to pay by card or Monero for their plan. Their Premium
+                  is extended — not the payer&apos;s — and both sides receive a
+                  confirmation.
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-4 flex flex-wrap items-center gap-3 rounded-2xl border border-gray-200/80 bg-white/60 p-4 text-xs text-gray-600 backdrop-blur-sm dark:border-zinc-800 dark:bg-zinc-900/40 dark:text-zinc-400">
+              <span className="font-semibold text-gray-900 dark:text-zinc-100">
+                Points calculator lives in your account:
+              </span>
+              see how many points remain after redeeming or gifting and how many
+              Premium days your balance covers.
+              <Link
+                href="/account#section-premium-points"
+                className="font-semibold text-purple-600 underline-offset-2 hover:underline dark:text-purple-300"
+              >
+                Open points &amp; gifting →
+              </Link>
             </div>
           </section>
 

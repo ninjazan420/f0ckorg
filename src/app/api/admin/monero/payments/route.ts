@@ -12,6 +12,7 @@ import {
   MONERO_PLAN_IDS,
   isMoneroPlanId,
 } from "@/lib/monero";
+import { recordPaidPremiumGift } from "@/lib/premium-gift-server";
 
 export const dynamic = "force-dynamic";
 
@@ -213,19 +214,30 @@ export async function POST(req: NextRequest) {
     }
 
     // The account must exist and must not be banned before anything is
-    // claimed or written: paying never lifts a ban.
-    const user = await User.findById(payment.userId);
+    // claimed or written: paying never lifts a ban. Gift tickets credit the
+    // recipient, so for those the recipient is the account that matters.
+    const giftRecipientId =
+      payment.isGift && payment.giftRecipientId
+        ? String(payment.giftRecipientId)
+        : null;
+    const isGift = Boolean(giftRecipientId);
+    const user = await User.findById(isGift ? giftRecipientId : payment.userId);
     if (!user) {
       return NextResponse.json(
-        { error: "The user account for this payment no longer exists" },
+        {
+          error: isGift
+            ? "The recipient account for this gift payment no longer exists"
+            : "The user account for this payment no longer exists",
+        },
         { status: 404 },
       );
     }
     if (user.role === "banned") {
       return NextResponse.json(
         {
-          error:
-            "Cannot activate premium for a banned account. Reject the payment; a ban is not lifted by paying.",
+          error: isGift
+            ? "Cannot activate premium for a banned gift recipient. Reject the payment; a ban is not lifted by paying."
+            : "Cannot activate premium for a banned account. Reject the payment; a ban is not lifted by paying.",
         },
         { status: 409 },
       );
@@ -290,6 +302,62 @@ export async function POST(req: NextRequest) {
         },
         { status: 409 },
       );
+    }
+
+    // Gift ticket: credit the recipient through the shared paid-gift path
+    // (records the gift, extends the recipient, sends notifications/e-mails).
+    if (isGift) {
+      const credited = await recordPaidPremiumGift({
+        source: "monero",
+        giverId: String(payment.userId),
+        recipientId: giftRecipientId!,
+        plan: confirmed.plan,
+        paymentRef: `monero:${confirmed._id.toString()}`,
+        amountUsd: confirmed.xmrAmount,
+        currency: "xmr",
+      });
+      if (!credited.ok) {
+        await MoneroPayment.updateOne(
+          { _id: confirmed._id, status: "confirmed" },
+          {
+            $set: {
+              status: payment.status,
+              confirmedAt: null,
+              confirmedBy: null,
+            },
+          },
+        );
+        const status =
+          credited.reason === "recipient_not_found"
+            ? 404
+            : credited.reason === "recipient_banned"
+              ? 409
+              : 500;
+        return NextResponse.json(
+          {
+            error:
+              credited.reason === "recipient_not_found"
+                ? "The gift recipient account no longer exists. This ticket was not confirmed."
+                : credited.reason === "recipient_banned"
+                  ? "The gift recipient is banned. This ticket was not confirmed."
+                  : "Could not activate the Premium gift. This ticket was not confirmed.",
+          },
+          { status },
+        );
+      }
+      return NextResponse.json({
+        success: true,
+        payment: confirmed,
+        gift: {
+          recipientUsername: credited.recipientUsername ?? null,
+          endDate: credited.endDate ?? null,
+        },
+        premium: {
+          isActive: true,
+          plan: confirmed.plan,
+          endDate: credited.endDate ?? null,
+        },
+      });
     }
 
     // 3. Activate premium with the same fields the Stripe webhook writes.

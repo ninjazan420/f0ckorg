@@ -11,6 +11,7 @@ export interface INotification extends mongoose.Document {
     | "follow"
     | "dm"
     | "tagUpdate"
+    | "premiumGift"
     | "system";
   content: string;
   relatedId?: mongoose.Types.ObjectId;
@@ -31,7 +32,7 @@ const notificationSchema = new mongoose.Schema(
     },
     type: {
       type: String,
-      enum: ["comment", "reply", "like", "favorite", "mention", "follow", "dm", "tagUpdate", "system"],
+      enum: ["comment", "reply", "like", "favorite", "mention", "follow", "dm", "tagUpdate", "premiumGift", "system"],
       required: true,
       index: true,
     },

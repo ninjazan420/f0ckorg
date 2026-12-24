@@ -6,6 +6,7 @@ import Comment from "../../models/Comment";
 import MoneroPayment from "../../models/MoneroPayment";
 import ProfileVisit from "../../models/ProfileVisit";
 import PremiumPointTransaction from "../../models/PremiumPointTransaction";
+import PremiumGift from "../../models/PremiumGift";
 import { CreateIndexesOptions } from "mongodb";
 interface IndexInfo {
   name: string;
@@ -287,6 +288,43 @@ const PREMIUM_POINT_INDEXES: IndexInfo[] = [
   },
 ];
 
+const PREMIUM_GIFT_INDEXES: IndexInfo[] = [
+  {
+    name: "premium_gift_token_unique",
+    fields: { tokenHash: 1 },
+    options: {
+      unique: true,
+      partialFilterExpression: { tokenHash: { $type: "string" } },
+    },
+  },
+  {
+    name: "premium_gift_payment_ref_unique",
+    fields: { paymentRef: 1 },
+    options: {
+      unique: true,
+      partialFilterExpression: { paymentRef: { $type: "string" } },
+    },
+  },
+  {
+    name: "premium_gift_idempotency_unique",
+    fields: { idempotencyKey: 1 },
+    options: {
+      unique: true,
+      partialFilterExpression: { idempotencyKey: { $type: "string" } },
+    },
+  },
+  {
+    name: "premium_gift_creator_recent",
+    fields: { createdBy: 1, createdAt: -1 },
+    options: {},
+  },
+  {
+    name: "premium_gift_status_recent",
+    fields: { status: 1, createdAt: -1 },
+    options: {},
+  },
+];
+
 export async function ensureIndexes() {
   try {
     console.log("Checking database indexes...");
@@ -314,6 +352,9 @@ export async function ensureIndexes() {
 
     // Ensure PremiumPointTransaction indexes (balance + caps + idempotency)
     await ensureCollectionIndexes(PremiumPointTransaction, PREMIUM_POINT_INDEXES);
+
+    // Ensure PremiumGift indexes (token lookup, payment refs, idempotency)
+    await ensureCollectionIndexes(PremiumGift, PREMIUM_GIFT_INDEXES);
 
     console.log("Database indexes verified successfully");
   } catch (error) {

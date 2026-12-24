@@ -11,6 +11,7 @@ import { findPostByAnyId, getCanonicalPostId } from "@/lib/post-id";
 import { isNotificationTypeEnabled } from "@/lib/notificationSettings";
 import { buildPushPayload } from "@/lib/pushPayload";
 import { sendEmail } from "@/lib/email";
+import { escapeEmailHtml, renderEmailLayout } from "@/lib/email-template";
 import {
   dispatchPushForNotification,
   sendPushToSubscriptions,
@@ -25,6 +26,7 @@ type NotificationType =
   | "follow"
   | "dm"
   | "tagUpdate"
+  | "premiumGift"
   | "system";
 
 interface CreateNotificationOptions {
@@ -46,12 +48,7 @@ export interface BlogPostForNotification {
 
 /** Escapes untrusted text before it is embedded in a notification e-mail. */
 function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
+  return escapeEmailHtml(value);
 }
 
 export class NotificationService {
@@ -739,20 +736,15 @@ export class NotificationService {
             to: sub.email as string,
             subject: `New on the f0ck blog: ${safeTitle}`.slice(0, 120),
             text: `${safeTitle}\n\n${safeExcerpt}\n\nRead it: ${postUrl}\n\nUnsubscribe: ${unsubscribeUrl}`,
-            html: `
-              <div style="font-family:system-ui,-apple-system,sans-serif;background:#09090b;color:#e5e7eb;padding:32px">
-                <div style="max-width:560px;margin:0 auto;background:#111827;border:1px solid #1f2937;border-radius:16px;padding:32px">
-                  <h1 style="font-size:20px;margin:0 0 12px">${escapeHtml(safeTitle)}</h1>
-                  <p style="color:#9ca3af;line-height:1.6">${escapeHtml(safeExcerpt)}</p>
-                  <p style="margin:24px 0">
-                    <a href="${escapeHtml(postUrl)}" style="background:#7c3aed;color:#fff;text-decoration:none;padding:12px 24px;border-radius:10px;font-weight:600">Read the post</a>
-                  </p>
-                  <p style="color:#6b7280;font-size:12px;border-top:1px solid #1f2937;padding-top:16px">
-                    You receive this because you subscribed to f0ck blog updates.
-                    <a href="${escapeHtml(unsubscribeUrl)}" style="color:#a78bfa">Unsubscribe</a>
-                  </p>
-                </div>
-              </div>`,
+            html: renderEmailLayout({
+              title: safeTitle,
+              preheader: safeExcerpt,
+              eyebrow: "f0ck blog",
+              intro: safeExcerpt,
+              cta: { label: "Read the post", url: postUrl },
+              bodyHtml: `<p style="margin:18px 0 0 0;font-size:12px;line-height:1.6;color:#71717a;">You receive this because you subscribed to f0ck blog updates. <a href="${escapeHtml(unsubscribeUrl)}" style="color:#a78bfa;text-decoration:underline;">Unsubscribe</a></p>`,
+              footerNote: "Automated f0ck.org blog notification.",
+            }),
           });
         } catch (error) {
           console.error("Error sending blog subscription e-mail:", error);

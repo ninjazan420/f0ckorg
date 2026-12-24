@@ -11,7 +11,7 @@ import Switch from "@/components/ui/Switch";
 
 type Notification = {
   _id: string;
-  type: "comment" | "reply" | "like" | "favorite" | "mention" | "follow" | "dm" | "tagUpdate" | "system";
+  type: "comment" | "reply" | "like" | "favorite" | "mention" | "follow" | "dm" | "tagUpdate" | "premiumGift" | "system";
   content: string;
   relatedId?: any;
   relatedModel?: string;
@@ -37,6 +37,7 @@ export default function NotificationsPage() {
     newFollowers: true,
     dms: true,
     tagUpdates: true,
+    premiumGifts: true,
   });
   const [showSettings, setShowSettings] = useState(false);
 
@@ -159,6 +160,8 @@ export default function NotificationsPage() {
         return notificationSettings.dms;
       case "tagUpdate":
         return notificationSettings.tagUpdates;
+      case "premiumGift":
+        return notificationSettings.premiumGifts;
       case "system":
         return notificationSettings.system;
       default:
@@ -211,6 +214,8 @@ export default function NotificationsPage() {
         return "✉️";
       case "tagUpdate":
         return "🏷️";
+      case "premiumGift":
+        return "🎁";
       case "system":
         return "🔔";
       default:
@@ -220,6 +225,9 @@ export default function NotificationsPage() {
 
   const getNotificationLink = (notification: Notification) => {
     try {
+      if (notification.type === "premiumGift") {
+        return "/account#section-premium-points";
+      }
       // ID prioritization (canonical: data.postId, then relatedId.id, then numericId)
       let postId;
 
@@ -477,6 +485,24 @@ export default function NotificationsPage() {
                 }
               />
             </div>
+
+            <div className="flex items-center justify-between p-3 bg-gray-50 dark:bg-gray-900/50 rounded-lg">
+              <div>
+                <p className="font-medium">Premium Gifts</p>
+                <p className="text-sm text-gray-500 dark:text-gray-400">
+                  Receive notifications when you get, send or redeem a Premium gift
+                </p>
+              </div>
+              <Switch
+                checked={notificationSettings.premiumGifts}
+                onChange={(e) =>
+                  setNotificationSettings({
+                    ...notificationSettings,
+                    premiumGifts: e.target.checked,
+                  })
+                }
+              />
+            </div>
           </div>
 
           <div className="mt-6 flex justify-end">
@@ -549,7 +575,7 @@ export default function NotificationsPage() {
                         <div className="flex flex-col sm:flex-row sm:items-start gap-3">
                           <div className="flex-1">
                             <p className="font-medium text-gray-900 dark:text-gray-200">
-                              {notification.data?.actorName ? (
+                              {notification.data?.actorName && notification.type !== "premiumGift" ? (
                                 <>
                                   <span
                                     className={

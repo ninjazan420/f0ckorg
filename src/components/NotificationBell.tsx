@@ -18,6 +18,7 @@ type Notification = {
     | "follow"
     | "dm"
     | "tagUpdate"
+    | "premiumGift"
     | "system";
   content: string;
   relatedId?: any;
@@ -153,6 +154,9 @@ export function NotificationBell() {
         const postId = notification.data?.postId;
         return postId ? `/post/${postId}` : "/notifications";
       }
+      if (notification.type === "premiumGift") {
+        return "/account#section-premium-points";
+      }
       // For debugging: log existing IDs
       console.log("Notification link data:", {
         dataPostId: notification.data?.postId,
@@ -225,6 +229,8 @@ export function NotificationBell() {
         return "✉️";
       case "tagUpdate":
         return "🏷️";
+      case "premiumGift":
+        return "🎁";
       case "system":
         return "🔔";
       default:
@@ -254,7 +260,7 @@ export function NotificationBell() {
 
         <div className="flex-1 min-w-0">
           <div className="text-sm text-gray-900 dark:text-gray-200">
-            {notification.data?.actorName ? (
+            {notification.data?.actorName && notification.type !== "premiumGift" ? (
               <>
                 <span
                   className={

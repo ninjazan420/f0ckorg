@@ -115,6 +115,9 @@ export function buildPushUrl(notification: NotificationLike): string {
       const slug = safeBlogSlug(data.blogSlug ?? data.slug);
       return slug ? `/f0ck/blog/${slug}` : "/f0ck/blog";
     }
+    case "premiumGift": {
+      return "/account#section-premium-points";
+    }
     default: {
       const postId = safeSegment(data.postId);
       if (!postId) return PUSH_FALLBACK_URL;
@@ -164,6 +167,13 @@ function buildTexts(notification: NotificationLike): {
     return { title: "New post in your tags", body: contentPreview };
   }
 
+  if (type === "premiumGift") {
+    return {
+      title: "Premium gift",
+      body: previewNotificationText(notification.content) || "You have a Premium gift update",
+    };
+  }
+
   if (type === "blog") {
     const blogTitle =
       typeof data.blogTitle === "string" ? data.blogTitle.trim() : "";
@@ -200,6 +210,7 @@ function buildTag(notification: NotificationLike): string {
     safeSegment(data.conversationId) ??
     safeSegment(data.postId) ??
     safeSegment(data.followerUsername) ??
+    safeSegment(data.giftId) ??
     safeBlogSlug(data.blogSlug) ??
     "";
   return `f0ck:${type}:${target}`.slice(0, 120);

@@ -52,13 +52,17 @@ export const PREMIUM_POINT_ACTIONS = [
 
 export type PremiumPointAction = (typeof PREMIUM_POINT_ACTIONS)[number];
 
-/** Ledger action for spending points (7.1 release, not bookable yet). */
+/** Ledger action for spending points (7.1 release). */
 export const PREMIUM_REDEEM_ACTION = "premium_redeem" as const;
 
-/** Every action that may appear in the ledger (earn + future spend). */
+/** Ledger action for spending points on a Premium gift (username or link). */
+export const PREMIUM_GIFT_ACTION = "premium_gift" as const;
+
+/** Every action that may appear in the ledger (earn + spend). */
 export const PREMIUM_POINT_LEDGER_ACTIONS = [
   ...PREMIUM_POINT_ACTIONS,
   PREMIUM_REDEEM_ACTION,
+  PREMIUM_GIFT_ACTION,
 ] as const;
 
 export type PremiumPointLedgerAction =
@@ -325,4 +329,14 @@ export function redeemPointsForPremiumDays(
     remainingBalance: wholeBalance - totalCost,
     affordable: wholeBalance >= totalCost,
   };
+}
+
+/** How many full Premium days the balance can currently pay for. */
+export function maxAffordablePremiumDays(
+  balance: number,
+  costPerDay: number = PREMIUM_POINT_COST_PER_DAY,
+): number {
+  if (!Number.isFinite(balance) || balance <= 0) return 0;
+  if (!Number.isFinite(costPerDay) || costPerDay <= 0) return 0;
+  return Math.floor(Math.floor(balance) / costPerDay);
 }

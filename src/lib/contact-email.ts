@@ -12,6 +12,7 @@
  */
 
 import { sendEmail } from "@/lib/email";
+import { escapeEmailHtml, renderEmailLayout } from "@/lib/email-template";
 import { siteConfig } from "@/app/metadata";
 import User from "@/models/User";
 import type { ContactCategory } from "@/models/ContactTicket";
@@ -46,47 +47,17 @@ function baseUrl(): string {
 
 /** Escapes every interpolated value — subject/message are user input. */
 function esc(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
+  return escapeEmailHtml(value);
 }
 
-/** Mail shell matching the existing f0ck.org mail style. */
-function shell(title: string, body: string): string {
-  const year = new Date().getFullYear();
-  return `<!DOCTYPE html>
-<html>
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>${esc(title)}</title>
-<style>
-  body { font-family: 'Geist Mono', monospace, -apple-system, BlinkMacSystemFont, sans-serif; line-height: 1.6; color: #d1d5db; max-width: 640px; margin: 0 auto; padding: 20px; background-color: #030712; }
-  .container { background: #111827; padding: 32px; border-radius: 16px; border: 1px solid #1f2937; }
-  .logo { font-size: 28px; font-weight: 800; background: linear-gradient(135deg, #8B5CF6, #D8B4FE); -webkit-background-clip: text; -webkit-text-fill-color: transparent; margin-bottom: 12px; }
-  .title { color: #f3f4f6; font-size: 20px; font-weight: 700; margin-bottom: 16px; }
-  .kv { margin: 6px 0; font-size: 13px; }
-  .kv span { color: #9ca3af; display: inline-block; min-width: 96px; }
-  .quote { background: #1f2937; border-left: 3px solid #8B5CF6; padding: 12px 14px; border-radius: 8px; margin: 16px 0; color: #e5e7eb; font-size: 13px; white-space: pre-wrap; word-break: break-word; }
-  .ticket { font-family: 'Geist Mono', monospace; font-size: 18px; font-weight: 700; color: #a78bfa; letter-spacing: 1px; }
-  .button { display: inline-block; padding: 12px 28px; background: linear-gradient(135deg, #7c3aed, #db2777); color: #ffffff !important; text-decoration: none; border-radius: 12px; font-weight: 700; margin: 20px 0 8px 0; }
-  .note { color: #9ca3af; font-size: 12px; }
-  .footer { margin-top: 24px; padding-top: 16px; border-top: 1px solid #374151; font-size: 11px; color: #6b7280; text-align: center; }
-  .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; border: 1px solid #374151; background: #1f2937; color: #e5e7eb; }
-</style>
-</head>
-<body>
-<div class="container">
-  <div class="logo">f0ck.org</div>
-  <div class="title">${esc(title)}</div>
-  ${body}
-  <div class="footer"><p>&copy; ${year} f0ck.org — automated message from the contact ticket system.</p></div>
-</div>
-</body>
-</html>`;
+/** Highlighted quoted block used by ticket mails (content pre-escaped). */
+function quoteBlock(text: string): string {
+  return `<div style="margin:14px 0;padding:14px 16px;border-radius:14px;background-color:#18181b;border-left:3px solid #8b5cf6;font-size:13px;line-height:1.65;color:#e4e4e7;white-space:pre-wrap;word-break:break-word;">${esc(text)}</div>`;
+}
+
+/** Monospace ticket-number highlight block. */
+function ticketBlock(ticketNumber: string): string {
+  return `<div style="margin:14px 0;padding:14px 16px;border-radius:14px;background-color:#0c0c10;border:1px solid #27272a;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:18px;font-weight:800;letter-spacing:0.08em;color:#c4b5fd;">${esc(ticketNumber)}</div>`;
 }
 
 export function buildStaffNotificationMail(input: StaffNotificationInput) {
@@ -94,19 +65,22 @@ export function buildStaffNotificationMail(input: StaffNotificationInput) {
   const created = input.createdAt.toISOString().replace("T", " ").slice(0, 19) + " UTC";
   const deepLink = `${baseUrl()}/moderation?tab=contact&ticket=${encodeURIComponent(input.ticketId)}`;
 
-  const html = shell(
-    `New contact ticket ${input.ticketNumber}`,
-    `<p class="note">A new contact ticket was submitted.</p>
-     <div class="kv"><span>Category</span> ${esc(category)}</div>
-     <div class="kv"><span>Priority</span> ${esc(input.priority)}</div>
-     <div class="kv"><span>Received</span> ${esc(created)}</div>
-     <div class="kv"><span>Subject</span> ${esc(input.subject)}</div>
-     <div class="ticket">${esc(input.ticketNumber)}</div>
-     <div class="quote">${esc(previewText(input.message, 200))}</div>
-     <a class="button" href="${esc(deepLink)}">Open in moderation</a>
-     <p class="note">The full message is stored encrypted and only readable after claiming the ticket.<br />
-     Or open it directly: <a href="${esc(deepLink)}" style="color:#a78bfa">${esc(deepLink)}</a></p>`,
-  );
+  const html = renderEmailLayout({
+    title: "New contact ticket",
+    preheader: `New ${category} ticket ${input.ticketNumber} — ${input.subject}`,
+    eyebrow: "Contact moderation queue",
+    intro: "A new contact ticket was submitted and is waiting in the queue.",
+    bodyHtml: `${ticketBlock(input.ticketNumber)}${quoteBlock(previewText(input.message, 200))}`,
+    details: [
+      { label: "Category", value: String(category) },
+      { label: "Priority", value: String(input.priority) },
+      { label: "Received", value: created },
+      { label: "Subject", value: input.subject },
+    ],
+    cta: { label: "Open in moderation", url: deepLink },
+    footnote:
+      "The full message is stored encrypted and only readable after claiming the ticket. Staff recipients are sent individually so addresses stay private.",
+  });
 
   const text = [
     `New contact ticket ${input.ticketNumber}`,
@@ -126,15 +100,16 @@ export function buildStaffNotificationMail(input: StaffNotificationInput) {
 
 export function buildReporterReplyMail(input: ReporterReplyInput) {
   const category = CATEGORY_LABELS[input.category] ?? input.category;
-  const html = shell(
-    `Reply to your ticket ${input.ticketNumber}`,
-    `<p class="note">Hello,</p>
-     <p class="note">${esc(input.staffName)} from the f0ck.org moderation team answered your request (${esc(category)}):</p>
-     <div class="ticket">${esc(input.ticketNumber)}</div>
-     <div class="quote">${esc(input.replyBody)}</div>
-     <p class="note">Use your ticket number together with the reply token you saved at creation to read the full conversation and add information.<br />
-     Status &amp; replies: <a href="${esc(`${baseUrl()}/contact`)}" style="color:#a78bfa">${esc(baseUrl())}/contact</a></p>`,
-  );
+  const html = renderEmailLayout({
+    title: "The team replied to your ticket",
+    preheader: `${input.staffName} answered ticket ${input.ticketNumber}.`,
+    eyebrow: "f0ck Contact",
+    intro: `Hello, ${input.staffName} from the f0ck.org moderation team answered your ${category} request.`,
+    bodyHtml: `${ticketBlock(input.ticketNumber)}${quoteBlock(input.replyBody)}`,
+    cta: { label: "View ticket & reply", url: `${baseUrl()}/contact` },
+    footnote:
+      "Use your ticket number together with the reply token you saved at creation to read the full conversation and add more information.",
+  });
 
   const text = [
     `Reply to your ticket ${input.ticketNumber}`,
@@ -252,13 +227,16 @@ export function buildStaffFollowUpMail(input: {
 }) {
   // Deep link uses the Mongo id — the public ticket number is not a valid id.
   const deepLink = `${baseUrl()}/moderation?tab=contact&ticket=${encodeURIComponent(input.ticketId)}`;
-  const html = shell(
-    `New reply on ${input.ticketNumber}`,
-    `<p class="note">The reporter added information to ticket <strong>${esc(input.ticketNumber)}</strong>${input.moderatorName ? ` (assigned to ${esc(input.moderatorName)})` : ""}.</p>
-     <div class="kv"><span>Subject</span> ${esc(input.subject)}</div>
-     <div class="quote">${esc(previewText(input.replyBody, 300))}</div>
-     <a class="button" href="${esc(deepLink)}">Open in moderation</a>`,
-  );
+  const html = renderEmailLayout({
+    title: "New reply on your ticket",
+    preheader: `The reporter added information to ${input.ticketNumber}.`,
+    eyebrow: "f0ck Contact",
+    intro: `The reporter added information to ticket ${input.ticketNumber}${input.moderatorName ? ` (assigned to ${input.moderatorName})` : ""}.`,
+    bodyHtml: `${ticketBlock(input.ticketNumber)}${quoteBlock(previewText(input.replyBody, 300))}`,
+    details: [{ label: "Subject", value: input.subject }],
+    cta: { label: "Open in moderation", url: deepLink },
+    footerNote: `Automated message from the f0ck.org contact ticket system. © ${new Date().getFullYear()} f0ck.org`,
+  });
   const text = [
     `New reply on ${input.ticketNumber}`,
     `Subject: ${input.subject}`,

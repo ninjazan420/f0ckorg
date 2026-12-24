@@ -7,6 +7,8 @@ interface MoneroPaymentRow {
   id: string;
   plan: "monthly" | "quarterly" | "halfyearly" | "yearly";
   username: string;
+  isGift?: boolean;
+  giftRecipientUsername?: string | null;
   userEmail: string | null;
   usdAmount: number;
   xmrAmount: number;
@@ -97,10 +99,15 @@ export function MoneroPaymentsPanel() {
   }, [filter, load]);
 
   const review = async (paymentId: string, action: "confirm" | "reject") => {
+    const target = rows.find((row) => row.id === paymentId);
+    const giftNote =
+      target?.isGift && target.giftRecipientUsername
+        ? ` This is a GIFT for @${target.giftRecipientUsername} (paid by ${target.username}).`
+        : "";
     const confirmed =
       action === "reject" ||
       window.confirm(
-        "Confirm this Monero payment and activate premium for this user?",
+        `Confirm this Monero payment and activate premium for ${target?.isGift ? "the gift recipient" : "this user"}?${giftNote}`,
       );
     if (!confirmed) return;
 
@@ -196,6 +203,11 @@ export function MoneroPaymentsPanel() {
                       {row.plan} · {PLAN_MONTHS[row.plan]} month
                       {PLAN_MONTHS[row.plan] > 1 ? "s" : ""}
                     </span>
+                    {row.isGift && row.giftRecipientUsername && (
+                      <span className="text-[10px] px-2 py-0.5 rounded-full border border-purple-500/30 bg-purple-500/10 text-purple-700 dark:text-purple-300 font-semibold">
+                        🎁 Gift for @{row.giftRecipientUsername}
+                      </span>
+                    )}
                   </div>
                   {row.userEmail && (
                     <div className="text-[11px] text-gray-500 mt-0.5">{row.userEmail}</div>

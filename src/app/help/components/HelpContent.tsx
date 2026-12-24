@@ -228,43 +228,172 @@ export const helpCategories: Category[] = [
       },
       {
         id: "keyboard-shortcuts",
-        title: "Keyboard shortcuts & gallery navigation",
-        text: "In the lightbox: ArrowLeft / A / W previous post, ArrowRight / D / S next post, Escape closes. On touch devices swipe left or right. Click the image to zoom in and out.",
-        keywords: ["keyboard", "shortcuts", "wasd", "arrow", "keys", "escape", "swipe", "lightbox", "gallery", "navigation", "zoom", "tastatur"],
+        title: "Keyboard shortcuts & controls",
+        text: "Lightbox and post navigation: ArrowLeft / A / W previous post, ArrowRight / D / S next post, Escape closes the lightbox. Comments: Ctrl/Cmd+Enter posts. @mentions: ArrowUp/ArrowDown choose, Enter or Tab inserts, Escape dismisses. Direct messages: Enter sends, Shift+Enter adds a line. Upload tags: ArrowUp/ArrowDown navigate, Enter/comma/space adds a tag, Escape closes suggestions. Tab cycles focus inside dialogs; swipe left/right on touch.",
+        keywords: ["keyboard", "shortcuts", "controls", "wasd", "arrow", "keys", "escape", "swipe", "lightbox", "gallery", "navigation", "zoom", "mention", "autofill", "autocomplete", "tastatur", "ctrl", "enter", "shift", "tab"],
+        body: (
+          <div className="space-y-4">
+            <div>
+              <p className="mb-1.5 font-semibold text-zinc-800 dark:text-zinc-100">
+                Gallery, lightbox &amp; post navigation
+              </p>
+              <ul className="space-y-1.5">
+                <li className="flex flex-wrap items-center gap-1.5">
+                  <Kbd>←</Kbd>
+                  <Kbd>A</Kbd>
+                  <Kbd>W</Kbd>
+                  <span>previous post</span>
+                </li>
+                <li className="flex flex-wrap items-center gap-1.5">
+                  <Kbd>→</Kbd>
+                  <Kbd>D</Kbd>
+                  <Kbd>S</Kbd>
+                  <span>next post</span>
+                </li>
+                <li className="flex flex-wrap items-center gap-1.5">
+                  <Kbd>Esc</Kbd>
+                  <span>close the lightbox or any dialog</span>
+                </li>
+                <li className="flex flex-wrap items-center gap-1.5">
+                  <Kbd>Tab</Kbd>
+                  <span>cycles focus inside the open lightbox</span>
+                </li>
+              </ul>
+              <p className="mt-2">
+                On touch devices, <strong>swipe left or right</strong> to move
+                between posts. Click or tap the image once to{" "}
+                <strong>zoom in</strong> and again to zoom back out; clicking the
+                dark backdrop also closes the gallery. The arrow/WASD shortcuts
+                work in every lightbox, including pool galleries, and on the
+                post page while you are not typing in a field.
+              </p>
+            </div>
+            <div>
+              <p className="mb-1.5 font-semibold text-zinc-800 dark:text-zinc-100">
+                Comments &amp; @mentions
+              </p>
+              <ul className="space-y-1.5">
+                <li className="flex flex-wrap items-center gap-1.5">
+                  <Kbd>Ctrl</Kbd>/<Kbd>⌘</Kbd> + <Kbd>Enter</Kbd>
+                  <span>post the comment</span>
+                </li>
+                <li className="flex flex-wrap items-center gap-1.5">
+                  <Kbd>@</Kbd> + username
+                  <span>opens the mention autofill list</span>
+                </li>
+                <li className="flex flex-wrap items-center gap-1.5">
+                  <Kbd>↑</Kbd>
+                  <Kbd>↓</Kbd>
+                  <span>move through mention suggestions</span>
+                </li>
+                <li className="flex flex-wrap items-center gap-1.5">
+                  <Kbd>Enter</Kbd>/<Kbd>Tab</Kbd>
+                  <span>insert the highlighted mention</span>
+                </li>
+                <li className="flex flex-wrap items-center gap-1.5">
+                  <Kbd>Esc</Kbd>
+                  <span>dismiss the mention suggestions</span>
+                </li>
+              </ul>
+              <p className="mt-2">
+                Mention suggestions come from the same public user search and
+                can also be picked with a click. Posted mentions become{" "}
+                <strong>highlighted @username links</strong> to the profile, so
+                the mentioned user is notified.
+              </p>
+            </div>
+            <div>
+              <p className="mb-1.5 font-semibold text-zinc-800 dark:text-zinc-100">
+                Messages &amp; uploads
+              </p>
+              <ul className="space-y-1.5">
+                <li className="flex flex-wrap items-center gap-1.5">
+                  <Kbd>Enter</Kbd>
+                  <span>send a direct message</span>
+                </li>
+                <li className="flex flex-wrap items-center gap-1.5">
+                  <Kbd>Shift</Kbd> + <Kbd>Enter</Kbd>
+                  <span>add a new line in a direct message</span>
+                </li>
+                <li className="flex flex-wrap items-center gap-1.5">
+                  <Kbd>↑</Kbd>
+                  <Kbd>↓</Kbd>
+                  <span>pick a user in the new-conversation box</span>
+                </li>
+                <li className="flex flex-wrap items-center gap-1.5">
+                  <Kbd>Enter</Kbd>
+                  <span>submit the new conversation</span>
+                </li>
+                <li className="flex flex-wrap items-center gap-1.5">
+                  <Kbd>Enter</Kbd> / <Kbd>,</Kbd> / <Kbd>Space</Kbd>
+                  <span>add a tag in the upload tag field</span>
+                </li>
+                <li className="flex flex-wrap items-center gap-1.5">
+                  <Kbd>↑</Kbd>
+                  <Kbd>↓</Kbd>
+                  <span>navigate tag autocomplete</span>
+                </li>
+                <li className="flex flex-wrap items-center gap-1.5">
+                  <Kbd>Esc</Kbd>
+                  <span>close tag suggestions or dismiss a dialog</span>
+                </li>
+              </ul>
+              <p className="mt-2">
+                Pasting comma- or space-separated text into the tag field adds
+                all tags at once. The same Escape/Tab behaviour applies to
+                report dialogs, emoji/GIF pickers and account confirmation
+                dialogs.
+              </p>
+            </div>
+          </div>
+        ),
+      },
+      {
+        id: "comments-mentions",
+        title: "Comment @mentions, autofill & formatting",
+        text: "Type @ in a comment to search users with autofill: ArrowUp/ArrowDown navigate, Enter/Tab or click inserts @username, Escape closes. Mentions render as highlighted profile links and notify the user. Formatting: **bold**, *italic*, __underline__, ~~strikethrough~~; Ctrl/Cmd+Enter posts the comment.",
+        keywords: ["comment", "mentions", "mention", "autofill", "autocomplete", "highlight", "username", "formatting", "bold", "italic", "underline", "strikethrough", "notify", "kommentar", "markieren"],
         body: (
           <div className="space-y-3">
             <p>
-              The lightbox (click any post image) works fully from the
-              keyboard:
+              Comment composers (top-level comments and replies) feature{" "}
+              <strong>@mention autofill</strong>. Start typing{" "}
+              <code className="rounded bg-zinc-100 px-1.5 py-0.5 font-mono text-xs dark:bg-zinc-800">
+                @
+              </code>{" "}
+              followed by part of a username or display name and a suggestion
+              list appears from the public user search. Use{" "}
+              <Kbd>↑</Kbd>/<Kbd>↓</Kbd> to move, then{" "}
+              <Kbd>Enter</Kbd>, <Kbd>Tab</Kbd> or a click to insert the full
+              @username; <Kbd>Esc</Kbd> dismisses the list so you can keep
+              typing a literal @.
             </p>
-            <ul className="space-y-1.5">
-              <li className="flex flex-wrap items-center gap-1.5">
-                <Kbd>←</Kbd>
-                <Kbd>A</Kbd>
-                <Kbd>W</Kbd>
-                <span>previous post</span>
-              </li>
-              <li className="flex flex-wrap items-center gap-1.5">
-                <Kbd>→</Kbd>
-                <Kbd>D</Kbd>
-                <Kbd>S</Kbd>
-                <span>next post</span>
-              </li>
-              <li className="flex flex-wrap items-center gap-1.5">
-                <Kbd>Esc</Kbd>
-                <span>close the lightbox</span>
-              </li>
-            </ul>
             <p>
-              On touch devices, <strong>swipe left or right</strong> to move
-              between posts. Click (or tap) the image to{" "}
-              <strong>zoom in</strong> and again to zoom back out; clicking the
-              dark backdrop also closes the gallery.
+              Posted mentions are rendered as{" "}
+              <strong>highlighted @username links</strong> pointing to the
+              user&apos;s profile, and the mentioned account receives an in-app
+              notification (plus push if enabled). Mentions only work for
+              existing usernames and are capped to keep spam out of comments.
             </p>
-            <p className="text-xs text-zinc-500 dark:text-zinc-400">
-              W/S are simply aliases for the same previous/next navigation as
-              A/D and the arrow keys. The shortcuts work in every lightbox,
-              including pool galleries and the post page.
+            <p>
+              Comments support light formatting:{" "}
+              <code className="rounded bg-zinc-100 px-1.5 py-0.5 font-mono text-xs dark:bg-zinc-800">
+                **bold**
+              </code>
+              ,{" "}
+              <code className="rounded bg-zinc-100 px-1.5 py-0.5 font-mono text-xs dark:bg-zinc-800">
+                *italic*
+              </code>
+              ,{" "}
+              <code className="rounded bg-zinc-100 py-0.5 font-mono text-xs dark:bg-zinc-800 px-1.5">
+                __underline__
+              </code>{" "}
+              and{" "}
+              <code className="rounded bg-zinc-100 px-1.5 py-0.5 font-mono text-xs dark:bg-zinc-800">
+                ~~strikethrough~~
+              </code>
+              , with line breaks preserved. Press{" "}
+              <Kbd>Ctrl</Kbd>/<Kbd>⌘</Kbd> + <Kbd>Enter</Kbd> to post.
             </p>
           </div>
         ),
@@ -342,6 +471,37 @@ export const helpCategories: Category[] = [
         ),
       },
       {
+        id: "notifications",
+        title: "Notifications & email updates",
+        text: "In-app notifications and browser push for comments, replies, mentions, likes, favorites, followers, direct messages, tag updates and Premium gifts. Per-type opt-outs live in Settings and /notifications. Premium gift events also send emails when an address is on file — to both giver and recipient.",
+        keywords: ["notifications", "push", "email", "settings", "premium", "gift", "mentions", "followers", "tag updates", "benachrichtigungen"],
+        body: (
+          <div className="space-y-2">
+            <p>
+              The bell in the header collects in-app notifications, and browser
+              push can be enabled per device from Settings or the bell prompt.
+              Notification types cover comments, replies, mentions, likes,
+              favorites, new followers, direct messages, tag updates and{" "}
+              <strong>Premium gifts</strong>.
+            </p>
+            <p>
+              Every type has a toggle in{" "}
+              <Link href="/settings" className="text-purple-600 hover:underline dark:text-purple-300">
+                Settings
+              </Link>{" "}
+              and on the{" "}
+              <Link href="/notifications" className="text-purple-600 hover:underline dark:text-purple-300">
+                notifications page
+              </Link>
+              ; the server enforces the opt-out before creating notifications or
+              sending push. Premium gift confirmations are also sent by email to
+              the recipient and sender whenever the account has an email
+              address on file.
+            </p>
+          </div>
+        ),
+      },
+      {
         id: "rules-terms",
         title: "Rules & terms",
         text: "Short version: nothing illegal, no CSAM, no doxing, no spam. The full rules are on the rules page, legal details in the terms.",
@@ -372,7 +532,7 @@ export const helpCategories: Category[] = [
       {
         id: "premium-features",
         title: "What does Premium offer?",
-        text: "Premium is optional and never required for content levels. It unlocks bigger uploads, custom styling, an ad-free experience and unlimited pools - payable by card or Monero.",
+        text: "Premium is optional and never required for content levels. It unlocks bigger uploads, custom styling, an ad-free experience and unlimited pools - payable by card or Monero and can be gifted: spend points on 1, 7 or 30 days by username or one-time link, or buy a plan for another user from their profile.",
         keywords: ["premium", "abo", "styling", "ads", "pools", "monero", "stripe", "upload"],
         body: (
           <div className="space-y-3">
@@ -395,6 +555,13 @@ export const helpCategories: Category[] = [
                 premium page
               </Link>
               . Premium is optional and never required for content levels.
+              Prefer to share it? Gift Premium with points (by username or
+              one-time link) or buy a plan for another user from their profile
+              — see{" "}
+              <Link href="/help#premium-points-gifting" className="text-purple-600 hover:underline dark:text-purple-300">
+                points &amp; gifting
+              </Link>
+              .
             </p>
           </div>
         ),
@@ -411,6 +578,73 @@ export const helpCategories: Category[] = [
             unlimited conversations and attachments up to 50MB - 10MB for free
             accounts.
           </p>
+        ),
+      },
+      {
+        id: "premium-points-gifting",
+        title: "Premium points, calculator & gifting",
+        text: "Earn points from uploads (+15), comments (+2), likes/favorites given or received (+1, favorites received +2); dislikes never earn, max 100 points/day. 250 points = 1 Premium day; redeem or gift 1, 7 or 30 days. Points calculator shows remaining points after redeeming or gifting and how many days your balance affords. Gift by username (with autofill) or create a one-time gift link: points are deducted immediately at creation, valid until redeemed once, unredeemed links are not refunded. Logged-out visitors are invited to create a free account and return to the link. You can also buy a plan for another user on their profile via card or Monero. Both sides get in-app notifications and emails when an address is on file.",
+        keywords: ["points", "premium points", "calculator", "gift", "gift premium", "gifting", "gift link", "redeem", "redeem points", "username", "recipient", "verschenken", "punkte", "rechner", "monero", "stripe", "paid gift", "notifications"],
+        body: (
+          <div className="space-y-3">
+            <p>
+              Premium points grow with real activity: uploads give{" "}
+              <strong>+15</strong>, comments <strong>+2</strong>, likes and
+              favorites you give or receive give <strong>+1</strong> each
+              (favorites you receive give <strong>+2</strong>). Dislikes never
+              earn points, self-likes pay nothing, and at most{" "}
+              <strong>100 points per day</strong> are credited.{" "}
+              <strong>250 points = 1 Premium day</strong>.
+            </p>
+            <p>
+              On your{" "}
+              <Link
+                href="/account#section-premium-points"
+                className="text-purple-600 hover:underline dark:text-purple-300"
+              >
+                account page
+              </Link>{" "}
+              the points card has a live{" "}
+              <strong>points calculator</strong>: choose 1, 7 or 30 days and
+              Redeem or Gift to see the cost, the remaining points after the
+              action (or how many points you are short) and the maximum number
+              of Premium days your balance can afford.
+            </p>
+            <p>
+              <strong>Gift Premium with points:</strong> press{" "}
+              <em>Gift Premium</em> in the points card, or open another
+              user&apos;s profile while signed in. Choose{" "}
+              <em>Send to username</em> (with autofill search) or{" "}
+              <em>Create gift link</em>. For username gifts the recipient gets
+              the Premium days immediately and both sides receive a
+              confirmation (in-app, plus email if an address is set). For gift
+              links the points are deducted right away; the single-use link
+              stays valid until one signed-in account redeems it, and is{" "}
+              <strong>not refunded</strong> if it is never redeemed. Logged-out
+              visitors opening a link are invited to create a free account and
+              sent straight back to redeem it. Your own link cannot be redeemed
+              by you — use normal redemption for that.
+            </p>
+            <p>
+              <strong>Buy Premium as a gift:</strong> on another user&apos;s
+              profile, choose <em>Gift Premium → Buy for them</em> to pay by
+              card (Stripe) or Monero (XMR) for a full plan. The term is
+              credited to the recipient&apos;s account (extending any active
+              period, never shortening it), not to the payer&apos;s account.
+              Monero gift tickets are confirmed by an admin like regular Monero
+              payments. Gifts to banned accounts or to yourself are rejected.
+            </p>
+            <p className="text-xs text-zinc-500 dark:text-zinc-400">
+              See the{" "}
+              <Link
+                href="/premium#gift"
+                className="text-purple-600 hover:underline dark:text-purple-300"
+              >
+                Premium page
+              </Link>{" "}
+              and the Premium FAQ for a quick overview of all gifting options.
+            </p>
+          </div>
         ),
       },
     ],
@@ -565,7 +799,7 @@ const helpSections: HelpSection[] = [
     intro: "Accounts, what works without signing in, shortcuts and the ground rules.",
     icon: Rocket,
     accent: "purple",
-    topicIds: ["account-needed", "keyboard-shortcuts", "rules-terms"],
+    topicIds: ["account-needed", "keyboard-shortcuts", "comments-mentions", "rules-terms"],
   },
   {
     id: "uploading",
@@ -589,7 +823,7 @@ const helpSections: HelpSection[] = [
     intro: "What Premium unlocks, what it never gates, and the message limits.",
     icon: Crown,
     accent: "orange",
-    topicIds: ["premium-features", "message-limits"],
+    topicIds: ["premium-features", "premium-points-gifting", "message-limits"],
   },
   {
     id: "account-privacy",
@@ -597,7 +831,7 @@ const helpSections: HelpSection[] = [
     intro: "Password reset, what we store and how messages are encrypted.",
     icon: Lock,
     accent: "purple",
-    topicIds: ["password", "messages-encryption", "what-we-store", "terms-privacy"],
+    topicIds: ["password", "notifications", "messages-encryption", "what-we-store", "terms-privacy"],
   },
   {
     id: "moderation",

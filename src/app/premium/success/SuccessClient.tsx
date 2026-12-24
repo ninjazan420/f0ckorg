@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { Footer } from "@/components/Footer";
 import { RandomLogo } from "@/components/RandomLogo";
 import Link from 'next/link';
-import { Loader2, CheckCircle, Clock, LogIn } from 'lucide-react';
+import { Loader2, CheckCircle, Clock, LogIn, Gift } from 'lucide-react';
 
 /** How often / for how long the page asks whether premium is really active. */
 const POLL_INTERVAL_MS = 1500;
@@ -17,16 +17,27 @@ const POLL_TIMEOUT_MS = 15000;
  * `pending`     - the payment provider has not (yet) activated the account
  * `unauthenticated` - no session, so the status cannot be read
  */
-type ActivationState = 'checking' | 'active' | 'pending' | 'unauthenticated';
+type ActivationState = 'checking' | 'active' | 'pending' | 'unauthenticated' | 'gift';
 
 export default function SuccessClient() {
-  const [state, setState] = useState<ActivationState>('checking');
-  const [attempt, setAttempt] = useState(0);
   const router = useRouter();
   const searchParams = useSearchParams();
   const sessionId = searchParams.get('session_id');
+  const isGift = searchParams.get('gift') === '1';
+  const giftRecipient = searchParams.get('recipient');
+
+  const [state, setState] = useState<ActivationState>(() =>
+    isGift && giftRecipient ? 'gift' : 'checking',
+  );
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
+    // Paid Premium gift return page: the webhook credits the recipient's
+    // account, not this one, so there is no own-account polling to do.
+    if (isGift && giftRecipient) {
+      setState('gift');
+      return;
+    }
     // Without a session id there is nothing to show - back to the premium page.
     if (!sessionId) {
       router.push('/premium');
@@ -71,7 +82,7 @@ export default function SuccessClient() {
       cancelled = true;
       if (timer) clearTimeout(timer);
     };
-  }, [sessionId, router, attempt]);
+  }, [sessionId, router, attempt, isGift, giftRecipient]);
 
   const retry = () => {
     setState('checking');
@@ -79,7 +90,9 @@ export default function SuccessClient() {
   };
 
   const heading =
-    state === 'active'
+    state === 'gift'
+      ? 'Gift sent! 🎁'
+      : state === 'active'
       ? 'Premium Activated! 💎'
       : state === 'pending'
         ? 'Activation still processing'
@@ -111,6 +124,9 @@ export default function SuccessClient() {
             )}
             {state === 'unauthenticated' && (
               <LogIn className="w-16 h-16 text-purple-600" />
+            )}
+            {state === 'gift' && (
+              <Gift className="w-16 h-16 text-purple-600" />
             )}
           </div>
 
@@ -160,6 +176,36 @@ export default function SuccessClient() {
                   >
                     Check again
                   </button>
+                  <div>
+                    <Link
+                      href="/account"
+                      className="inline-block px-6 py-3 text-purple-600 hover:text-purple-700 font-medium"
+                    >
+                      Go to your account
+                    </Link>
+                  </div>
+                </div>
+              </>
+            )}
+
+            {state === 'gift' && (
+              <>
+                <p className="text-lg text-gray-600 dark:text-gray-400 mb-6">
+                  Payment received! Your Premium gift for{' '}
+                  <strong>@{giftRecipient}</strong> is being activated on their
+                  account. They will be notified in-app and by email if they
+                  have an address on file — you will also receive a receipt
+                  email.
+                </p>
+                <div className="space-y-4">
+                  {giftRecipient && (
+                    <Link
+                      href={`/user/${encodeURIComponent(giftRecipient)}`}
+                      className="inline-block px-6 py-3 rounded-lg bg-purple-600 hover:bg-purple-700 text-white font-medium transition-all"
+                    >
+                      View @{giftRecipient}&apos;s profile
+                    </Link>
+                  )}
                   <div>
                     <Link
                       href="/account"

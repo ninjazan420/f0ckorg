@@ -18,6 +18,7 @@ import { UserModerationPanel } from "@/components/UserModerationPanel";
 import { UserModerationTools } from "@/app/user/components/UserModerationTools";
 import { FollowButton } from "@/components/FollowButton";
 import { MessageButton } from "@/components/MessageButton";
+import { GiftPremiumButton } from "@/components/GiftPremiumModal";
 import { RoleBadge } from "@/components/RoleBadge";
 import {
   InitialPostsGrid,
@@ -748,6 +749,13 @@ export function UserProfile({
                 <div className="flex flex-wrap items-center gap-2">
                   <FollowButton username={userData.username} />
                   <MessageButton username={userData.username} />
+                  {session?.user && (
+                    <GiftPremiumButton
+                      presetRecipient={userData.username}
+                      label="Gift Premium"
+                      className="inline-flex items-center justify-center gap-1.5 min-w-[120px] px-4 py-1.5 rounded-full text-sm font-medium bg-gradient-to-r from-purple-600 to-pink-600 text-white hover:from-purple-500 hover:to-pink-500 transition-colors"
+                    />
+                  )}
                   {/* Public aggregate stats — anonymous visitors get the same
                       public scope, so the link is not session-gated. */}
                   <Link

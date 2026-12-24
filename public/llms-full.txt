@@ -82,7 +82,7 @@ Every post has exactly one rating:
 ### Premium and points
 - Plans are billed via Stripe (card) or Monero (XMR, manual confirmation). Cancellation keeps benefits until period end; Monero is time-boxed by the paid amount.
 - Premium points are earned slowly: upload +15, comment +2, like given +1, favorite given +1, like received +1, favorite received +2. Dislikes earn nothing. Per-action daily caps and a 100-points-per-day global cap apply; self-actions pay nothing; re-liking after unliking cannot re-earn.
-- 250 points buy one Premium day; 1, 7 or 30 days can be redeemed from the account page. Balances and transactions are visible at `GET /api/user/premium-points`.
+- 250 points buy one Premium day; 1, 7 or 30 days can be redeemed from the account page or gifted to another user by username or via a one-time gift link (`POST /api/user/premium-points/gift`). Gift-link points are deducted at creation, links are single-use and non-refundable; `POST /api/premium/gift/[token]/redeem` redeems for the signed-in account. Balances and transactions are visible at `GET /api/user/premium-points`. Paid Premium gifts can also be bought for another user from their profile via Stripe or Monero (`giftTo` on checkout/Monero payment creation).
 
 ### Moderation
 - Staff moderation (moderator/admin roles) with hierarchy rules (a moderator cannot act on admins/other moderators or themselves).
@@ -101,7 +101,7 @@ Base: `https://f0ck.org`. Full reference: https://f0ck.org/api/docs — `GET /ap
 - Users: `GET /api/users`, `GET /api/users/{username}`, activity, follow (`GET/POST/DELETE`), visits (`GET` public last-8, `POST` signed-in recording).
 - Reactions: `GET/POST /api/reactions` (anonymous, identity-hashed).
 - Uploads: `POST /api/upload`, `GET /api/download-temp-image` (Premium URL import), chunk endpoints.
-- Account: `GET/PUT /api/user`, avatar/profile-header/profile-theme endpoints, `GET /api/user/premium`, `GET/POST /api/user/premium-points` (redeem with `{days}`), API keys.
+- Account: `GET/PUT /api/user`, avatar/profile-header/profile-theme endpoints, `GET /api/user/premium`, `GET/POST /api/user/premium-points` (redeem with `{days}`), `POST /api/user/premium-points/gift` (gift by username or one-time link), `POST /api/premium/gift/[token]/redeem`, API keys.
 - System: `GET /api/stats`, `GET /api/public/status`, pools/blog/contact endpoints, and staff-only `/api/moderation/*` + `/api/admin/*`.
 
 ## 6. Feeds, sitemaps and crawling

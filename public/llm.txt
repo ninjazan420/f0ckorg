@@ -48,7 +48,7 @@ URL patterns:
 
 Premium (plans via Stripe or Monero) includes: automatic tags on upload, a profile banner (static or animated GIF, with overlay/blur/position controls, shown on the profile, on user cards and under posts unless hidden), larger GIF uploads and original-quality video, unlimited pools and tag favourites, private pools, tag categories, unlimited direct messages, API keys, no ads, and invisible browsing (profile visits are recorded internally but never shown publicly).
 
-Premium points: uploads, comments, likes and favorites slowly earn points (dislikes never earn points; daily caps apply). 250 points buy one Premium day, redeemable for 1, 7 or 30 days from the account page. The rules are documented in the Premium FAQ.
+Premium points: uploads, comments, likes and favorites slowly earn points (dislikes never earn points; daily caps apply). 250 points buy one Premium day, redeemable for 1, 7 or 30 days from the account page — or gift those days to another user by username or as a one-time gift link. Paid Premium gifts can be bought for another user from their profile (card or Monero). The rules are documented in the Premium FAQ and Help.
 
 - [Premium plans and FAQ](https://f0ck.org/premium)
 
@@ -61,7 +61,7 @@ Premium points: uploads, comments, likes and favorites slowly earn points (disli
 - Uploads via API: `POST /api/upload` (file or Premium URL import), `POST /api/upload/chunk` + `POST /api/upload/assemble-chunks` for chunked files.
 - Reactions: `GET/POST /api/reactions` (anonymous, one per kind per visitor).
 - Profile visitors: `GET /api/users/<username>/visits` (public list, max 8), `POST /api/users/<username>/visits` (signed-in recording).
-- Premium points: `GET /api/user/premium-points`, `POST /api/user/premium-points` with `{days: 1|7|30}` to redeem.
+- Premium points: `GET /api/user/premium-points`, `POST /api/user/premium-points` with `{days: 1|7|30}` to redeem, `POST /api/user/premium-points/gift` with `{mode: "username"|"link", days: 1|7|30, recipient?}` to gift, `POST /api/premium/gift/[token]/redeem` to redeem a gift link.
 
 ## Feeds and sitemaps
 

@@ -19,6 +19,10 @@ export interface IMoneroPayment extends mongoose.Document {
   /** Denormalised so the admin list needs no join and stays fast. */
   username: string;
   plan: MoneroPlanId;
+  /** True when this ticket buys Premium for another account (paid gift). */
+  isGift?: boolean;
+  giftRecipientId?: mongoose.Types.ObjectId | null;
+  giftRecipientUsername?: string | null;
   usdAmount: number;
   xmrAmount: number;
   rateUsdPerXmr: number | null;
@@ -71,6 +75,17 @@ const moneroPaymentSchema = new mongoose.Schema<IMoneroPayment>(
       type: String,
       enum: ["monthly", "quarterly", "halfyearly", "yearly"],
       required: true,
+    },
+    isGift: { type: Boolean, default: false },
+    giftRecipientId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      default: null,
+    },
+    giftRecipientUsername: {
+      type: String,
+      default: null,
+      maxlength: 50,
     },
     usdAmount: {
       type: Number,

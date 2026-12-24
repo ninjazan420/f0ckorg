@@ -1,9 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth/next';
 import { authOptions } from '@/lib/auth';
-import { getStripe, PREMIUM_PLANS, isStripeDemoMode } from '@/lib/stripe';
+import { getStripe, PREMIUM_PLANS, isStripeDemoMode, expectedAmountCents } from '@/lib/stripe';
 import dbConnect from '@/lib/db/mongodb';
 import User from '@/models/User';
+import { recordPaidPremiumGift } from '@/lib/premium-gift-server';
+import { paidPlanLabel } from '@/lib/premium-gifts';
+
+function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
 
 export async function POST(req: NextRequest) {
   try {
@@ -53,6 +59,10 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'User not found' }, { status: 404 });
     }
 
+    // Optional paid gift: buy a Premium plan for another user's account.
+    const giftTo =
+      typeof body?.giftTo === "string" ? body.giftTo.trim().slice(0, 50) : "";
+
     // Banned accounts must not start (or complete) a purchase: paying does not
     // lift a ban, so refuse up front instead of taking money we will not honour.
     if (user.role === 'banned') {
@@ -62,17 +72,51 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    let giftRecipient: { _id: any; username: string; role?: string } | null = null;
+    if (giftTo) {
+      const recipient = await User.findOne({
+        username: new RegExp(`^${escapeRegex(giftTo)}$`, "i"),
+      })
+        .select("_id username role")
+        .lean();
+      if (!recipient) {
+        return NextResponse.json(
+          { error: "Recipient account not found" },
+          { status: 404 },
+        );
+      }
+      if (String(recipient._id) === String(user._id)) {
+        return NextResponse.json(
+          { error: "You cannot gift Premium to yourself — use the regular plans." },
+          { status: 400 },
+        );
+      }
+      if (recipient.role === "banned") {
+        return NextResponse.json(
+          { error: "That account cannot receive Premium gifts" },
+          { status: 403 },
+        );
+      }
+      giftRecipient = recipient as unknown as { _id: any; username: string; role?: string };
+    }
+
     // Prüfen, ob der Benutzer bereits ein aktives Premium-Abonnement hat
-    if (user.premium?.isActive && user.premium?.subscriptionId) {
+    // (a paid gift does not conflict with the giver's own subscription).
+    if (
+      !giftRecipient &&
+      user.premium?.isActive &&
+      user.premium?.subscriptionId
+    ) {
       return NextResponse.json(
         { error: 'User already has an active premium subscription' },
         { status: 400 }
       );
     }
 
-    // Ohne konfigurierte Preis-ID kann keine Session erstellt werden.
+    // Ohne konfigurierte Preis-ID kann keine Session erstellt werden
+    // (gift checkouts use a one-time price_data line item instead).
     const priceId = PREMIUM_PLANS[plan as keyof typeof PREMIUM_PLANS]?.id;
-    if (!isDemo && !priceId) {
+    if (!isDemo && !giftRecipient && !priceId) {
       console.error(
         `[stripe] no price id configured for plan "${plan}" (STRIPE_${plan.toUpperCase()}_PLAN_ID); cannot create checkout session`,
       );
@@ -88,7 +132,36 @@ export async function POST(req: NextRequest) {
     if (isDemo) {
       // In production we already returned 503 above, so this branch only
       // runs in development/test environments.
-      console.log(`[DEMO] Simulating checkout for user ${user.id}, plan: ${plan}`);
+      console.log(`[DEMO] Simulating checkout for user ${user.id}, plan: ${plan}${giftRecipient ? `, gift for ${giftRecipient.username}` : ""}`);
+
+      if (giftRecipient) {
+        const amount = expectedAmountCents(plan);
+        const paymentRef = `demo_gift_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+        const giftResult = await recordPaidPremiumGift({
+          source: "stripe",
+          giverId: user.id,
+          recipientId: String(giftRecipient._id),
+          plan,
+          paymentRef,
+          amountUsd: amount !== null ? amount / 100 : null,
+          currency: "eur",
+        });
+        if (!giftResult.ok) {
+          return NextResponse.json(
+            { error: "Could not activate the gift for this recipient" },
+            { status: 400 },
+          );
+        }
+        return NextResponse.json({
+          sessionId: paymentRef,
+          url: `${publicUrl}/premium/success?gift=1&recipient=${encodeURIComponent(giftRecipient.username)}&session_id=${paymentRef}`,
+          demo: true,
+          gift: true,
+          recipient: giftRecipient.username,
+        });
+      }
+
+      // Simuliere Premium-Aktivierung direkt
 
 
       // Simuliere Premium-Aktivierung direkt
@@ -128,6 +201,57 @@ export async function POST(req: NextRequest) {
         sessionId: `demo_${Date.now()}`,
         url: successUrl,
         demo: true
+      });
+    }
+
+    // Paid gift: one-time payment session that credits the recipient on webhook.
+    if (giftRecipient) {
+      const amount = expectedAmountCents(plan);
+      if (amount === null) {
+        return NextResponse.json(
+          { error: "This plan is not available right now" },
+          { status: 503 },
+        );
+      }
+      const giftSession = await stripe.checkout.sessions.create({
+        mode: "payment",
+        client_reference_id: user.id,
+        ...(user.email ? { customer_email: user.email } : {}),
+        line_items: [
+          {
+            price_data: {
+              currency: "eur",
+              unit_amount: amount,
+              product_data: {
+                name: `f0ck.org Premium Gift — ${paidPlanLabel(plan)}`,
+              },
+            },
+            quantity: 1,
+          },
+        ],
+        metadata: {
+          userId: user.id,
+          plan,
+          giftType: "premium-gift",
+          recipientId: String(giftRecipient._id),
+          giftTo: giftRecipient.username,
+        },
+        payment_intent_data: {
+          metadata: {
+            userId: user.id,
+            plan,
+            giftType: "premium-gift",
+            recipientId: String(giftRecipient._id),
+          },
+        },
+        success_url: `${publicUrl}/premium/success?gift=1&recipient=${encodeURIComponent(giftRecipient.username)}&session_id={CHECKOUT_SESSION_ID}`,
+        cancel_url: `${publicUrl}/user/${encodeURIComponent(giftRecipient.username)}`,
+      });
+      return NextResponse.json({
+        sessionId: giftSession.id,
+        url: giftSession.url,
+        gift: true,
+        recipient: giftRecipient.username,
       });
     }
 

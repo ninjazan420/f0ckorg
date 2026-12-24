@@ -18,6 +18,7 @@ export const NOTIFICATION_SETTING_KEYS = [
   "newFollowers",
   "dms",
   "tagUpdates",
+  "premiumGifts",
 ] as const;
 
 export type NotificationSettingKey = (typeof NOTIFICATION_SETTING_KEYS)[number];
@@ -31,6 +32,7 @@ export type NotificationType =
   | "follow"
   | "dm"
   | "tagUpdate"
+  | "premiumGift"
   | "system";
 
 export type NotificationSettings = Record<NotificationSettingKey, boolean>;
@@ -45,6 +47,7 @@ export const DEFAULT_NOTIFICATION_SETTINGS: NotificationSettings = {
   newFollowers: true,
   dms: true,
   tagUpdates: true,
+  premiumGifts: true,
 };
 
 const TYPE_TO_KEY: Record<NotificationType, NotificationSettingKey> = {
@@ -56,6 +59,7 @@ const TYPE_TO_KEY: Record<NotificationType, NotificationSettingKey> = {
   follow: "newFollowers",
   dm: "dms",
   tagUpdate: "tagUpdates",
+  premiumGift: "premiumGifts",
   system: "system",
 };
 
