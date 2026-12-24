@@ -9,6 +9,7 @@ import { rateLimitLegacy } from "@/lib/rateLimit";
 import { revalidatePath } from "next/cache";
 import { generateAdToken } from "@/lib/ad-token";
 import { viewerHidesAds } from "@/lib/premium-limits";
+import { isEffectivePremium } from "@/lib/premium-entitlement";
 import { toPublicAuthor } from "@/lib/public-post";
 import { parseShuffleSeed } from "@/lib/shuffle";
 import { reorderByShuffleOrder, shuffleIdSlice } from "@/lib/shuffle-page";
@@ -255,11 +256,10 @@ export async function GET(req: Request) {
     if (session?.user?.id) {
       try {
         const viewer = await User.findById(session.user.id)
-          .select("role premium.hideAds")
+          .select("role isPremium premium")
           .lean();
-        const viewerRole = (viewer?.role as string) || session.user.role;
         hideAdsForViewer = viewerHidesAds(
-          viewerRole,
+          isEffectivePremium(viewer as any),
           (viewer?.premium as { hideAds?: boolean } | undefined)?.hideAds,
         );
       } catch {

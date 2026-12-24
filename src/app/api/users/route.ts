@@ -6,7 +6,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { rateLimitLegacy } from "@/lib/rateLimit";
 import { followCountExpression } from "@/lib/follow";
-import { toPublicHeader } from "@/lib/public-post";
+import { effectivePremium, toPublicHeader } from "@/lib/public-post";
 
 interface UserQuery {
   $and?: Array<Record<string, unknown>>; // Statt any einen spezifischeren Typ verwenden
@@ -194,7 +194,8 @@ export async function GET(request: Request) {
             createdAt: 1,
             lastSeen: 1,
             role: 1,
-            premium: { $or: [{ $eq: ["$role", "premium"] }, { $eq: ["$role", "admin"] }, { $eq: ["$role", "moderator"] }] },
+            premiumIsActive: "$premium.isActive",
+            premiumEndDate: "$premium.endDate",
             nicknameStyle: "$premium.nicknameStyle",
             avatarFrame: "$premium.avatarFrame",
             font: "$premium.font",
@@ -247,8 +248,16 @@ export async function GET(request: Request) {
         !!session?.user?.role &&
         ["admin", "moderator"].includes(session.user.role);
       const restricted = !!privacy.isProfilePrivate && !isOwn && !isMod;
+      const isPremium = effectivePremium(user.role, {
+        isActive: user.premiumIsActive,
+        endDate: user.premiumEndDate,
+      });
+      const { premiumIsActive, premiumEndDate, ...publicUser } = user;
+      void premiumIsActive;
+      void premiumEndDate;
       return {
-        ...user,
+        ...publicUser,
+        premium: isPremium,
         bio: restricted || !privacy.showBio ? "" : user.bio,
         followers: restricted ? 0 : user.followers || 0,
         following: restricted ? 0 : user.following || 0,
@@ -274,7 +283,7 @@ export async function GET(request: Request) {
         },
         // Premium banner for the card; hidden for private profiles and when
         // the owner turned `showProfileHeader` off.
-        header: toPublicHeader(user, user.premium === true && !restricted),
+        header: toPublicHeader(publicUser, isPremium && !restricted),
       };
     });
 

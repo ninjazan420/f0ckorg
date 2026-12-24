@@ -90,8 +90,11 @@ export function PostGrid({
   // Premium "Hide Advertisements" — client-side backstop so ad posts never
   // render in the grid/lightbox for perked viewers (e.g. cached responses,
   // pool endpoints). The feed API already excludes them server-side.
+  const viewerPremium =
+    premiumSettings.isPremium ??
+    ["premium", "admin", "moderator"].includes(session?.user?.role || "");
   const hideAdsForViewer = viewerHidesAds(
-    session?.user?.role,
+    viewerPremium,
     premiumSettings.hideAds,
   );
   const [posts, setPosts] = useState<Post[]>(() => initialPosts ?? []);

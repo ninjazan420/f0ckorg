@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import dbConnect from "@/lib/db/mongodb";
 import ApiKey from "@/models/ApiKey";
 import User from "@/models/User";
+import { isEffectivePremium } from "@/lib/premium-entitlement";
 
 const rateLimitStore = new Map<string, { count: number; resetTime: number }>();
 
@@ -78,7 +79,12 @@ export async function validateApiKey(request: NextRequest): Promise<ApiKeyAuthRe
       return { authenticated: false, error: "User not found" };
     }
 
-    const tier = !user.premium?.isActive ? "free" : (user.premium.tier || "basic");
+    const tier =
+      user.role === "admin" || user.role === "moderator"
+        ? "enterprise"
+        : !isEffectivePremium(user)
+          ? "free"
+          : user.premium?.tier || "basic";
     const tierRateLimit = TIER_RATE_LIMITS[tier] || 30;
     const effectiveLimit = Math.min(apiKey.rateLimit, tierRateLimit);
 

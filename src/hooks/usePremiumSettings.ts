@@ -10,6 +10,8 @@ import {
 } from "@/lib/premiumStyles";
 
 interface PremiumSettings {
+  /** Effective premium entitlement from the server (staff + active periods). */
+  isPremium?: boolean;
   nicknameStyle?: NicknameStyle | null;
   avatarFrame?: AvatarFrameType | null;
   font?: string | null;
@@ -39,6 +41,7 @@ async function fetchPremiumSettings(userId: string): Promise<PremiumSettings> {
       if (res.ok) {
         const data = await res.json();
         const fetched: PremiumSettings = {
+          isPremium: data.premium === true,
           nicknameStyle: data.premiumSettings?.nicknameStyle || null,
           avatarFrame: data.premiumSettings?.avatarFrame || null,
           font: data.premiumSettings?.font || null,
@@ -96,9 +99,10 @@ export function usePremiumSettings(): PremiumSettings {
       if (cancelled) return;
       setSettings((prev) => {
         const fetchedRole = session.user.role || "";
-        const premiumLikeNow = ["premium", "admin", "moderator"].includes(
-          fetchedRole,
-        );
+        const premiumLikeNow =
+          typeof fetched.isPremium === "boolean"
+            ? fetched.isPremium
+            : ["premium", "admin", "moderator"].includes(fetchedRole);
         return {
           ...prev,
           ...fetched,

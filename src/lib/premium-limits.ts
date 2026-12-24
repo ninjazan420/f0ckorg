@@ -59,10 +59,14 @@ export function isGifUpload(mime?: string | null, fileName?: string | null): boo
  * (`hideAds === false`). Everyone else always sees ads.
  */
 export function viewerHidesAds(
-  role?: string | null,
+  roleOrPremium?: string | boolean | null,
   hideAdsFlag?: boolean | null,
 ): boolean {
-  return isPremiumRole(role) && hideAdsFlag !== false;
+  const isPremium =
+    typeof roleOrPremium === "boolean"
+      ? roleOrPremium
+      : isPremiumRole(roleOrPremium);
+  return isPremium && hideAdsFlag !== false;
 }
 
 /**

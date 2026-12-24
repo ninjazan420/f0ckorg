@@ -2,9 +2,9 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { Gift, Loader2, LockKeyhole, CheckCircle2, AlertCircle } from "lucide-react";
 import { toast } from "sonner";
+import { invalidatePremiumSettings } from "@/hooks/usePremiumSettings";
 
 interface Preview {
   valid: boolean;
@@ -25,7 +25,6 @@ export function GiftClaimClient({
   isSignedIn: boolean;
   signedInUsername: string | null;
 }) {
-  const router = useRouter();
   const [redeeming, setRedeeming] = useState(false);
   const [claimedDays, setClaimedDays] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -55,10 +54,11 @@ export function GiftClaimClient({
         return;
       }
       setClaimedDays(Number(data.days) || days);
+      invalidatePremiumSettings();
       toast.success(`${dayLabel} added to your account!`);
       setTimeout(() => {
-        router.push("/account#section-premium-points");
-        router.refresh();
+        // Full navigation so session/premium hooks refetch with the new grant.
+        window.location.assign("/account#section-premium-points");
       }, 1200);
     } catch {
       setError("Network error — please try again.");

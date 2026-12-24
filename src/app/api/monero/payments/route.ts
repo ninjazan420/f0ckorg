@@ -15,6 +15,7 @@ import {
 import { renderMoneroQrDataUri } from "@/lib/moneroQr";
 import { rateLimitLegacy } from "@/lib/rateLimit";
 import { getClientIp } from "@/lib/client-ip";
+import { isEffectivePremium } from "@/lib/premium-access";
 
 export const dynamic = "force-dynamic";
 
@@ -120,16 +121,13 @@ export async function POST(req: NextRequest) {
       giftRecipient = recipient as unknown as { _id: any; username: string; role?: string };
     }
 
-    // Mirror the Stripe checkout rule: no second purchase on top of active
-    // premium (a paid gift does not conflict with the giver's own premium).
-    if (
-      !giftRecipient &&
-      user.premium?.isActive &&
-      user.premium?.endDate &&
-      new Date(user.premium.endDate).getTime() > Date.now()
-    ) {
+    // Mirror the Stripe checkout rule: no second purchase on top of effective
+    // premium (staff, active Stripe/Monero/Points/Gift period). A stale expired
+    // record does not block a fresh ticket; a paid gift does not conflict with
+    // the giver's own premium.
+    if (!giftRecipient && isEffectivePremium(user as any)) {
       return NextResponse.json(
-        { error: "You already have an active premium subscription" },
+        { error: "You already have active Premium access" },
         { status: 400 },
       );
     }

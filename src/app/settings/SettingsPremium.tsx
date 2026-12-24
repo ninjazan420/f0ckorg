@@ -3,6 +3,7 @@ import Switch from "@/components/ui/Switch";
 import { useState, useEffect, useCallback } from "react";
 import { useSession } from "next-auth/react";
 import { PREMIUM_TIERS } from "@/lib/stripe";
+import { invalidatePremiumSettings } from "@/hooks/usePremiumSettings";
 import { PremiumUsername } from "@/components/PremiumUsername";
 import { PremiumAvatar } from "@/components/PremiumAvatar";
 import {
@@ -94,6 +95,7 @@ interface RawSubscription {
 /** Normalized API subscription -> the flat shape this card renders. */
 function mapSubscription(
   raw: RawSubscription | null | undefined,
+  tier?: string | null,
 ): SubscriptionInfo | null {
   if (!raw) return null;
   const plan = raw.planLabel || raw.plan || "Premium";
@@ -101,6 +103,7 @@ function mapSubscription(
     isActive: raw.status === "active" || raw.status === "cancelling",
     plan,
     planLabel: raw.planLabel || undefined,
+    tier: tier || undefined,
     startDate: raw.startedAt || "",
     endDate: raw.currentPeriodEnd || undefined,
     cancelAtPeriodEnd: raw.cancelAtPeriodEnd || raw.status === "cancelling",
@@ -147,7 +150,11 @@ export function SettingsPremium({
 }: PremiumProps) {
   const { data: session } = useSession();
   const effectiveRole = userRole || session?.user?.role || "user";
-  const hasPremiumAccess = ["premium", "moderator", "admin"].includes(effectiveRole);
+  const [entitled, setEntitled] = useState<boolean | null>(null);
+  const hasPremiumAccess =
+    entitled !== null
+      ? entitled
+      : ["premium", "moderator", "admin"].includes(effectiveRole);
   const [subscription, setSubscription] = useState<SubscriptionInfo | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [subscriptionError, setSubscriptionError] = useState("");
@@ -190,8 +197,8 @@ export function SettingsPremium({
   const effectiveApiTier =
     userRole === "admin" || userRole === "moderator"
       ? "enterprise"
-      : subscription?.isActive && subscription.tier
-        ? subscription.tier
+      : hasPremiumAccess
+        ? subscription?.tier || "basic"
         : "free";
   const apiTierConfig = PREMIUM_TIERS[effectiveApiTier];
   const maxApiKeys = apiTierConfig?.maxApiKeys ?? 0;
@@ -236,7 +243,8 @@ export function SettingsPremium({
       const res = await fetch('/api/user/premium', { cache: 'no-store' });
       if (res.ok) {
         const data = await res.json();
-        setSubscription(mapSubscription(data.subscription));
+        setEntitled(data.isPremium === true);
+        setSubscription(mapSubscription(data.subscription, data.tier));
       } else if (res.status !== 401) {
         setSubscriptionError("Could not load subscription data.");
       }
@@ -422,6 +430,7 @@ export function SettingsPremium({
       });
       if (res.ok) {
         setSaveMessage("✓ Saved!");
+        invalidatePremiumSettings(session?.user?.id);
         setTimeout(() => setSaveMessage(null), 2000);
       } else {
         const data = await res.json();
@@ -504,7 +513,7 @@ export function SettingsPremium({
               Retry
             </button>
           </div>
-        ) : hasPremiumAccess && subscription ? (
+        ) : subscription && (hasPremiumAccess || subscription.status !== "none") ? (
           <div className="space-y-3">
             <div className="grid grid-cols-2 gap-3 text-sm">
               <div>
@@ -525,10 +534,12 @@ export function SettingsPremium({
                   )}
                 </div>
               </div>
-              <div>
-                <span className="text-xs text-gray-500">Started</span>
-                <div className="font-medium text-gray-900 dark:text-gray-100">{formatDate(subscription.startDate)}</div>
-              </div>
+              {subscription.startDate && (
+                <div>
+                  <span className="text-xs text-gray-500">Started</span>
+                  <div className="font-medium text-gray-900 dark:text-gray-100">{formatDate(subscription.startDate)}</div>
+                </div>
+              )}
               {subscription.endDate && (
                 <div>
                   <span className="text-xs text-gray-500">
@@ -555,13 +566,13 @@ export function SettingsPremium({
               )}
             </div>
 
-            {subscription.tier && PREMIUM_TIERS[subscription.tier] && (
+            {effectiveApiTier !== "free" && PREMIUM_TIERS[effectiveApiTier] && (
               <div className="rounded-lg bg-purple-500/5 border border-purple-500/10 p-3">
                 <div className="text-xs text-purple-400 font-semibold mb-1">
-                  {PREMIUM_TIERS[subscription.tier].name} Tier Benefits
+                  {PREMIUM_TIERS[effectiveApiTier].name} Tier Benefits
                 </div>
                 <div className="text-xs text-gray-500 space-y-0.5">
-                  {PREMIUM_TIERS[subscription.tier].features.map((f) => (
+                  {PREMIUM_TIERS[effectiveApiTier].features.map((f) => (
                     <div key={f}>· {f}</div>
                   ))}
                 </div>

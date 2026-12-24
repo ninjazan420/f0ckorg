@@ -118,19 +118,25 @@ export async function POST(request: Request) {
           ? 402
           : result.reason === "user_not_found"
             ? 404
-            : result.reason === "error"
-              ? 500
-              : 400;
+            : result.reason === "user_banned"
+              ? 403
+              : result.reason === "error"
+                ? 500
+                : 400;
       return NextResponse.json(
         {
           error:
             result.reason === "insufficient_points"
               ? `Not enough points: ${PREMIUM_POINT_COST_PER_DAY} points buy one Premium day.`
-              : "Redemption failed. Please try again.",
+              : result.reason === "user_banned"
+                ? "Banned accounts cannot redeem points for Premium."
+                : "Redemption failed. Please try again.",
           code:
             result.reason === "insufficient_points"
               ? "INSUFFICIENT_POINTS"
-              : "REDEEM_FAILED",
+              : result.reason === "user_banned"
+                ? "USER_BANNED"
+                : "REDEEM_FAILED",
         },
         { status },
       );

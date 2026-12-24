@@ -19,6 +19,7 @@ import { RecentActivity } from "./RecentActivity";
 import { DeleteAccountSection } from "./DeleteAccountSection";
 import { GiftPremiumButton } from "@/components/GiftPremiumModal";
 import { PointsCalculator } from "@/components/PointsCalculator";
+import { invalidatePremiumSettings } from "@/hooks/usePremiumSettings";
 
 interface ActivityItem {
   id: string;
@@ -250,6 +251,8 @@ export function AccountCard() {
         `${days} Premium day${days === 1 ? "" : "s"} added — active until ${data.endDate ? new Date(data.endDate).toLocaleDateString("en-US") : "soon"}.`,
       );
       setPremiumActive(true);
+      invalidatePremiumSettings();
+      void updateSession().catch(() => undefined);
       const refreshed = await fetch("/api/user/premium-points", {
         cache: "no-store",
       }).catch(() => null);

@@ -51,8 +51,11 @@ export function AdBanner({ position = "bottom" }: AdBannerProps) {
   // /api/user → usePremiumSettings, opt-OUT: hidden unless explicitly
   // disabled). position is part of the public API for future placements.
   void position;
+  const viewerPremium =
+    premiumSettings.isPremium ??
+    ["premium", "admin", "moderator"].includes(session?.user?.role || "");
   const hideForViewer = viewerHidesAds(
-    session?.user?.role,
+    viewerPremium,
     premiumSettings.hideAds,
   );
 

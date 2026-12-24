@@ -180,6 +180,41 @@ describe("normalizeSubscription", () => {
     expect(sub.currentPeriodEnd).toBeNull();
   });
 
+  it("reports staff access even with stale expired billing fields", () => {
+    const sub = normalizeSubscription(
+      {
+        role: "admin",
+        premium: {
+          isActive: true,
+          plan: "monthly",
+          subscriptionId: "sub_old",
+          startDate: inDays(-400),
+          endDate: inDays(-30),
+          cancelAtPeriodEnd: false,
+        },
+      },
+      { now: NOW },
+    );
+
+    expect(sub.provider).toBe("staff");
+    expect(sub.status).toBe("active");
+    expect(sub.plan).toBeNull();
+    expect(sub.planLabel).toBeNull();
+    expect(sub.priceUsd).toBeNull();
+    expect(sub.startedAt).toBeNull();
+    expect(sub.currentPeriodEnd).toBeNull();
+    expect(sub.canCancel).toBe(false);
+    expect(sub.canReactivate).toBe(false);
+
+    const mod = normalizeSubscription(
+      { role: "moderator", premium: { isActive: false, endDate: inDays(-5) } },
+      { now: NOW },
+    );
+    expect(mod.provider).toBe("staff");
+    expect(mod.status).toBe("active");
+    expect(mod.canCancel).toBe(false);
+  });
+
   it("reports none when there is no billing and no entitlement", () => {
     const sub = normalizeSubscription(
       { role: "user", premium: { isActive: false } },

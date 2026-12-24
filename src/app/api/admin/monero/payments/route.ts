@@ -367,11 +367,14 @@ export async function POST(req: NextRequest) {
     const existingEnd = user.premium?.endDate
       ? new Date(user.premium.endDate)
       : null;
-    const startDate =
-      existingEnd && existingEnd.getTime() > now.getTime()
-        ? existingEnd
-        : now;
-    const endDate = computePremiumEndDate(confirmed.plan, startDate);
+    const periodRunning = Boolean(
+      existingEnd && existingEnd.getTime() > now.getTime(),
+    );
+    const base = periodRunning ? existingEnd! : now;
+    const startDate = periodRunning
+      ? (user.premium?.startDate ?? now)
+      : now;
+    const endDate = computePremiumEndDate(confirmed.plan, base);
 
     // Preserve staff roles: a moderator/admin who buys premium must not be
     // silently demoted to "premium" by the role overwrite.

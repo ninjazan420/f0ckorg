@@ -8,6 +8,8 @@ import Comment from "@/models/Comment";
 import { rateLimitLegacy } from "@/lib/rateLimit";
 import { generateAdToken } from "@/lib/ad-token";
 import { viewerHidesAds } from "@/lib/premium-limits";
+import { isEffectivePremium } from "@/lib/premium-entitlement";
+import { toPublicPremiumBadge } from "@/lib/public-post";
 import { parseShuffleSeed } from "@/lib/shuffle";
 import { reorderByShuffleOrder, shuffleIdSlice } from "@/lib/shuffle-page";
 import {
@@ -147,11 +149,10 @@ export async function GET(req: Request) {
     if (session?.user?.id) {
       try {
         const viewer = await User.findById(session.user.id)
-          .select("role premium.hideAds")
+          .select("role isPremium premium")
           .lean();
-        const viewerRole = (viewer?.role as string) || session.user.role;
         hideAdsForViewer = viewerHidesAds(
-          viewerRole,
+          isEffectivePremium(viewer as any),
           (viewer?.premium as { hideAds?: boolean } | undefined)?.hideAds,
         );
       } catch {
@@ -645,6 +646,16 @@ export async function GET(req: Request) {
     const processedPosts = posts.map((post) => {
       const postId = post._id || post.id;
       const numericId = typeof postId === "number" ? postId : undefined;
+      const rawAuthor: any = post.author || { username: "anonymous" };
+      const safeAuthor =
+        typeof rawAuthor?.toObject === "function"
+          ? rawAuthor.toObject()
+          : { ...rawAuthor };
+      safeAuthor.premium = toPublicPremiumBadge(
+        safeAuthor.role,
+        safeAuthor.premium,
+      );
+      delete safeAuthor._id;
       return {
         id: postId,
         title: post.title || "",
@@ -668,7 +679,7 @@ export async function GET(req: Request) {
           post.isAd && numericId !== undefined
             ? `/post/${generateAdToken(numericId)}`
             : undefined,
-        author: post.author || { username: "anonymous" },
+        author: safeAuthor,
         mediaType: post.meta?.isVideo
           ? "video"
           : post.meta?.format === "gif"

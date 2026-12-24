@@ -9,6 +9,7 @@ import Comment from "@/models/Comment";
 import User from "@/models/User";
 import { getCanonicalPostId } from "@/lib/post-id";
 import { RESTRICTED_RATINGS } from "@/lib/content-access";
+import { toPublicPremiumBadge } from "@/lib/public-post";
 
 export const metadata: Metadata = {
   title: "Recent Comments & Discussions",
@@ -143,6 +144,13 @@ async function getInitialComments(): Promise<any[]> {
 
       // Reporter-Identitäten sind Moderationsdaten.
       delete processedComment.reports;
+
+      if (processedComment.author) {
+        processedComment.author.premium = toPublicPremiumBadge(
+          processedComment.author.role,
+          processedComment.author.premium,
+        );
+      }
 
       processedComment.id = String(processedComment._id);
 

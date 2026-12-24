@@ -342,7 +342,7 @@ export async function getPointsSummary(
 
 export interface RedeemPointsResult {
   ok: boolean;
-  reason?: "invalid_days" | "invalid_request" | "insufficient_points" | "user_not_found" | "error";
+  reason?: "invalid_days" | "invalid_request" | "insufficient_points" | "user_not_found" | "user_banned" | "error";
   days?: PremiumRedeemDays;
   totalCost?: number;
   balanceAfter?: number;
@@ -418,6 +418,7 @@ export async function redeemPointsForPremium(
 
       const user = await User.findById(uid);
       if (!user) return { ok: false, reason: "user_not_found" };
+      if (user.role === "banned") return { ok: false, reason: "user_banned" };
 
       // Book first (unique key makes retries safe), then extend Premium. If
       // the extension fails, the ledger row is removed again (compensation),
@@ -436,14 +437,21 @@ export async function redeemPointsForPremium(
 
         const now = new Date();
         const currentEnd = user.premium?.endDate ? new Date(user.premium.endDate) : null;
-        const base =
-          currentEnd && currentEnd.getTime() > now.getTime() ? currentEnd : now;
+        const periodRunning = Boolean(
+          currentEnd && currentEnd.getTime() > now.getTime(),
+        );
+        const base = periodRunning ? currentEnd! : now;
         const newEnd = new Date(base.getTime() + days * 24 * 60 * 60 * 1000);
 
+        // Match paid purchases: an active points grant carries the premium
+        // role for non-staff accounts (effective expiry still comes from endDate).
+        if (!["admin", "moderator", "banned"].includes(String(user.role || ""))) {
+          user.role = "premium";
+        }
         user.premium = {
           ...(user.premium?.toObject?.() ?? user.premium ?? {}),
           isActive: true,
-          startDate: user.premium?.startDate ?? now,
+          startDate: periodRunning ? (user.premium?.startDate ?? now) : now,
           endDate: newEnd,
         };
         await user.save();

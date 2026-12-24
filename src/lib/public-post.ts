@@ -15,6 +15,7 @@ import {
   normalizeProfileTheme,
   type ProfileHeaderOverlay,
 } from "@/lib/premiumStyles";
+import { isEffectivePremium } from "@/lib/premium-entitlement";
 
 export type PublicNicknameStyle = {
   type: "solid" | "gradient" | "animated";
@@ -134,43 +135,36 @@ function premiumInfo(
   return premium;
 }
 
-function endTimestamp(endDate?: Date | string | number | null): {
-  present: boolean;
-  time: number | null;
-} {
-  if (endDate === null || endDate === undefined || endDate === "") {
-    return { present: false, time: null };
-  }
-  const time =
-    endDate instanceof Date ? endDate.getTime() : new Date(endDate).getTime();
-  return { present: true, time: Number.isFinite(time) ? time : null };
-}
-
 /**
  * Effective premium state for an author, as a real boolean.
  *
- * - premium / admin / moderator roles are always premium (role grant);
- * - otherwise the billing subdocument counts only while
- *   `premium.isActive === true` AND the end date is missing or in the future;
- * - an unparsable or past end date fails closed;
- * - a legacy `premium === true` boolean keeps working.
- *
- * This never returns an object/subdocument, which is what previously made
- * ordinary users render as premium (`premium: post.author.premium || roleCheck`).
+ * Delegates to the canonical `isEffectivePremium` predicate so public author
+ * projections can never disagree with feature enforcement:
+ * - admin/moderator always pass; banned never passes;
+ * - a paid period counts only with `isActive === true` and a future endDate
+ *   (or no endDate at all); an expired/unparsable endDate fails closed even
+ *   when a stale role or `isActive` flag says premium;
+ * - legacy role / `premium === true` grants keep working while no paid period
+ *   is on record.
  */
 export function effectivePremium(
   role?: string | null,
   premium?: PremiumLike,
   now: number = Date.now(),
 ): boolean {
-  if (isPremiumRole(role)) return true;
-  if (premium === true) return true;
-  if (!premium || typeof premium !== "object") return false;
-  if (premium.isActive !== true) return false;
-
-  const { present, time } = endTimestamp(premium.endDate);
-  if (present && (time === null || time <= now)) return false;
-  return true;
+  if (premium === true) {
+    return isEffectivePremium({ role, isPremium: true }, now);
+  }
+  const info = premium && typeof premium === "object" ? premium : null;
+  return isEffectivePremium(
+    info
+      ? {
+          role,
+          premium: { isActive: info.isActive, endDate: info.endDate },
+        }
+      : { role },
+    now,
+  );
 }
 
 function normalizeFrame(value: unknown): PublicAvatarFrame {
@@ -250,6 +244,34 @@ export function toPublicHeader(
     opacity: theme.headerOpacity,
     position: theme.headerPosition,
     blur: theme.headerBlur,
+  };
+}
+
+/** Safe display subset of an author's premium data (billing fields stripped). */
+export interface PublicPremiumBadge {
+  isActive: true;
+  nicknameStyle: PublicNicknameStyle | string | null;
+  avatarFrame: PublicAvatarFrame;
+  font: string | null;
+}
+
+/**
+ * Public premium object for API payloads whose existing clients read
+ * `premium.nicknameStyle` / `.avatarFrame` / `.font`. Returns `false` when the
+ * account has no effective premium, and NEVER exposes billing identifiers,
+ * invoices, dates or subscription state.
+ */
+export function toPublicPremiumBadge(
+  role?: string | null,
+  premium?: PremiumLike,
+): PublicPremiumBadge | false {
+  if (!effectivePremium(role, premium)) return false;
+  const info = premiumInfo(premium);
+  return {
+    isActive: true,
+    nicknameStyle: normalizeNicknameStyle(info?.nicknameStyle ?? null),
+    avatarFrame: normalizeFrame(info?.avatarFrame ?? null),
+    font: normalizeString(info?.font ?? null),
   };
 }
 

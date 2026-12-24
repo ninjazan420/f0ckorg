@@ -59,3 +59,16 @@ export function paidPlanLabel(plan: string | null | undefined): string {
       return plan || "Premium";
   }
 }
+
+/**
+ * Convert a paid gift's major-unit amount into the stored invoice minor-unit
+ * convention: XMR is stored as XMR (never divided), fiat is stored in cents.
+ */
+export function premiumGiftInvoiceAmount(
+  amountMajor: number,
+  currency: string | null | undefined,
+): number {
+  const amount = Number.isFinite(amountMajor) ? amountMajor : 0;
+  const cur = String(currency || "").toLowerCase();
+  return cur === "xmr" ? amount : Math.round(amount * 100);
+}

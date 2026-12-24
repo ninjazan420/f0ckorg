@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Footer } from "@/components/Footer";
+import { invalidatePremiumSettings } from "@/hooks/usePremiumSettings";
 import { RandomLogo } from "@/components/RandomLogo";
 import Link from 'next/link';
 import { Loader2, CheckCircle, Clock, LogIn, Gift } from 'lucide-react';
@@ -61,6 +62,7 @@ export default function SuccessClient() {
           // The webhook is asynchronous: only the account's real, effective
           // entitlement may switch this page to "activated".
           if (data?.isPremium === true) {
+            invalidatePremiumSettings();
             setState('active');
             return;
           }

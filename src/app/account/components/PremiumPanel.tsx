@@ -215,7 +215,8 @@ export function PremiumPanel() {
 
   const providerLabel = subscription.provider
     ? PROVIDER_LABEL[subscription.provider]
-    : 'Manual grant';
+    : 'Account credit';
+  const isStaffAccess = subscription.provider === 'staff';
   const planLabel = subscription.planLabel || 'Premium';
   const expiryLabel =
     status === 'cancelling'
@@ -243,7 +244,9 @@ export function PremiumPanel() {
             Premium Membership
           </h3>
           <p className="text-xs text-purple-700/60 dark:text-purple-300/60">
-            {planLabel} · {providerLabel}
+            {isStaffAccess
+              ? 'Role-based staff access'
+              : `${planLabel} · ${providerLabel}`}
           </p>
         </div>
       </div>
@@ -261,7 +264,7 @@ export function PremiumPanel() {
         </div>
         <div>
           <div className="font-medium text-gray-900 dark:text-white">
-            {STATUS_LABEL[status]}
+            {isStaffAccess ? 'Staff Premium Access' : STATUS_LABEL[status]}
           </div>
           <div className="text-sm text-purple-700/80 dark:text-purple-300/80">
             {status === 'active' &&
@@ -270,7 +273,7 @@ export function PremiumPanel() {
                 : subscription.provider === 'staff'
                   ? 'Premium features are enabled by your staff role.'
                   : subscription.provider === null
-                    ? 'Granted manually. There is no billing subscription to manage.'
+                    ? `Premium is active${subscription.currentPeriodEnd ? ` until ${formatDate(subscription.currentPeriodEnd)}` : ''}. There is no recurring billing subscription.`
                     : `Your membership is active and renews on ${formatDate(subscription.currentPeriodEnd)}.`)}
             {status === 'cancelling' &&
               `Cancelled. Access ends on ${formatDate(subscription.currentPeriodEnd)} and will not renew.`}
@@ -282,6 +285,16 @@ export function PremiumPanel() {
       </div>
 
       {/* Subscription details */}
+      {isStaffAccess ? (
+        <div className="mb-6 flex items-start rounded-xl border border-purple-500/20 bg-white/5 p-3">
+          <Shield className="w-5 h-5 mr-3 text-purple-600 dark:text-purple-400 shrink-0 mt-0.5" aria-hidden="true" />
+          <p className="text-sm text-purple-700/80 dark:text-purple-300/80">
+            Premium features are included with your staff role
+            (admin/moderator) and do not expire. Billing fields left on the
+            account from earlier purchases are ignored.
+          </p>
+        </div>
+      ) : (
       <div className="space-y-4 mb-6">
         <div className="flex items-start">
           <CreditCard className="w-5 h-5 mr-3 text-purple-600 mt-0.5" aria-hidden="true" />
@@ -326,6 +339,7 @@ export function PremiumPanel() {
           </div>
         </div>
       </div>
+      )}
 
       {actionError && (
         <div

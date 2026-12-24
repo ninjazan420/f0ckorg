@@ -410,8 +410,11 @@ export function PostDetails({
   // Staff and hide-ads viewers (premium with the perk, opt-out) see no
   // sponsored panel. Everyone else sees it; the AD post content itself
   // always stays visible (no over-blocking of direct links).
+  const viewerPremium =
+    premiumSettings.isPremium ??
+    ["premium", "admin", "moderator"].includes(session?.user?.role || "");
   const hideAdsForViewer = viewerHidesAds(
-    session?.user?.role,
+    viewerPremium,
     mounted ? premiumSettings.hideAds : undefined,
   );
   const [showStatusBanner, setShowStatusBanner] = useState(false);

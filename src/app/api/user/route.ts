@@ -13,6 +13,7 @@ import {
   sanitizeNotificationSettings,
 } from "@/lib/notificationSettings";
 import { readOwnRestrictions } from "@/lib/user-restrictions";
+import { isEffectivePremium } from "@/lib/premium-access";
 
 const DEFAULT_PRIVACY_SETTINGS = {
   isProfilePrivate: false,
@@ -175,8 +176,8 @@ export async function GET() {
     // src/lib/premium-limits.ts). This keeps the settings toggles in sync
     // with actual enforcement (GIF limits, video quality, ad hiding).
     // Free users always report false (toggles disabled in the UI).
-    const isPremiumLikeViewer = ["premium", "moderator", "admin"].includes(
-      user.role || "",
+    const isPremiumLikeViewer = isEffectivePremium(
+      user as unknown as { role?: string; premium?: { isActive?: boolean; endDate?: Date } },
     );
     const response = {
       username: user.username || "",
@@ -186,7 +187,7 @@ export async function GET() {
       createdAt: user.createdAt || new Date(),
       lastSeen: user.lastSeen || new Date(),
       role: user.role || "user",
-      premium: ["premium", "admin", "moderator"].includes(user.role || ""),
+      premium: isPremiumLikeViewer,
       avatar: user.avatar || null,
       hasPassword: !!user.password,
       discordId: user.discordId || null,
@@ -202,9 +203,13 @@ export async function GET() {
         DEFAULT_NOTIFICATION_SETTINGS,
       ),
       premiumSettings: {
-        nicknameStyle: user.premium?.nicknameStyle || null,
-        avatarFrame: user.premium?.avatarFrame || null,
-        font: user.premium?.font || null,
+        nicknameStyle: isPremiumLikeViewer
+          ? user.premium?.nicknameStyle || null
+          : null,
+        avatarFrame: isPremiumLikeViewer
+          ? user.premium?.avatarFrame || null
+          : null,
+        font: isPremiumLikeViewer ? user.premium?.font || null : null,
         hideAds: isPremiumLikeViewer
           ? user.premium?.hideAds !== false
           : false,
@@ -351,7 +356,7 @@ export async function PUT(req: Request) {
       }
     }
 
-    if (premiumSettings && typeof premiumSettings === "object" && ["premium", "moderator", "admin"].includes(user.role)) {
+    if (premiumSettings && typeof premiumSettings === "object" && isEffectivePremium(user as unknown as { role?: string; premium?: { isActive?: boolean; endDate?: Date } })) {
       const premiumUpdate: Record<string, any> = {};
       if (premiumSettings.nicknameStyle !== undefined) {
         premiumUpdate["premium.nicknameStyle"] = premiumSettings.nicknameStyle;
@@ -506,7 +511,9 @@ export async function PUT(req: Request) {
       createdAt: user.createdAt || new Date(),
       lastSeen: user.lastSeen || new Date(),
       role: user.role || "user",
-      premium: ["premium", "admin", "moderator"].includes(user.role || ""),
+      premium: isEffectivePremium(
+        user as unknown as { role?: string; premium?: { isActive?: boolean; endDate?: Date } },
+      ),
       avatar: user.avatar || null,
       hasPassword: !!user.password,
       discordId: user.discordId || null,
@@ -518,17 +525,33 @@ export async function PUT(req: Request) {
         ...((user as any).displaySettings || {}),
       },
       premiumSettings: {
-        nicknameStyle: user.premium?.nicknameStyle || null,
-        avatarFrame: user.premium?.avatarFrame || null,
-        font: user.premium?.font || null,
-        hideAds: ["premium", "moderator", "admin"].includes(user.role || "")
+        nicknameStyle: isEffectivePremium(
+          user as unknown as { role?: string; premium?: { isActive?: boolean; endDate?: Date } },
+        )
+          ? user.premium?.nicknameStyle || null
+          : null,
+        avatarFrame: isEffectivePremium(
+          user as unknown as { role?: string; premium?: { isActive?: boolean; endDate?: Date } },
+        )
+          ? user.premium?.avatarFrame || null
+          : null,
+        font: isEffectivePremium(
+          user as unknown as { role?: string; premium?: { isActive?: boolean; endDate?: Date } },
+        )
+          ? user.premium?.font || null
+          : null,
+        hideAds: isEffectivePremium(
+          user as unknown as { role?: string; premium?: { isActive?: boolean; endDate?: Date } },
+        )
           ? user.premium?.hideAds !== false
           : false,
-        maxGifSize: ["premium", "moderator", "admin"].includes(user.role || "")
+        maxGifSize: isEffectivePremium(
+          user as unknown as { role?: string; premium?: { isActive?: boolean; endDate?: Date } },
+        )
           ? user.premium?.maxGifSize !== false
           : false,
-        keepOriginalVideoQuality: ["premium", "moderator", "admin"].includes(
-          user.role || "",
+        keepOriginalVideoQuality: isEffectivePremium(
+          user as unknown as { role?: string; premium?: { isActive?: boolean; endDate?: Date } },
         )
           ? user.premium?.keepOriginalVideoQuality !== false
           : false,

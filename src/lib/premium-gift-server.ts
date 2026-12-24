@@ -9,6 +9,7 @@
  * mutation commits: an SMTP outage can never roll back a gift or burn points.
  */
 import mongoose from "mongoose";
+import dbConnect from "@/lib/db/mongodb";
 import PremiumGift from "@/models/PremiumGift";
 import PremiumPointTransaction from "@/models/PremiumPointTransaction";
 import User from "@/models/User";
@@ -28,6 +29,7 @@ import {
   isPremiumGiftMode,
   paidPlanLabel,
   premiumGiftCost,
+  premiumGiftInvoiceAmount,
   type PremiumGiftMode,
 } from "@/lib/premium-gifts";
 import {
@@ -121,14 +123,20 @@ async function extendUserPremiumDays(
   const currentEnd = user.premium?.endDate
     ? new Date(user.premium.endDate)
     : null;
-  const base =
-    currentEnd && currentEnd.getTime() > now.getTime() ? currentEnd : now;
+  const periodRunning = Boolean(
+    currentEnd && currentEnd.getTime() > now.getTime(),
+  );
+  const base = periodRunning ? currentEnd! : now;
   const newEnd = new Date(base.getTime() + days * DAY_MS);
 
+  // A grant from a paid gift / points never demotes staff roles.
+  if (!["admin", "moderator", "banned"].includes(String(user.role || ""))) {
+    user.role = "premium";
+  }
   user.premium = {
     ...((user.premium as any)?.toObject?.() ?? user.premium ?? {}),
     isActive: true,
-    startDate: user.premium?.startDate ?? now,
+    startDate: periodRunning ? (user.premium?.startDate ?? now) : now,
     endDate: newEnd,
   };
   await user.save();
@@ -196,6 +204,7 @@ export type CreatePointsGiftReason =
   | "recipient_banned"
   | "insufficient_points"
   | "user_not_found"
+  | "user_banned"
   | "error";
 
 export interface CreatePointsGiftInput {
@@ -247,6 +256,7 @@ export async function createPointsGift(
   const totalCost = premiumGiftCost(days);
 
   try {
+    await dbConnect();
     await ensurePremiumGiftIndexesOnce();
     return await withPremiumPointsLock(uid, async () => {
       // Idempotent retry: return the exact same gift without booking again.
@@ -297,6 +307,9 @@ export async function createPointsGift(
         .select("_id username name email role")
         .lean();
       if (!giver) return { ok: false, reason: "user_not_found" };
+      if ((giver as unknown as LeanUser).role === "banned") {
+        return { ok: false, reason: "user_banned" };
+      }
 
       const balance = await getPointsBalance(uid);
       if (balance < totalCost) {
@@ -339,20 +352,25 @@ export async function createPointsGift(
         ledgerId = ledger._id;
 
         if (mode === "username" && recipient) {
-          const granted = await extendUserPremiumDays(recipient._id, days);
-          if (!granted) throw new Error("Recipient disappeared");
-
-          await PremiumGift.updateOne(
-            { _id: gift._id },
+          // Claim the gift as redeemed BEFORE touching the recipient's
+          // Premium. If extending fails, both the gift and ledger row are
+          // deleted in the outer catch — never a free grant with refunded points.
+          const claimed = await PremiumGift.findOneAndUpdate(
+            { _id: gift._id, status: "active" },
             {
               $set: {
                 status: "redeemed",
                 redeemedBy: recipient._id,
-                redeemedByName: granted.username,
+                redeemedByName: displayName(recipient),
                 redeemedAt: new Date(),
               },
             },
+            { new: true },
           );
+          if (!claimed) throw new Error("Gift claim failed");
+
+          const granted = await extendUserPremiumDays(recipient._id, days);
+          if (!granted) throw new Error("Recipient disappeared");
 
           const recipientId = recipient._id.toString();
           void notifyGift({
@@ -484,6 +502,7 @@ export async function getGiftLinkPreview(
 ): Promise<GiftLinkPreview> {
   if (!isGiftLinkToken(token)) return { valid: false };
   try {
+    await dbConnect();
     await ensurePremiumGiftIndexesOnce();
     const gift = await PremiumGift.findOne({
       tokenHash: hashGiftToken(token),
@@ -518,6 +537,7 @@ export type RedeemGiftReason =
 export interface RedeemGiftResult {
   ok: boolean;
   reason?: RedeemGiftReason;
+  duplicate?: boolean;
   days?: number;
   endDate?: string;
   giverName?: string;
@@ -537,6 +557,7 @@ export async function redeemGiftLink(
   const tokenHash = hashGiftToken(token);
 
   try {
+    await dbConnect();
     await ensurePremiumGiftIndexesOnce();
     return await withPremiumPointsLock(`gift-token:${tokenHash}`, async () => {
       const gift = await PremiumGift.findOne({
@@ -547,11 +568,23 @@ export async function redeemGiftLink(
       if (!gift || gift.status === "failed") {
         return { ok: false, reason: "not_found" };
       }
-      if (gift.status === "redeemed") {
-        return { ok: false, reason: "already_redeemed" };
-      }
       if (gift.createdBy.toString() === uid) {
         return { ok: false, reason: "self_redeem" };
+      }
+      if (gift.status === "redeemed") {
+        // A retry by the same account that already redeemed this link is a
+        // success (response-loss retry), never a second grant.
+        if (gift.redeemedBy?.toString() === uid) {
+          return {
+            ok: true,
+            duplicate: true,
+            days: gift.days,
+            giverName: gift.createdByName,
+            recipientUsername: gift.redeemedByName || undefined,
+            giftId: gift._id.toString(),
+          };
+        }
+        return { ok: false, reason: "already_redeemed" };
       }
 
       const recipient = await User.findById(uid)
@@ -711,6 +744,7 @@ export async function recordPaidPremiumGift(
   if (
     !mongoose.isValidObjectId(giverId) ||
     !mongoose.isValidObjectId(recipientId) ||
+    giverId === recipientId ||
     !paymentRef ||
     paymentRef.length > 200 ||
     !["monthly", "quarterly", "halfyearly", "yearly"].includes(plan) ||
@@ -720,8 +754,9 @@ export async function recordPaidPremiumGift(
   }
 
   try {
+    await dbConnect();
     await ensurePremiumGiftIndexesOnce();
-
+    return await withPremiumPointsLock(`paid-gift:${paymentRef}`, async () => {
     const existingDoc = await PremiumGift.findOne({ paymentRef }).lean();
     let retryingExisting: any = null;
     if (existingDoc) {
@@ -876,6 +911,20 @@ export async function recordPaidPremiumGift(
     }
 
     let endDate: Date;
+    // Claim the gift as redeemed before touching the recipient's Premium so a
+    // retry can never credit the same payment twice after a partial failure.
+    await PremiumGift.updateOne(
+      { _id: giftDoc._id },
+      {
+        $set: {
+          status: "redeemed",
+          redeemedBy: recipientId,
+          redeemedByName: displayName(recipient),
+          redeemedAt: now,
+        },
+      },
+    );
+
     try {
       const recipientUser = await User.findById(recipientId);
       if (!recipientUser) throw new Error("Recipient disappeared");
@@ -885,57 +934,72 @@ export async function recordPaidPremiumGift(
 
       const previous = (recipientUser.premium as any)?.toObject?.() ?? recipientUser.premium ?? {};
       const currentEnd = previous.endDate ? new Date(previous.endDate) : null;
-      const base =
-        currentEnd && currentEnd.getTime() > now.getTime() ? currentEnd : now;
+      const periodRunning = Boolean(
+        currentEnd && currentEnd.getTime() > now.getTime(),
+      );
+      const base = periodRunning ? currentEnd! : now;
       endDate = computePremiumEndDate(plan, base);
 
+      // Invoice entries follow the stored history convention: Stripe entries
+      // are in minor units (cents), XMR entries are stored in XMR.
+      const currency = String(
+        input.currency || (input.source === "monero" ? "xmr" : "usd"),
+      ).toLowerCase();
+      const amountMajor =
+        typeof input.amountUsd === "number" && Number.isFinite(input.amountUsd)
+          ? input.amountUsd
+          : 0;
+      const invoiceAmount = premiumGiftInvoiceAmount(amountMajor, currency);
+
+      // A recipient with an active Stripe subscription keeps their plan and
+      // cancellation schedule; the gift only adds time. Otherwise use the
+      // gifted plan and clear any stale cancellation flag for the new period.
+      const keepsStripeTerms = Boolean(
+        previous.subscriptionId && periodRunning,
+      );
+      // A paid gift upgrades a regular account to the premium role exactly
+      // like Stripe/Monero self-purchases do; staff roles are preserved.
+      if (!["admin", "moderator", "banned"].includes(String(recipientUser.role || ""))) {
+        recipientUser.role = "premium";
+      }
       recipientUser.premium = {
         ...previous,
         isActive: true,
-        plan,
-        startDate: previous.startDate ?? now,
+        plan: keepsStripeTerms ? (previous.plan ?? plan) : plan,
+        startDate: periodRunning ? (previous.startDate ?? now) : now,
         endDate,
-        cancelAtPeriodEnd: false,
+        cancelAtPeriodEnd: keepsStripeTerms
+          ? previous.cancelAtPeriodEnd === true
+          : false,
         invoices: [
           ...(Array.isArray(previous.invoices) ? previous.invoices : []),
           {
             id: `${input.source}_gift_${paymentRef}`.slice(0, 200),
-            amount: input.amountUsd ?? 0,
-            currency: input.currency || (input.source === "monero" ? "xmr" : "eur"),
+            amount: invoiceAmount,
+            currency,
             status: "paid",
             created: now,
           },
         ],
       };
       await recipientUser.save();
-
-      await PremiumGift.updateOne(
-        { _id: giftDoc._id },
-        {
-          $set: {
-            status: "redeemed",
-            redeemedBy: recipientId,
-            redeemedByName: displayName(recipient),
-            redeemedAt: now,
-          },
-        },
-      );
     } catch (error) {
-      await PremiumGift.updateOne(
-        { _id: giftDoc._id },
-        {
-          $set: {
-            status: "failed",
-            failureReason:
-              error instanceof GiftRecipientError
-                ? "recipient_banned"
-                : "credit_failed",
-          },
-        },
-      ).catch(() => undefined);
-      if (error instanceof GiftRecipientError) {
+      const isBanned = error instanceof GiftRecipientError;
+      if (isBanned) {
+        await PremiumGift.updateOne(
+          { _id: giftDoc._id },
+          { $set: { status: "failed", failureReason: "recipient_banned" } },
+        ).catch(() => undefined);
         return { ok: false, reason: "recipient_banned" };
       }
+      // Transient failure: release the claim so a retry can safely re-credit.
+      await PremiumGift.updateOne(
+        { _id: giftDoc._id },
+        {
+          $set: { status: "active" },
+          $unset: { redeemedBy: "", redeemedByName: "", redeemedAt: "" },
+        },
+      ).catch(() => undefined);
       throw error;
     }
 
@@ -1003,6 +1067,7 @@ export async function recordPaidPremiumGift(
       endDate: endDateIso,
       recipientUsername,
     };
+    });
   } catch (error) {
     console.error("Paid Premium gift processing failed:", error);
     return { ok: false, reason: "error" };

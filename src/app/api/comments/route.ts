@@ -27,6 +27,7 @@ import { getActiveRestriction } from "@/lib/user-restrictions-server";
 import { commentEditBlock, restrictionErrorBody } from "@/lib/user-restrictions";
 import { awardPoints } from "@/lib/premium-points-server";
 import { commentPointKey } from "@/lib/premium-points";
+import { toPublicPremiumBadge } from "@/lib/public-post";
 
 const DEFAULT_PRIVACY_SETTINGS = {
   isProfilePrivate: false,
@@ -248,6 +249,15 @@ export async function GET(req: Request) {
       // moderator/admin listings only, never in a public thread.
       if (!isModeratorOrAdmin) {
         delete processedComment.reports;
+      }
+
+      // Never serialize the raw billing subdocument (customerId, invoices,
+      // subscription state); keep only the display subset clients render.
+      if (processedComment.author) {
+        processedComment.author.premium = toPublicPremiumBadge(
+          processedComment.author.role,
+          processedComment.author.premium,
+        );
       }
 
       processedComment.id = processedComment._id.toString();
@@ -609,6 +619,12 @@ export async function POST(req: Request) {
     // Stelle sicher, dass wir die korrekte numerische ID des Posts für die Antwort bereitstellen
     const populatedCommentObj = populatedComment.toObject();
     populatedCommentObj.id = populatedCommentObj._id.toString();
+    if (populatedCommentObj.author) {
+      populatedCommentObj.author.premium = toPublicPremiumBadge(
+        populatedCommentObj.author.role,
+        populatedCommentObj.author.premium,
+      );
+    }
     if (populatedCommentObj.post) {
       if (typeof populatedCommentObj.post === "object") {
         // Kanonische Antwort-Shape: `id` führend, `numericId` als Spiegel.
@@ -792,7 +808,10 @@ export async function PATCH(req: Request) {
               username: populatedComment.author.username || "User",
               avatar: populatedComment.author.avatar,
               role: populatedComment.author.role,
-              premium: populatedComment.author.premium,
+              premium: toPublicPremiumBadge(
+                populatedComment.author.role,
+                populatedComment.author.premium,
+              ),
             },
         id: populatedComment._id,
       };

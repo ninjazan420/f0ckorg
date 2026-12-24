@@ -154,10 +154,18 @@ function verifySubscriptionPricing(
     };
   }
 
-  if (currency && currency.toLowerCase() !== "eur") {
-    console.warn(
-      `[stripe] ${context}: subscription ${subscription.id} is charged in ${currency.toUpperCase()} while plan prices are listed in EUR; amount matched so activation continues`,
-    );
+  if (currency) {
+    const normalizedCurrency = currency.toLowerCase();
+    if (normalizedCurrency !== "usd" && normalizedCurrency !== "eur") {
+      console.error(
+        `[stripe] ${context}: unsupported currency ${currency.toUpperCase()} for subscription ${subscription.id} (expected USD or EUR). Not activating.`,
+      );
+      return {
+        ok: false,
+        reason: `unsupported_currency (${currency})`,
+        plan,
+      };
+    }
   }
 
   return { ok: true, plan };
@@ -201,13 +209,22 @@ async function recordPendingPayment(
   options: PendingOptions,
 ): Promise<void> {
   const previous = user.premium || {};
+  // Late/duplicate events may be recorded for audit, but they must never
+  // move the applied-event bookmark backwards (a newer event already won).
+  const incomingAt = eventTime(options.event);
+  const previousAt = previous.lastEventAt
+    ? new Date(previous.lastEventAt).getTime()
+    : 0;
+  const isOlderEvent = previousAt > 0 && incomingAt < previousAt;
   const premium: PremiumState = {
     ...previous,
     isActive: isBanned(user) ? false : !!previous.isActive,
     stripeStatus: options.stripeStatus,
-    lastEventId: options.event.id,
-    lastEventType: options.event.type,
-    lastEventAt: new Date(eventTime(options.event)),
+    lastEventId: isOlderEvent ? previous.lastEventId : options.event.id,
+    lastEventType: isOlderEvent ? previous.lastEventType : options.event.type,
+    lastEventAt: isOlderEvent
+      ? previous.lastEventAt
+      : new Date(incomingAt),
     pendingReason: options.reason,
     pendingSince: new Date(),
   };
@@ -391,7 +408,8 @@ export async function POST(req: NextRequest) {
     await dbConnect();
 
     switch (event.type) {
-      case "checkout.session.completed": {
+      case "checkout.session.completed":
+      case "checkout.session.async_payment_succeeded": {
         const session = event.data.object as Stripe.Checkout.Session;
 
         // One-time paid Premium gifts (for another user's account).
@@ -438,13 +456,12 @@ export async function POST(req: NextRequest) {
             );
             return NextResponse.json({ received: true });
           }
-          if (
-            session.currency &&
-            session.currency.toLowerCase() !== "eur"
-          ) {
-            console.warn(
-              `[stripe] gift checkout ${session.id} is charged in ${session.currency.toUpperCase()} while gift prices are listed in EUR; amount matched so activation continues`,
+          const sessionCurrency = (session.currency || "").toLowerCase();
+          if (sessionCurrency !== "usd" && sessionCurrency !== "eur") {
+            console.error(
+              `[stripe] gift checkout ${session.id} has unsupported currency "${session.currency || "none"}" (expected USD or EUR). Not activating.`,
             );
+            return NextResponse.json({ received: true });
           }
           const giftResult = await recordPaidPremiumGift({
             source: "stripe",
@@ -453,12 +470,20 @@ export async function POST(req: NextRequest) {
             plan: giftPlan,
             paymentRef: session.id,
             amountUsd: expected / 100,
-            currency: "eur",
+            currency: sessionCurrency,
           });
           if (!giftResult.ok) {
             console.error(
               `[stripe] paid gift checkout ${session.id} paid but not credited: ${giftResult.reason}`,
             );
+            // Transient / DB errors must make Stripe retry the webhook;
+            // terminal recipient problems are settled as received.
+            if (giftResult.reason === "error") {
+              return NextResponse.json(
+                { error: "Gift activation failed" },
+                { status: 500 },
+              );
+            }
           }
           return NextResponse.json({ received: true });
         }
@@ -684,6 +709,9 @@ export async function POST(req: NextRequest) {
         break;
       }
 
+      // The live webhook endpoint subscribes to `invoice.paid`; older
+      // configurations use `invoice.payment_succeeded`. Handle both.
+      case "invoice.paid":
       case "invoice.payment_succeeded": {
         const invoice = event.data.object as Stripe.Invoice;
         const subId = subscriptionIdOf(invoice);
@@ -700,7 +728,7 @@ export async function POST(req: NextRequest) {
 
         if (!user || !invoice.id) {
           console.warn(
-            `[stripe] invoice.payment_succeeded ${invoice.id} could not be matched to a user`,
+            `[stripe] ${event.type} ${invoice.id} could not be matched to a user`,
           );
           break;
         }
@@ -732,6 +760,60 @@ export async function POST(req: NextRequest) {
           lastInvoiceEventId: event.id,
           lastInvoiceEventAt: new Date(eventTime(event)),
         };
+
+        // Renewal safety: Stripe renewals always send an invoice event, so
+        // refresh the subscription's period/entitlement here as well. Without
+        // this, an account could show "expired" at the old period end even
+        // though Stripe renewed and charged the card.
+        if (subId) {
+          const currentSubId = user.premium?.subscriptionId;
+          if (currentSubId && currentSubId !== subId) {
+            console.warn(
+              `[stripe] ${event.type} ${invoice.id} belongs to superseded subscription ${subId}; invoice recorded without touching entitlement`,
+            );
+          } else if (
+            !isStaleEvent(user.premium, event) &&
+            user.premium?.lastEventId !== event.id
+          ) {
+            let subscription: Stripe.Subscription;
+            try {
+              subscription = (await stripe.subscriptions.retrieve(
+                subId,
+              )) as Stripe.Subscription;
+            } catch (lookupError) {
+              // Record the invoice, then fail so Stripe retries the event.
+              await persistPremiumState(user, premium);
+              console.error(
+                `[stripe] ${event.type} ${invoice.id}: could not retrieve subscription ${subId}; event will be retried:`,
+                lookupError,
+              );
+              throw lookupError;
+            }
+
+            if (
+              subscription.status === "active" ||
+              subscription.status === "trialing"
+            ) {
+              const verification = verifySubscriptionPricing(
+                subscription,
+                user.premium?.plan || undefined,
+                event.type,
+              );
+              if (verification.ok) {
+                // Carry the updated invoice list into activatePremium's spread.
+                user.premium = premium;
+                await activatePremium(user, subscription, verification.plan, {
+                  event,
+                  customerId: customerIdOf(invoice),
+                });
+                break;
+              }
+              console.warn(
+                `[stripe] ${event.type} ${invoice.id}: subscription ${subId} failed pricing verification (${verification.reason}); invoice recorded, entitlement not refreshed`,
+              );
+            }
+          }
+        }
 
         await persistPremiumState(user, premium);
         break;

@@ -211,6 +211,25 @@ export function normalizeSubscription(
   const premium = source?.premium ?? null;
   const role = source?.role ?? null;
 
+  // Staff (admin / moderator) always have Premium through their role. Any
+  // leftover billing fields on the document (an old endDate or subscriptionId
+  // from before the role, or a former subscription) must never show them as
+  // "expired" or offer billing actions that do not apply.
+  if (isStaffRole(role)) {
+    return {
+      provider: "staff",
+      status: "active",
+      plan: null,
+      planLabel: null,
+      priceUsd: null,
+      startedAt: null,
+      currentPeriodEnd: null,
+      cancelAtPeriodEnd: false,
+      canCancel: false,
+      canReactivate: false,
+    };
+  }
+
   const plan = isPremiumPlanId(premium?.plan) ? premium?.plan : null;
   const subscriptionId =
     typeof premium?.subscriptionId === "string" && premium.subscriptionId
@@ -225,14 +244,12 @@ export function normalizeSubscription(
   const isActiveFlag = premium?.isActive === true;
   const cancelAtPeriodEnd = premium?.cancelAtPeriodEnd === true;
 
-  // Provider: real billing wins, then Monero evidence, then staff.
+  // Provider: real billing wins, then Monero evidence. (Staff returned above.)
   let provider: SubscriptionProvider = null;
   if (subscriptionId) {
     provider = "stripe";
   } else if (plan && hasXmrEvidence(premium, payments)) {
     provider = "monero";
-  } else if (isStaffRole(role)) {
-    provider = "staff";
   }
   // Anything else (a manual DB grant with no Stripe id and no XMR invoice)
   // keeps `provider: null`: there is no provider to call and inventing one
@@ -251,9 +268,6 @@ export function normalizeSubscription(
     status = "active";
   } else if (plan && endPresent && periodRunning) {
     // A future endDate is a real paid period even if isActive was left false.
-    status = "active";
-  } else if (provider === "staff") {
-    // Staff access is role-based, not billing-based.
     status = "active";
   } else if (isEffectivePremium(source, now)) {
     // Legacy role grant with no paid period on record.

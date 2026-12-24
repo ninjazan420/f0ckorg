@@ -33,6 +33,7 @@ export async function GET(req: Request) {
       "follow",
       "dm",
       "tagUpdate",
+      "premiumGift",
       "system",
     ];
     const requestedTypes = [

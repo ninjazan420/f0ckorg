@@ -9,6 +9,7 @@ import { CommentStatsService } from "@/lib/services/commentStatsService";
 import DOMPurify from "isomorphic-dompurify";
 import { revalidatePath } from "next/cache";
 import { commentEditBlock } from "@/lib/user-restrictions";
+import { toPublicPremiumBadge } from "@/lib/public-post";
 
 // DELETE /api/comments/[id]
 export async function DELETE(
@@ -229,7 +230,17 @@ export async function PATCH(
 
     revalidatePath("/sitemap_comments.xml");
 
-    return NextResponse.json(updatedComment);
+    const safeUpdated =
+      typeof (updatedComment as any).toObject === "function"
+        ? (updatedComment as any).toObject()
+        : updatedComment;
+    if (safeUpdated?.author) {
+      safeUpdated.author.premium = toPublicPremiumBadge(
+        safeUpdated.author.role,
+        safeUpdated.author.premium,
+      );
+    }
+    return NextResponse.json(safeUpdated);
   } catch (error) {
     console.error("Error updating comment:", error);
     return NextResponse.json(

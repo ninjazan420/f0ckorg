@@ -95,7 +95,8 @@ export async function POST(request: Request) {
           ? 402
           : result.reason === "recipient_not_found"
             ? 404
-            : result.reason === "recipient_banned"
+            : result.reason === "recipient_banned" ||
+                result.reason === "user_banned"
               ? 403
               : result.reason === "error"
                 ? 500
@@ -109,6 +110,7 @@ export async function POST(request: Request) {
         recipient_banned: "That account cannot receive Premium gifts.",
         insufficient_points: `Not enough points: ${PREMIUM_POINT_COST_PER_DAY} points buy one Premium day.`,
         user_not_found: "Your account could not be found.",
+        user_banned: "Banned accounts cannot gift Premium.",
         error: "Gift failed. Please try again.",
       };
       const codes: Record<string, string> = {
@@ -119,6 +121,7 @@ export async function POST(request: Request) {
         recipient_not_found: "RECIPIENT_NOT_FOUND",
         recipient_banned: "RECIPIENT_BANNED",
         insufficient_points: "INSUFFICIENT_POINTS",
+        user_banned: "USER_BANNED",
         error: "GIFT_FAILED",
       };
       return NextResponse.json(

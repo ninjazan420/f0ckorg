@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useSession } from "next-auth/react";
 import { Sparkles } from "lucide-react";
 import { isPremiumRole } from "@/lib/premium-limits";
+import { usePremiumSettings } from "@/hooks/usePremiumSettings";
 import { AvatarPicker } from "./AvatarPicker";
 import { Session } from "next-auth";
 
@@ -30,8 +31,11 @@ export function ProfileHeader({
   getAvatarUrl,
 }: ProfileHeaderProps) {
   const { data: session } = useSession();
-  // Staff and premium users already have every perk — never upsell them.
-  const showPremiumUpsell = !isPremiumRole(session?.user?.role);
+  const premiumSettings = usePremiumSettings();
+  // Staff and premium users already have every perk - never upsell them.
+  const viewerHasPremium =
+    premiumSettings.isPremium ?? isPremiumRole(session?.user?.role);
+  const showPremiumUpsell = !viewerHasPremium;
   return (
     <div className="flex flex-col md:flex-row gap-6">
       {/* Avatar Section with AvatarPicker */}

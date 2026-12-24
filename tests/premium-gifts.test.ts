@@ -7,7 +7,10 @@ import {
   isPremiumGiftMode,
   paidPlanLabel,
   premiumGiftCost,
+  premiumGiftInvoiceAmount,
 } from "@/lib/premium-gifts";
+import { effectivePremium, toPublicPremiumBadge } from "@/lib/public-post";
+import { viewerHidesAds } from "@/lib/premium-limits";
 import { PREMIUM_POINT_COST_PER_DAY, maxAffordablePremiumDays } from "@/lib/premium-points";
 import {
   decryptGiftToken,
@@ -53,6 +56,55 @@ describe("premium gift pure rules", () => {
     expect(paidPlanLabel("quarterly")).toBe("3 Months");
     expect(paidPlanLabel("halfyearly")).toBe("6 Months");
     expect(paidPlanLabel("yearly")).toBe("Yearly");
+  });
+
+  it("stores fiat gift invoice amounts in cents but leaves XMR untouched", () => {
+    expect(premiumGiftInvoiceAmount(2.99, "usd")).toBe(299);
+    expect(premiumGiftInvoiceAmount(24.99, "USD")).toBe(2499);
+    expect(premiumGiftInvoiceAmount(0.01196, "xmr")).toBeCloseTo(0.01196, 8);
+    expect(premiumGiftInvoiceAmount(Number.NaN, "usd")).toBe(0);
+  });
+
+  it("keeps banned accounts without premium in the public projection", () => {
+    const future = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+    expect(
+      effectivePremium("banned", { isActive: true, endDate: future }),
+    ).toBe(false);
+    expect(effectivePremium("admin", { isActive: false, endDate: new Date(0) })).toBe(true);
+    expect(effectivePremium("premium", { isActive: true, endDate: future })).toBe(true);
+    expect(effectivePremium("premium", { isActive: true, endDate: new Date(0) })).toBe(false);
+  });
+
+  it("sanitizes public premium badges and never leaks billing fields", () => {
+    const future = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+    const badge = toPublicPremiumBadge("user", {
+      isActive: true,
+      endDate: future,
+      nicknameStyle: { type: "solid", value: "purple-500" },
+      avatarFrame: "gold",
+      font: "font-mono",
+      customerId: "cus_secret",
+      invoices: [{ id: "in_secret", amount: 299 }],
+    } as any);
+    expect(badge).toEqual({
+      isActive: true,
+      nicknameStyle: { type: "solid", value: "purple-500" },
+      avatarFrame: "gold",
+      font: "font-mono",
+    });
+    expect(JSON.stringify(badge)).not.toContain("cus_secret");
+    expect(JSON.stringify(badge)).not.toContain("in_secret");
+    expect(
+      toPublicPremiumBadge("premium", { isActive: true, endDate: new Date(0) }),
+    ).toBe(false);
+    expect(toPublicPremiumBadge("banned", true)).toBe(false);
+  });
+
+  it("hides ads for any effective premium boolean, not only role names", () => {
+    expect(viewerHidesAds(true, undefined)).toBe(true);
+    expect(viewerHidesAds(true, false)).toBe(false);
+    expect(viewerHidesAds(false, true)).toBe(false);
+    expect(viewerHidesAds("admin", undefined)).toBe(true);
   });
 
   it("maxAffordablePremiumDays ignores remainders and invalid input", () => {

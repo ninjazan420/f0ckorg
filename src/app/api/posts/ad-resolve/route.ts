@@ -7,6 +7,7 @@ import Tag from "@/models/Tag";
 import { rateLimitLegacy } from "@/lib/rateLimit";
 import { resolveAdToken } from "@/lib/ad-token";
 import { guardRestrictedContentFor, resolveContentAccess } from "@/lib/content-access";
+import { toPublicPremiumBadge } from "@/lib/public-post";
 
 export async function GET(req: NextRequest) {
   try {
@@ -147,12 +148,24 @@ export async function GET(req: NextRequest) {
         tags: 0,
       };
 
-      serializedPost.author = post.author;
+      const safeAdAuthor =
+        typeof (post.author as { toObject?: () => Record<string, unknown> })
+          .toObject === "function"
+          ? (post.author as { toObject: () => Record<string, unknown> }).toObject()
+          : { ...(post.author as Record<string, unknown>) };
+      safeAdAuthor.premium = toPublicPremiumBadge(
+        post.author.role,
+        post.author.premium,
+      );
+      serializedPost.author = safeAdAuthor;
       serializedPost.uploader = {
         name: post.author.username,
         avatar: post.author.avatar,
         bio: post.author.bio,
-        premium: post.author.premium || post.author.role === "premium",
+        premium: toPublicPremiumBadge(
+          post.author.role,
+          post.author.premium,
+        ),
         admin: post.author.role === "admin",
         moderator: post.author.role === "moderator",
         joinDate: post.author.createdAt,

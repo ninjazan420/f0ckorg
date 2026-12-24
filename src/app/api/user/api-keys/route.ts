@@ -6,6 +6,7 @@ import ApiKey, { maskApiKey } from "@/models/ApiKey";
 import User from "@/models/User";
 import { PREMIUM_TIERS } from "@/lib/stripe";
 import { Types } from "mongoose";
+import { isEffectivePremium } from "@/lib/premium-access";
 
 const TIER_MAX_KEYS: Record<string, number> = {
   free: 0,
@@ -16,8 +17,8 @@ const TIER_MAX_KEYS: Record<string, number> = {
 
 function getUserTier(user: any): string {
   if (["admin", "moderator"].includes(user?.role)) return "enterprise";
-  if (!user?.premium?.isActive) return "free";
-  return user.premium.tier || "basic";
+  if (!isEffectivePremium(user)) return "free";
+  return user?.premium?.tier || "basic";
 }
 
 export async function GET() {

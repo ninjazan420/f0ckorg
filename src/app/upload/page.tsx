@@ -7,6 +7,7 @@ import { useSession } from "next-auth/react";
 import { RandomLogo } from "@/components/RandomLogo";
 import { Footer } from "@/components/Footer";
 import { UploadBox } from "./components/UploadBox";
+import { usePremiumSettings } from "@/hooks/usePremiumSettings";
 import { UploadOptions } from "./components/UploadOptions";
 import { AutoTagCard } from "./components/AutoTagCard";
 import { FileList } from "./components/FileList";
@@ -53,7 +54,10 @@ interface DuplicateWarning {
 export default function UploadPage() {
   const router = useRouter();
   const { data: session } = useSession();
-  const isPremiumOrAdmin = ["premium", "admin", "moderator"].includes(session?.user?.role || "");
+  const premiumSettings = usePremiumSettings();
+  const isPremiumOrAdmin =
+    premiumSettings.isPremium ??
+    ["premium", "admin", "moderator"].includes(session?.user?.role || "");
   // const [files, setFiles] = useState<File[]>([]); // No longer needed, managed by fileItems
   // const [urlData, setUrlData] = useState<PreviewImageUrlData[]>([]); // No longer needed, managed by fileItems
   const [error, setError] = useState<string | null>(null);

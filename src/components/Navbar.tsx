@@ -140,9 +140,9 @@ export const Navbar = () => {
   const avatarAlt = loggedInUsername
     ? `${loggedInUsername}'s avatar`
     : "Your avatar";
-  const isPrivileged = ["premium", "admin", "moderator"].includes(
-    session?.user?.role || "",
-  );
+  const isPrivileged =
+    premiumSettings.isPremium ??
+    ["premium", "admin", "moderator"].includes(session?.user?.role || "");
 
   const cleanPageTitle = (title: string | undefined): string => {
     if (!title) return "f0ck.org";

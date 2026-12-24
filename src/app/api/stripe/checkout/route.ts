@@ -6,6 +6,7 @@ import dbConnect from '@/lib/db/mongodb';
 import User from '@/models/User';
 import { recordPaidPremiumGift } from '@/lib/premium-gift-server';
 import { paidPlanLabel } from '@/lib/premium-gifts';
+import { isEffectivePremium } from '@/lib/premium-access';
 
 function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -100,15 +101,13 @@ export async function POST(req: NextRequest) {
       giftRecipient = recipient as unknown as { _id: any; username: string; role?: string };
     }
 
-    // Prüfen, ob der Benutzer bereits ein aktives Premium-Abonnement hat
-    // (a paid gift does not conflict with the giver's own subscription).
-    if (
-      !giftRecipient &&
-      user.premium?.isActive &&
-      user.premium?.subscriptionId
-    ) {
+    // Prüfen, ob der Benutzer bereits wirksames Premium hat (Staff-Rolle,
+    // laufende Stripe/Monero/Points/Gift-Laufzeit). Ein abgelaufener Altvertrag
+    // mit gesetztem subscriptionId darf eine Neuanmeldung nicht blockieren.
+    // (A paid gift does not conflict with the giver's own subscription.)
+    if (!giftRecipient && isEffectivePremium(user as any)) {
       return NextResponse.json(
-        { error: 'User already has an active premium subscription' },
+        { error: 'User already has active premium access' },
         { status: 400 }
       );
     }
@@ -144,7 +143,7 @@ export async function POST(req: NextRequest) {
           plan,
           paymentRef,
           amountUsd: amount !== null ? amount / 100 : null,
-          currency: "eur",
+          currency: "usd",
         });
         if (!giftResult.ok) {
           return NextResponse.json(
@@ -215,12 +214,15 @@ export async function POST(req: NextRequest) {
       }
       const giftSession = await stripe.checkout.sessions.create({
         mode: "payment",
+        // Card only keeps gift payments synchronous (settled in the same
+        // checkout.session.completed event). The storefront prices are USD.
+        payment_method_types: ["card"],
         client_reference_id: user.id,
         ...(user.email ? { customer_email: user.email } : {}),
         line_items: [
           {
             price_data: {
-              currency: "eur",
+              currency: "usd",
               unit_amount: amount,
               product_data: {
                 name: `f0ck.org Premium Gift — ${paidPlanLabel(plan)}`,
@@ -246,7 +248,7 @@ export async function POST(req: NextRequest) {
         },
         success_url: `${publicUrl}/premium/success?gift=1&recipient=${encodeURIComponent(giftRecipient.username)}&session_id={CHECKOUT_SESSION_ID}`,
         cancel_url: `${publicUrl}/user/${encodeURIComponent(giftRecipient.username)}`,
-      });
+      } as any);
       return NextResponse.json({
         sessionId: giftSession.id,
         url: giftSession.url,

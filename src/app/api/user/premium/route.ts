@@ -95,7 +95,7 @@ function activeFeatureKeys(
   }
 
   // Perk switches that are opt-out and therefore not identical to `granted`.
-  if (viewerHidesAds(role, premium?.hideAds)) features.push('adFree');
+  if (viewerHidesAds(granted, premium?.hideAds)) features.push('adFree');
   if (viewerKeepsOriginalVideo(granted, premium?.keepOriginalVideoQuality)) {
     features.push('originalVideoQuality');
   }

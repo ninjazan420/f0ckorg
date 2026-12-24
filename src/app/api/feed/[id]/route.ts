@@ -12,6 +12,7 @@ import {
   guardRestrictedContentFor,
   resolveContentAccess,
 } from "@/lib/content-access";
+import { toPublicPremiumBadge } from "@/lib/public-post";
 
 /**
  * Normalize the optional `source` field: trimmed, empty → null (cleared),
@@ -245,12 +246,24 @@ export async function GET(
         tags: 0,
       };
 
-      serializedPost.author = post.author;
+      const safeAuthor =
+        typeof (post.author as { toObject?: () => Record<string, unknown> })
+          .toObject === "function"
+          ? (post.author as { toObject: () => Record<string, unknown> }).toObject()
+          : { ...(post.author as Record<string, unknown>) };
+      safeAuthor.premium = toPublicPremiumBadge(
+        post.author.role,
+        post.author.premium,
+      );
+      serializedPost.author = safeAuthor;
       serializedPost.uploader = {
         name: post.author.username,
         avatar: post.author.avatar,
         bio: post.author.bio,
-        premium: post.author.premium || ["premium", "admin", "moderator"].includes(post.author.role),
+        premium: toPublicPremiumBadge(
+          post.author.role,
+          post.author.premium,
+        ),
         nicknameStyle: typeof post.author.premium === "object" && post.author.premium ? post.author.premium.nicknameStyle : null,
         avatarFrame: typeof post.author.premium === "object" && post.author.premium ? post.author.premium.avatarFrame : null,
         font: typeof post.author.premium === "object" && post.author.premium ? post.author.premium.font : null,

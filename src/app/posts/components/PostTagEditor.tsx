@@ -4,6 +4,7 @@ import { useSession } from "next-auth/react";
 import { StatusBanner } from "@/components/StatusBanner";
 import { toast } from "react-hot-toast";
 import { Sparkles } from "lucide-react";
+import { usePremiumSettings } from "@/hooks/usePremiumSettings";
 import {
   autoTagErrorDisposition,
   autoTagErrorMessage,
@@ -27,6 +28,7 @@ export function PostTagEditor({
   authorUsername,
 }: PostTagEditorProps) {
   const { data: session } = useSession();
+  const premiumSettings = usePremiumSettings();
   const [tags, setTags] = useState<string[]>(initialTags || []);
   const [inputValue, setInputValue] = useState("");
   const [isEditing, setIsEditing] = useState(false);
@@ -57,6 +59,7 @@ export function PostTagEditor({
     canOfferAutoTag({
       authenticated: !!session?.user,
       role: session?.user?.role,
+      premium: premiumSettings.isPremium === true,
       isUploader,
     });
 
