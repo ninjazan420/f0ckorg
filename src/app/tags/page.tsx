@@ -23,8 +23,18 @@ import {
 } from "@/lib/tags-stats";
 
 export const metadata: Metadata = {
-  title: "Tags",
-  description: "Browse and discover content by tags on f0ck.org",
+  title: "Browse Tags & Topics",
+  description:
+    "Explore thousands of tags on the f0ck.org anonymous imageboard: characters, artists, memes, categories and niche topics with real post counts, followers and tag wiki descriptions.",
+  keywords: [
+    "imageboard tags",
+    "browse tags",
+    "tag index",
+    "anime tags",
+    "meme tags",
+    "f0ck.org tags",
+    "anonymous imageboard",
+  ],
   alternates: {
     canonical: `${siteConfig.url}/tags`,
   },

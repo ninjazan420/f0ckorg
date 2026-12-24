@@ -143,7 +143,9 @@ export default function ContactTicketsPanel({
   const { data: session } = useSession();
   const [rows, setRows] = useState<QueueRow[]>([]);
   const [counts, setCounts] = useState({ open: 0, claimed: 0, closed: 0, total: 0 });
-  const [statusFilter, setStatusFilter] = useState<Status | "all">("open");
+  const [statusFilter, setStatusFilter] = useState<Status | "all">(
+    initialTicketId ? "all" : "open",
+  );
   const [priorityFilter, setPriorityFilter] = useState<Priority | "all">("all");
   const [onlyMine, setOnlyMine] = useState(false);
 

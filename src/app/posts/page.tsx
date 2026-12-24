@@ -109,8 +109,18 @@ export async function generateMetadata({
   const sp = (await searchParams) ?? {};
 
   return {
-    title: "Posts",
-    description: "Browse and discover content on f0ck.org",
+    title: "Browse Images, GIFs & Videos",
+    description:
+      "Browse the f0ck.org anonymous imageboard: filter safe images, GIFs and videos by tag, uploader, date, rating or search. No account required for safe content.",
+    keywords: [
+      "anonymous imageboard",
+      "browse images",
+      "browse gifs",
+      "browse videos",
+      "imageboard",
+      "tags",
+      "f0ck.org posts",
+    ],
     alternates: {
       canonical: getPostsCanonical(sp),
       types: {

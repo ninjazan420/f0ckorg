@@ -14,7 +14,8 @@ interface IPoolPostMeta {
 interface IPool extends mongoose.Document {
   name: string;
   description: string;
-  creator: mongoose.Types.ObjectId;
+  /** Null when the creator deleted their account (pool stays anonymous). */
+  creator: mongoose.Types.ObjectId | null;
   contributors: mongoose.Types.ObjectId[];
   posts: mongoose.Types.ObjectId[];
   postsWithMeta: IPoolPostMeta[];
@@ -61,7 +62,8 @@ const poolSchema = new mongoose.Schema(
     creator: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
-      required: true,
+      required: false,
+      default: null,
     },
     contributors: [
       {

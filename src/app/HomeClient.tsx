@@ -120,6 +120,57 @@ export default function HomeClient() {
             Upload
           </Link>
         </nav>
+
+        <section
+          aria-labelledby="about-f0ck-heading"
+          className="w-full max-w-3xl mx-auto px-4 pb-10 pt-4"
+        >
+          <div className="rounded-2xl border border-zinc-200/80 bg-white/50 p-5 text-left dark:border-zinc-800/80 dark:bg-zinc-900/50 sm:p-6">
+            <h2
+              id="about-f0ck-heading"
+              className="text-lg font-semibold text-gray-900 dark:text-zinc-100 font-[family-name:var(--font-space-grotesk)]"
+            >
+              Anonymous imageboard for images, GIFs, videos and memes
+            </h2>
+            <p className="mt-2 text-sm leading-relaxed text-gray-600 dark:text-zinc-400">
+              f0ck.org is a free anonymous imageboard built around tags, content
+              ratings and community-driven discovery. Browse safe images, GIFs
+              and videos without an account, upload safe media anonymously, or
+              sign up to comment with a name, follow tags and uploaders, save
+              favorites and collect posts in pools.
+            </p>
+            <p className="mt-2 text-sm leading-relaxed text-gray-600 dark:text-zinc-400">
+              Every post is tagged and rated so you can filter what you see.
+              Search and browse by tag, uploader, media type or date, read the
+              full documentation for the public REST API, or check the community
+              rules before posting. The platform is for adults 18+ and stores no
+              third-party analytics or advertising trackers.
+            </p>
+            <nav
+              aria-label="Explore f0ck.org"
+              className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-sm font-medium text-purple-600 dark:text-purple-400"
+            >
+              <Link href="/posts" className="hover:underline">
+                Browse all posts
+              </Link>
+              <Link href="/tags" className="hover:underline">
+                Explore tags
+              </Link>
+              <Link href="/upload" className="hover:underline">
+                Upload anonymously
+              </Link>
+              <Link href="/f0ck/api" className="hover:underline">
+                Public API docs
+              </Link>
+              <Link href="/help" className="hover:underline">
+                Help &amp; FAQ
+              </Link>
+              <Link href="/rules" className="hover:underline">
+                Community rules
+              </Link>
+            </nav>
+          </div>
+        </section>
       </div>
       {showChristmas && <ChristmasBottomSnow />}
       <Footer />

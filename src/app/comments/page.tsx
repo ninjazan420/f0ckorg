@@ -11,8 +11,16 @@ import { getCanonicalPostId } from "@/lib/post-id";
 import { RESTRICTED_RATINGS } from "@/lib/content-access";
 
 export const metadata: Metadata = {
-  title: "Comments",
-  description: "Explore and manage comments on f0ck.org",
+  title: "Recent Comments & Discussions",
+  description:
+    "Read recent comments and discussions from the f0ck.org anonymous imageboard. Safe comments are public; sign in to join threads and reply to uploaded images, GIFs and videos.",
+  keywords: [
+    "imageboard comments",
+    "anonymous comments",
+    "recent discussions",
+    "f0ck.org comments",
+    "community",
+  ],
   alternates: {
     canonical: `${siteConfig.url}/comments`,
     types: {

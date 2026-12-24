@@ -195,7 +195,7 @@ export async function PUT(
           return createErrorResponse("Pool not found", 404);
         }
 
-        const isCreator = pool.creator.toString() === session.user.id;
+        const isCreator = pool.creator?.toString() === session.user.id;
         const isContributor = pool.contributors.some(
           (c: mongoose.Types.ObjectId) => c.toString() === session.user.id,
         );
@@ -357,7 +357,7 @@ export async function POST(
         const pool = await Pool.findById(id);
         if (!pool) return createErrorResponse("Pool not found", 404);
 
-        const isCreator = pool.creator.toString() === session.user.id;
+        const isCreator = pool.creator?.toString() === session.user.id;
         const isContributor = pool.contributors.some(
           (c: mongoose.Types.ObjectId) => c.toString() === session.user.id,
         );
@@ -385,7 +385,7 @@ export async function POST(
           }
           // Track as contributor if not creator and not already a contributor
           if (
-            session.user.id !== pool.creator.toString() &&
+            session.user.id !== pool.creator?.toString() &&
             !pool.contributors.some(
               (c: mongoose.Types.ObjectId) => c.toString() === session.user.id,
             )
@@ -448,7 +448,7 @@ export async function DELETE(
            return createErrorResponse("Pool not found", 404);
          }
 
-         const isCreator = pool.creator.toString() === session.user.id;
+         const isCreator = pool.creator?.toString() === session.user.id;
          const isModeratorOrAdmin = ["admin", "moderator"].includes(
            session.user.role || "",
          );

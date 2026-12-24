@@ -44,7 +44,7 @@ export async function POST(
           return createErrorResponse("Pool not found", 404);
         }
 
-        const isCreator = pool.creator.toString() === session.user.id;
+        const isCreator = pool.creator?.toString() === session.user.id;
         const isContributor = pool.contributors.some(
           (c: mongoose.Types.ObjectId) => c.toString() === session.user.id,
         );

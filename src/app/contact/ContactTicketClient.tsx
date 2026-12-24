@@ -7,7 +7,10 @@ import {
   Copy,
   Loader2,
   LifeBuoy,
+  Lock,
+  MessageSquare,
   Search,
+  Send,
   Ticket,
 } from "lucide-react";
 
@@ -49,6 +52,22 @@ interface CreatedTicket {
   createdAt: string;
 }
 
+interface ThreadReply {
+  id: string;
+  author: "reporter" | "staff";
+  body: string | null;
+  staffName: string | null;
+  createdAt: string;
+  unavailable: boolean;
+}
+
+interface TicketThread {
+  subject: string | null;
+  message: string | null;
+  messageUnavailable: boolean;
+  replies: ThreadReply[];
+}
+
 interface StatusResult {
   ticketNumber: string;
   status: "open" | "claimed" | "closed";
@@ -58,6 +77,7 @@ interface StatusResult {
   createdAt: string | null;
   closedAt: string | null;
   canAddReply: boolean;
+  thread?: TicketThread;
 }
 
 function StatusPill({ status }: { status: StatusResult["status"] }) {
@@ -92,9 +112,15 @@ export default function ContactTicketClient() {
   const [copied, setCopied] = useState<string | null>(null);
 
   const [statusInput, setStatusInput] = useState("");
+  const [replyTokenInput, setReplyTokenInput] = useState("");
   const [statusResult, setStatusResult] = useState<StatusResult | null>(null);
   const [statusError, setStatusError] = useState<string | null>(null);
   const [statusLoading, setStatusLoading] = useState(false);
+
+  const [replyMessage, setReplyMessage] = useState("");
+  const [replySubmitting, setReplySubmitting] = useState(false);
+  const [replyError, setReplyError] = useState<string | null>(null);
+  const [replySuccess, setReplySuccess] = useState<string | null>(null);
 
   // Same SDK-ready dance as the login form (the script is loaded in layout.tsx).
   useEffect(() => {
@@ -128,6 +154,51 @@ export default function ContactTicketClient() {
       setCopied(null);
     }
   };
+
+  const lookupTicket = useCallback(async (ticketNumber: string, replyToken: string) => {
+    const number = ticketNumber.trim().toUpperCase();
+    const token = replyToken.trim();
+    setStatusError(null);
+    setStatusResult(null);
+    setReplyError(null);
+    setReplySuccess(null);
+    setStatusLoading(true);
+    try {
+      const response = await fetch(
+        `/api/contact/${encodeURIComponent(number)}`,
+        {
+          cache: "no-store",
+          headers: token ? { "X-Contact-Token": token } : undefined,
+        },
+      );
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(data.error || "No ticket with that number.");
+      }
+      setStatusResult(data as StatusResult);
+    } catch (err) {
+      setStatusError(err instanceof Error ? err.message : "Lookup failed.");
+    } finally {
+      setStatusLoading(false);
+    }
+  }, []);
+
+  // Private access links use the URL fragment (#ticket=…&token=…) so the token
+  // is never sent to the server in the page request or in Referer headers.
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+    const queryParams = new URLSearchParams(window.location.search);
+    const ticket =
+      hashParams.get("ticket") || queryParams.get("ticket") || "";
+    const token =
+      hashParams.get("token") || queryParams.get("token") || "";
+    if (!ticket) return;
+    const normalized = ticket.trim().toUpperCase();
+    setStatusInput(normalized);
+    setReplyTokenInput(token);
+    void lookupTicket(normalized, token);
+  }, [lookupTicket]);
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -195,26 +266,58 @@ export default function ContactTicketClient() {
 
   const handleStatusCheck = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    setStatusError(null);
-    setStatusResult(null);
-    setStatusLoading(true);
+    await lookupTicket(statusInput, replyTokenInput);
+  };
+
+  const handleReplySubmit = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!statusResult || replySubmitting) return;
+    setReplyError(null);
+    setReplySuccess(null);
+
+    const token = replyTokenInput.trim();
+    if (!token) {
+      setReplyError("Enter your reply token above before replying.");
+      return;
+    }
+    const text = replyMessage.trim();
+    if (text.length < MESSAGE_MIN) {
+      setReplyError(`A reply must be between ${MESSAGE_MIN} and ${MESSAGE_MAX} characters.`);
+      return;
+    }
+
+    setReplySubmitting(true);
     try {
       const response = await fetch(
-        `/api/contact/${encodeURIComponent(statusInput.trim().toUpperCase())}`,
+        `/api/contact/${encodeURIComponent(statusResult.ticketNumber)}/reply`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ replyToken: token, message: text }),
+        },
       );
       const data = await response.json().catch(() => ({}));
       if (!response.ok) {
-        throw new Error(data.error || "No ticket with that number.");
+        throw new Error(data.error || "Could not add your reply.");
       }
-      setStatusResult(data as StatusResult);
+      setReplyMessage("");
+      await lookupTicket(statusResult.ticketNumber, token);
+      setReplySuccess("Reply sent. It is now part of the ticket thread.");
     } catch (err) {
-      setStatusError(err instanceof Error ? err.message : "Lookup failed.");
+      setReplyError(err instanceof Error ? err.message : "Could not add your reply.");
     } finally {
-      setStatusLoading(false);
+      setReplySubmitting(false);
     }
   };
 
   if (created) {
+    const privateLink =
+      typeof window !== "undefined"
+        ? `${window.location.origin}/contact#ticket=${encodeURIComponent(
+            created.ticketNumber,
+          )}&token=${encodeURIComponent(created.replyToken)}`
+        : "";
+
     return (
       <div
         className="p-6 rounded-2xl bg-white/60 dark:bg-gray-800/50 backdrop-blur-sm border border-green-500/25 dark:border-green-500/20"
@@ -228,16 +331,15 @@ export default function ContactTicketClient() {
         </div>
 
         <p className="text-sm text-gray-600 dark:text-gray-400">
-          Your request is in the moderation queue. A moderator reviews it and
-          will get back to you by e-mail{" "}
+          Your request is in the moderation queue. A moderator reviews it and{" "}
           {email.trim() ? (
             <>
-              at <strong className="text-gray-800 dark:text-gray-200">{email.trim()}</strong>
+              will get back to you by e-mail at{" "}
+              <strong className="text-gray-800 dark:text-gray-200">{email.trim()}</strong>.
             </>
           ) : (
-            "if you left an address — you did not, so no reply is possible"
+            "answers inside this ticket — use your private access link below to read the reply."
           )}
-          .
         </p>
 
         <div className="mt-5 space-y-3">
@@ -259,8 +361,7 @@ export default function ContactTicketClient() {
               </button>
             </div>
             <p className="mt-2 text-[11px] text-gray-500 dark:text-gray-400">
-              Keep this number. It is the reference for the status check below
-              and for any follow-up mail.
+              Keep this number. It is the public reference for status checks.
             </p>
           </div>
 
@@ -282,23 +383,42 @@ export default function ContactTicketClient() {
               </button>
             </div>
             <p className="mt-2 text-[11px] text-gray-500 dark:text-gray-400">
-              With this token you can add information to your ticket without an
-              account. We only store its hash — there is no recovery, so save it
-              now.
+              The token unlocks your ticket conversation and lets you reply. Only
+              its hash is stored — there is no recovery, so save it or copy the
+              private link now.
             </p>
           </div>
+
+          {privateLink && (
+            <div className="p-3 rounded-xl bg-purple-500/5 border border-purple-500/20">
+              <div className={labelClass}>Private access link</div>
+              <p className="font-mono text-[11px] text-gray-700 dark:text-gray-300 break-all">
+                {privateLink}
+              </p>
+              <button
+                type="button"
+                onClick={() => copy(privateLink, "link")}
+                className="mt-2 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-purple-600 hover:bg-purple-700 text-white transition"
+              >
+                <Copy className="w-3.5 h-3.5" />
+                {copied === "link" ? "Link copied" : "Copy private link"}
+              </button>
+            </div>
+          )}
         </div>
 
         <div className="mt-5 flex flex-wrap gap-2">
           <button
             type="button"
-            onClick={() => {
+            onClick={async () => {
               setStatusInput(created.ticketNumber);
+              setReplyTokenInput(created.replyToken);
               setCreated(null);
+              await lookupTicket(created.ticketNumber, created.replyToken);
             }}
             className="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-sm font-medium transition-colors"
           >
-            Check ticket status
+            Open ticket &amp; replies
           </button>
           <button
             type="button"
@@ -363,7 +483,7 @@ export default function ContactTicketClient() {
           />
           <p className="mt-1.5 text-[11px] text-gray-500 dark:text-gray-400">
             Only used to answer you. Without an address the ticket is still
-            processed — you just have to check back here.
+            processed — use the private access link to read replies and follow up.
           </p>
         </div>
 
@@ -471,8 +591,9 @@ export default function ContactTicketClient() {
         </button>
 
         <p className="text-[11px] text-center text-gray-500 dark:text-gray-400">
-          Messages are stored encrypted and deleted when the ticket is closed.
-          Do not include passwords or payment data.
+          Messages are stored encrypted. Keep your ticket number and reply token
+          to read replies in the private thread. Do not include passwords or
+          payment data.
         </p>
       </form>
 
@@ -481,34 +602,60 @@ export default function ContactTicketClient() {
         className="p-5 rounded-2xl bg-white/50 dark:bg-gray-800/40 backdrop-blur-sm border border-gray-200 dark:border-gray-700/30"
       >
         <h2 className="text-xs font-bold uppercase tracking-wider text-purple-600 dark:text-purple-400 mb-3 flex items-center gap-2">
-          <LifeBuoy className="w-4 h-4" /> Ticket status
+          <LifeBuoy className="w-4 h-4" /> Ticket status &amp; replies
         </h2>
         <p className="text-xs text-gray-600 dark:text-gray-400 mb-3">
           Enter your ticket number to see whether it is still waiting, being
-          worked on, or closed. Nothing else is shown — no message content.
+          worked on, or closed. Add the reply token from ticket creation to read
+          the conversation and send a follow-up.
         </p>
-        <div className="flex flex-col sm:flex-row gap-2">
-          <input
-            name="ticketNumber"
-            value={statusInput}
-            onChange={(e) => setStatusInput(e.target.value.toUpperCase())}
-            placeholder="F0CK-7F3K9Q"
-            maxLength={12}
-            className={`${inputClass} font-mono tracking-wider`}
-          />
-          <button
-            type="submit"
-            disabled={statusLoading || statusInput.trim().length < 6}
-            className="shrink-0 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-800 dark:text-gray-200 text-sm font-medium transition disabled:opacity-50"
-          >
-            {statusLoading ? (
-              <Loader2 className="w-4 h-4 animate-spin" />
-            ) : (
-              <Search className="w-4 h-4" />
-            )}
-            Check
-          </button>
+        <div className="grid gap-2 sm:grid-cols-2">
+          <div>
+            <label htmlFor="status-ticket-number" className={labelClass}>
+              Ticket number
+            </label>
+            <input
+              id="status-ticket-number"
+              name="ticketNumber"
+              value={statusInput}
+              onChange={(e) => setStatusInput(e.target.value.toUpperCase())}
+              placeholder="F0CK-7F3K9Q"
+              maxLength={12}
+              className={`${inputClass} font-mono tracking-wider`}
+            />
+          </div>
+          <div>
+            <label htmlFor="status-reply-token" className={labelClass}>
+              Reply token <span className="font-normal normal-case">(optional)</span>
+            </label>
+            <div className="relative">
+              <Lock className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-400" />
+              <input
+                id="status-reply-token"
+                name="replyToken"
+                value={replyTokenInput}
+                onChange={(e) => setReplyTokenInput(e.target.value)}
+                placeholder="Paste token to read replies"
+                maxLength={200}
+                autoComplete="off"
+                spellCheck={false}
+                className={`${inputClass} pl-8 font-mono text-xs`}
+              />
+            </div>
+          </div>
         </div>
+        <button
+          type="submit"
+          disabled={statusLoading || statusInput.trim().length < 6}
+          className="mt-3 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-800 dark:text-gray-200 text-sm font-medium transition disabled:opacity-50"
+        >
+          {statusLoading ? (
+            <Loader2 className="w-4 h-4 animate-spin" />
+          ) : (
+            <Search className="w-4 h-4" />
+          )}
+          Check ticket
+        </button>
 
         {statusError && (
           <p role="alert" className="mt-3 text-sm text-red-600 dark:text-red-400">
@@ -549,9 +696,137 @@ export default function ContactTicketClient() {
                 </>
               )}
             </dl>
-            {!statusResult.canAddReply && (
+
+            {statusResult.thread ? (
+              <div className="mt-4 space-y-3 border-t border-gray-200 dark:border-gray-700/50 pt-4">
+                <div>
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400 mb-1">
+                    Subject
+                  </div>
+                  <p className="text-sm font-medium text-gray-900 dark:text-gray-100 break-words">
+                    {statusResult.thread.subject ?? "(unavailable)"}
+                  </p>
+                </div>
+
+                <div>
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400 mb-1">
+                    Your original message
+                  </div>
+                  {statusResult.thread.messageUnavailable ||
+                  statusResult.thread.message === null ? (
+                    <p className="text-xs text-red-600 dark:text-red-400">
+                      The message could not be decrypted on the server.
+                    </p>
+                  ) : (
+                    <p className="whitespace-pre-wrap break-words rounded-lg bg-white/70 p-3 text-sm text-gray-800 dark:bg-gray-900/40 dark:text-gray-200">
+                      {statusResult.thread.message}
+                    </p>
+                  )}
+                </div>
+
+                <div>
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400 mb-1 flex items-center gap-1.5">
+                    <MessageSquare className="w-3.5 h-3.5" /> Conversation
+                  </div>
+                  {statusResult.thread.replies.length === 0 ? (
+                    <p className="text-xs text-gray-500 dark:text-gray-400">
+                      No replies yet. Staff answers will appear here.
+                    </p>
+                  ) : (
+                    <div className="space-y-2">
+                      {statusResult.thread.replies.map((reply) => (
+                        <div
+                          key={reply.id}
+                          className={`rounded-lg border p-3 text-sm ${
+                            reply.author === "staff"
+                              ? "border-purple-500/25 bg-purple-500/5"
+                              : "border-gray-200 bg-white/60 dark:border-gray-700/40 dark:bg-gray-900/30"
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2 text-[11px] text-gray-500 dark:text-gray-400">
+                            <span className="font-semibold">
+                              {reply.author === "staff"
+                                ? `Staff · ${reply.staffName ?? "Moderator"}`
+                                : "You"}
+                            </span>
+                            <span>
+                              {reply.createdAt
+                                ? new Date(reply.createdAt).toLocaleString()
+                                : "—"}
+                            </span>
+                          </div>
+                          {reply.unavailable || reply.body === null ? (
+                            <p className="mt-1 text-xs text-red-600 dark:text-red-400">
+                              This reply could not be decrypted.
+                            </p>
+                          ) : (
+                            <p className="mt-1 whitespace-pre-wrap break-words text-gray-800 dark:text-gray-200">
+                              {reply.body}
+                            </p>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {statusResult.canAddReply ? (
+                  <form onSubmit={handleReplySubmit} className="space-y-2 pt-1">
+                    <label
+                      htmlFor="contact-followup"
+                      className="block text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400"
+                    >
+                      Add information / reply
+                    </label>
+                    <textarea
+                      id="contact-followup"
+                      value={replyMessage}
+                      onChange={(e) => setReplyMessage(e.target.value)}
+                      rows={3}
+                      minLength={MESSAGE_MIN}
+                      maxLength={MESSAGE_MAX}
+                      placeholder="Add details for the moderator…"
+                      className={`${inputClass} resize-y`}
+                    />
+                    {replyError && (
+                      <p role="alert" className="text-xs text-red-600 dark:text-red-400">
+                        {replyError}
+                      </p>
+                    )}
+                    {replySuccess && (
+                      <p role="status" className="text-xs text-emerald-600 dark:text-emerald-400">
+                        {replySuccess}
+                      </p>
+                    )}
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] text-gray-500 dark:text-gray-400">
+                        {replyMessage.length}/{MESSAGE_MAX}
+                      </span>
+                      <button
+                        type="submit"
+                        disabled={replySubmitting || replyMessage.trim().length < MESSAGE_MIN}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-purple-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-purple-700 disabled:opacity-50"
+                      >
+                        {replySubmitting ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <Send className="w-3.5 h-3.5" />
+                        )}
+                        {replySubmitting ? "Sending..." : "Send reply"}
+                      </button>
+                    </div>
+                  </form>
+                ) : (
+                  <p className="text-[11px] text-gray-500 dark:text-gray-400">
+                    This ticket is closed or the thread is full — replies are no
+                    longer possible. Open a new ticket and reference this number if needed.
+                  </p>
+                )}
+              </div>
+            ) : (
               <p className="mt-3 text-[11px] text-gray-500 dark:text-gray-400">
-                This ticket is closed — replies are no longer possible.
+                Enter your reply token above and check again to read the full
+                conversation and add a follow-up.
               </p>
             )}
           </div>

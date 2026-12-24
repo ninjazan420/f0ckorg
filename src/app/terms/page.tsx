@@ -5,8 +5,17 @@ import { Metadata } from "next";
 import { siteConfig } from "../metadata";
 
 export const metadata: Metadata = {
-  title: "Terms of Service",
-  description: "Terms of Service for f0ck.org",
+  title: "Terms of Service & Privacy",
+  description:
+    "Terms of Service and privacy summary for f0ck.org: account data, uploads, content rights, 18+ policy, DMCA takedowns, moderation and how to delete your account.",
+  keywords: [
+    "f0ck.org terms",
+    "privacy",
+    "imageboard terms",
+    "DMCA",
+    "account deletion",
+    "data export",
+  ],
   alternates: {
     canonical: `${siteConfig.url}/terms`,
   },

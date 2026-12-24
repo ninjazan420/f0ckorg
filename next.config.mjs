@@ -260,6 +260,14 @@ const nextConfig = {
   async redirects() {
     return [
       {
+        // One canonical host: www duplicates every URL and produced
+        // "alternate page with proper canonical tag" rows in Search Console.
+        source: '/:path*',
+        has: [{ type: 'host', value: 'www.f0ck.org' }],
+        destination: 'https://f0ck.org/:path*',
+        permanent: true,
+      },
+      {
         // Single canonical public docs page: /api-docs is an alias of /f0ck/api
         source: '/api-docs',
         destination: '/f0ck/api',

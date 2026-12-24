@@ -24,6 +24,7 @@ import { ReportModal } from "@/components/ReportModal";
 import { PostLightbox } from "@/components/PostLightbox";
 import { GifImage } from "@/components/GifImage";
 import { useContentRatingFilter } from "@/hooks/useContentRatingFilter";
+import { shouldCoverPostMedia } from "@/lib/content-filter";
 import {
   effectivePremium,
   type PremiumLike,
@@ -824,16 +825,18 @@ export function PostDetails({
 
   // Same cover rule as the lightbox: hidden-by-filter OR blurred-by-setting.
   // Anonymous visitors can never reveal restricted media before signing in.
-  const ratingCovered =
-    !ratingsReady ||
-    isRatingFilteredOut(post.contentRating) ||
-    isRatingBlurredBySetting(post.contentRating);
+  // Safe posts are never covered - also not during SSR before hydration.
   const mediaRevealId = `${post.id}:${post.contentRating}:${
     blurRestricted ? "blur" : "plain"
   }`;
-  const anonymousRestricted = !session?.user && post.contentRating !== "safe";
-  const mediaCovered =
-    (ratingCovered && mediaRevealKey !== mediaRevealId) || anonymousRestricted;
+  const mediaCovered = shouldCoverPostMedia({
+    rating: post.contentRating,
+    authenticated: !!session?.user,
+    ratingsReady,
+    hiddenByFilter: isRatingFilteredOut(post.contentRating),
+    blurredBySetting: isRatingBlurredBySetting(post.contentRating),
+    revealed: mediaRevealKey === mediaRevealId,
+  });
 
   // Only http(s) sources are rendered as links (never javascript: etc.).
   const sourceCandidate =

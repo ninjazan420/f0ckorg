@@ -43,6 +43,8 @@ const INITIAL_UPLOADS_LIMIT = 18;
  */
 interface ProfileCounters {
   uploads: number;
+  /** Safe posts only - the content that may make a profile indexable. */
+  safeUploads: number;
   comments: number;
   favorites: number;
   likes: number;
@@ -53,6 +55,7 @@ interface ProfileCounters {
 
 const ZERO_COUNTERS: ProfileCounters = {
   uploads: 0,
+  safeUploads: 0,
   comments: 0,
   favorites: 0,
   likes: 0,
@@ -184,45 +187,53 @@ async function getProfileCounters(
     const userId = new Types.ObjectId(user.id);
     const postScope = userPostScopeMatch(user.id, user.uploadIds);
 
-    const [uploads, comments, tags, pools, listSizes] = await Promise.all([
-      // Canonical upload scope: author OR uploads-array refs (deduplicated by
-      // the $or itself), exactly what the API counts.
-      user.showUploads ? Post.countDocuments(postScope) : Promise.resolve(0),
-      user.showComments
-        ? Comment.countDocuments({ author: userId, status: "approved" })
-        : Promise.resolve(0),
-      Tag.countDocuments({ creator: userId }),
-      user.showPools
-        ? Pool.countDocuments({
-            $or: [{ creator: userId }, { contributors: userId }],
-          })
-        : Promise.resolve(0),
-      // Array-backed counters without shipping the arrays themselves.
-      User.aggregate<{
-        likes: number;
-        dislikes: number;
-        favorites: number;
-        storedUploads: number;
-      }>([
-        { $match: { _id: userId } },
-        {
-          $project: {
-            _id: 0,
-            likes: { $size: { $ifNull: ["$likes", []] } },
-            dislikes: { $size: { $ifNull: ["$dislikes", []] } },
-            favorites: { $size: { $ifNull: ["$favorites", []] } },
-            // Legacy denormalised counter: the same fallback the API uses when
-            // neither the author path nor the uploads array resolves a post.
-            storedUploads: { $ifNull: ["$stats.uploads", 0] },
+    const [uploads, safeUploads, comments, tags, pools, listSizes] =
+      await Promise.all([
+        // Canonical upload scope: author OR uploads-array refs (deduplicated by
+        // the $or itself), exactly what the API counts.
+        user.showUploads ? Post.countDocuments(postScope) : Promise.resolve(0),
+        // Safe posts are the only uploads that may make a profile indexable:
+        // sketchy/unsafe media is blurred for anonymous crawlers and kept out
+        // of search on the post/tag sitemaps as well.
+        user.showUploads
+          ? Post.countDocuments({ ...postScope, contentRating: "safe" })
+          : Promise.resolve(0),
+        user.showComments
+          ? Comment.countDocuments({ author: userId, status: "approved" })
+          : Promise.resolve(0),
+        Tag.countDocuments({ creator: userId }),
+        user.showPools
+          ? Pool.countDocuments({
+              $or: [{ creator: userId }, { contributors: userId }],
+            })
+          : Promise.resolve(0),
+        // Array-backed counters without shipping the arrays themselves.
+        User.aggregate<{
+          likes: number;
+          dislikes: number;
+          favorites: number;
+          storedUploads: number;
+        }>([
+          { $match: { _id: userId } },
+          {
+            $project: {
+              _id: 0,
+              likes: { $size: { $ifNull: ["$likes", []] } },
+              dislikes: { $size: { $ifNull: ["$dislikes", []] } },
+              favorites: { $size: { $ifNull: ["$favorites", []] } },
+              // Legacy denormalised counter: the same fallback the API uses when
+              // neither the author path nor the uploads array resolves a post.
+              storedUploads: { $ifNull: ["$stats.uploads", 0] },
+            },
           },
-        },
-      ]),
-    ]);
+        ]),
+      ]);
 
     const sizes = listSizes[0];
 
     return {
       uploads: uploads || Number(sizes?.storedUploads) || 0,
+      safeUploads,
       comments,
       favorites: sizes?.favorites ?? 0,
       likes: sizes?.likes ?? 0,
@@ -294,12 +305,11 @@ function buildProfileSeed(
 function hasIndexableContent(
   user: ProfileUser,
   counters: ProfileCounters,
-  uploads: InitialPost[],
 ): boolean {
   if (user.isProfilePrivate || !user.allowSearchIndexing) {
     return false;
   }
-  if (user.showUploads && uploads.length > 0) {
+  if (user.showUploads && counters.safeUploads > 0) {
     return true;
   }
   if (user.showBio && user.bio.trim().length > 0) {
@@ -328,6 +338,7 @@ function hasIndexableContent(
 async function getInitialUploads(
   user: ProfileUser,
   readable: readonly ContentRating[],
+  viewerAuthenticated: boolean,
 ): Promise<InitialPost[]> {
   // Private profiles and profiles that hide their uploads stay untouched.
   if (user.isProfilePrivate || !user.showUploads) {
@@ -368,12 +379,17 @@ async function getInitialUploads(
         const postId = getCanonicalPostId(post);
         if (!postId) return null;
 
+        const rating = normalizeContentRating(post.contentRating);
+        const redactMedia = !viewerAuthenticated && rating !== "safe";
+        const previewUrl = `/api/preview/${encodeURIComponent(postId)}`;
         const initialPost: InitialPost = {
           id: postId,
           title: post.title?.trim() || `Post #${postId}`,
-          thumbnail: post.thumbnailUrl || post.imageUrl || "",
-          imageUrl: post.imageUrl || "",
-          contentRating: normalizeContentRating(post.contentRating),
+          thumbnail: redactMedia
+            ? previewUrl
+            : post.thumbnailUrl || post.imageUrl || "",
+          imageUrl: redactMedia ? previewUrl : post.imageUrl || "",
+          contentRating: rating,
           likes: post.stats?.likes ?? 0,
           comments: post.stats?.comments ?? 0,
           favorites: post.stats?.favorites ?? 0,
@@ -421,7 +437,7 @@ const getProfileView = cache(
     const readable = readableRatings(access);
 
     const [uploads, counters] = await Promise.all([
-      getInitialUploads(user, readable),
+      getInitialUploads(user, readable, access.authenticated),
       getProfileCounters(user),
     ]);
 
@@ -429,7 +445,7 @@ const getProfileView = cache(
       user,
       seed: buildProfileSeed(user, counters),
       uploads,
-      indexable: hasIndexableContent(user, counters, uploads),
+      indexable: hasIndexableContent(user, counters),
     };
   },
 );

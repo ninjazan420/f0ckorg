@@ -3,8 +3,17 @@ import { Metadata } from "next";
 import { siteConfig } from "../metadata";
 
 export const metadata: Metadata = {
-  title: "Premium",
-  description: "Upgrade to premium membership on f0ck.org",
+  title: "Premium Membership & Features",
+  description:
+    "Compare f0ck.org Premium plans: larger uploads, automatic tags, profile banners, unlimited pools, tag categories, private messages, API keys, ad-free browsing and original video quality.",
+  keywords: [
+    "f0ck.org premium",
+    "premium membership",
+    "imageboard premium",
+    "unlimited uploads",
+    "api key",
+    "profile banner",
+  ],
   alternates: {
     canonical: `${siteConfig.url}/premium`,
   },

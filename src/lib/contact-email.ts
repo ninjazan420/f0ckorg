@@ -132,8 +132,8 @@ export function buildReporterReplyMail(input: ReporterReplyInput) {
      <p class="note">${esc(input.staffName)} from the f0ck.org moderation team answered your request (${esc(category)}):</p>
      <div class="ticket">${esc(input.ticketNumber)}</div>
      <div class="quote">${esc(input.replyBody)}</div>
-     <p class="note">Keep this ticket number — it is the only way to check the status or add information.<br />
-     Status &amp; follow-up: <a href="${esc(`${baseUrl()}/contact`)}" style="color:#a78bfa">${esc(baseUrl())}/contact</a></p>`,
+     <p class="note">Use your ticket number together with the reply token you saved at creation to read the full conversation and add information.<br />
+     Status &amp; replies: <a href="${esc(`${baseUrl()}/contact`)}" style="color:#a78bfa">${esc(baseUrl())}/contact</a></p>`,
   );
 
   const text = [
@@ -143,7 +143,7 @@ export function buildReporterReplyMail(input: ReporterReplyInput) {
     "",
     input.replyBody,
     "",
-    `Keep your ticket number ${input.ticketNumber}. Check the status at ${baseUrl()}/contact`,
+    `Keep your ticket number ${input.ticketNumber} and reply token. Read the thread and reply at ${baseUrl()}/contact`,
   ].join("\n");
 
   return { subject: `Re: [f0ck Contact] ${input.ticketNumber}`, html, text };

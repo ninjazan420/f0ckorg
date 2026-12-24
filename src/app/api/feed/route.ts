@@ -135,7 +135,7 @@ export async function GET(req: Request) {
       !!session?.user?.role && ["admin", "moderator"].includes(session.user.role);
     const ownUserId = session?.user?.id || null;
     const ip = getClientIp(req);
-    const rateLimitResult = rateLimitLegacy(`fetch_feed_${ip}`, 50, 60); // 50 requests per minute
+    const rateLimitResult = rateLimitLegacy(`fetch_feed_${ip}`, 300, 60); // 300 requests per minute
     if (rateLimitResult) {
       return rateLimitResult;
     }

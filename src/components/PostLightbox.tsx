@@ -10,6 +10,7 @@ import { useSettings } from "@/hooks/useSettings";
 import { useContentRatingFilter } from "@/hooks/useContentRatingFilter";
 import { useShuffleMode } from "@/hooks/useShuffleMode";
 import { useSession } from "next-auth/react";
+import { shouldCoverPostMedia } from "@/lib/content-filter";
 
 interface LightboxPost {
   id: string;
@@ -245,9 +246,6 @@ export function PostLightbox({
   // *false* for a hidden rating — so a filtered-out post rendered SHARP.
   const ratingFilteredOut =
     !ratingsReady || isRatingFilteredOut(currentPost?.contentRating);
-  const ratingBlurredBySetting =
-    ratingsReady && isRatingBlurredBySetting(currentPost?.contentRating);
-  const ratingRestricted = ratingFilteredOut || ratingBlurredBySetting;
   // A restricted post is only shown after a click on its cover - never on
   // hover, never automatically after mount or navigation. The media element is
   // not rendered at all while covered (no CSS-blur bypass). Anonymous visitors
@@ -255,12 +253,14 @@ export function PostLightbox({
   const revealKey = `${currentPostId ?? ""}:${contentRatings.join(",")}:${
     blurRestricted ? "blur" : "plain"
   }`;
-  const anonymousRestricted =
-    !session?.user &&
-    !!currentPost?.contentRating &&
-    currentPost.contentRating !== "safe";
-  const mediaHidden =
-    ratingRestricted && (revealedKey !== revealKey || anonymousRestricted);
+  const mediaHidden = shouldCoverPostMedia({
+    rating: currentPost?.contentRating,
+    authenticated: !!session?.user,
+    ratingsReady,
+    hiddenByFilter: isRatingFilteredOut(currentPost?.contentRating),
+    blurredBySetting: isRatingBlurredBySetting(currentPost?.contentRating),
+    revealed: revealedKey === revealKey,
+  });
   // A gallery that was opened with neighbour ids (the post page) continues
   // beyond its own list; a self-contained gallery (e.g. a pool) never leaves
   // its own items.

@@ -16,6 +16,7 @@ import { PrivacySettings } from "./PrivacySettings";
 import { SecurityIntegrations } from "./SecurityIntegrations";
 import { PasswordChangeSection } from "./PasswordChangeSection";
 import { RecentActivity } from "./RecentActivity";
+import { DeleteAccountSection } from "./DeleteAccountSection";
 
 interface ActivityItem {
   id: string;
@@ -945,6 +946,9 @@ export function AccountCard() {
         activities={profile.recentActivity}
         activityLoading={activityLoading}
       />
+
+      {/* Irreversible self-service account deletion (typed confirmation). */}
+      <DeleteAccountSection username={profile.nickname} />
       </>
       )}
     </div>

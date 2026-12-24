@@ -5,8 +5,16 @@ import { Metadata } from "next";
 import { siteConfig } from "../metadata";
 
 export const metadata: Metadata = {
-  title: "Rules",
-  description: "Community rules for f0ck.org",
+  title: "Community Rules & Content Ratings",
+  description:
+    "Community rules and content rating system for f0ck.org: safe, sketchy and unsafe ratings, upload tagging, privacy, reporting, appeals and moderation transparency.",
+  keywords: [
+    "imageboard rules",
+    "community guidelines",
+    "content rating",
+    "safe sketchy unsafe",
+    "f0ck.org rules",
+  ],
   alternates: {
     canonical: `${siteConfig.url}/rules`,
   },

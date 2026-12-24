@@ -70,7 +70,7 @@ export const metadata: Metadata = {
     template: "%s | f0ck.org",
   },
   description:
-    "Discover f0ck.org, the anonymous imageboard. Share, rate & comment on images, videos and take part in creative cat memes. Enjoy full transparancy, anonymity and little to none moderation.",
+    "f0ck.org is a free anonymous imageboard: browse and share images, GIFs and videos by tag, upload safe content without an account, comment, collect pools and explore the public API. 18+ only, no third-party trackers.",
   metadataBase: new URL(siteConfig.url),
   manifest: "/manifest.json",
   icons: {

@@ -155,6 +155,7 @@ export async function getStaticPageEntries(): Promise<SitemapEntry[]> {
   return [
     { loc: `${baseUrl}/`, changefreq: "always", priority: 1.0, lastmod: now },
     { loc: `${baseUrl}/posts`, changefreq: "always", priority: 0.9, lastmod: now },
+    { loc: `${baseUrl}/upload`, changefreq: "weekly", priority: 0.7, lastmod: now },
     { loc: `${baseUrl}/tags`, changefreq: "daily", priority: 0.8, lastmod: now },
     { loc: `${baseUrl}/users`, changefreq: "weekly", priority: 0.5, lastmod: now },
     { loc: `${baseUrl}/pools`, changefreq: "weekly", priority: 0.5, lastmod: now },
@@ -360,14 +361,96 @@ export async function getUsersSitemapEntries(): Promise<SitemapEntry[]> {
         "privacySettings.allowSearchIndexing": { $ne: false },
         role: { $ne: "banned" },
       },
-      { username: 1, updatedAt: 1, createdAt: 1 },
+      {
+        username: 1,
+        bio: 1,
+        role: 1,
+        privacySettings: 1,
+        uploads: 1,
+        updatedAt: 1,
+        createdAt: 1,
+      },
     )
       .sort({ updatedAt: -1 })
       .lean()
       .exec();
 
+    if (users.length === 0) return entries;
+
+    const allUploadRefs = users.flatMap((user) =>
+      Array.isArray(user.uploads) ? user.uploads : [],
+    );
+
+    const [safeAuthors, safeUploadDocs, commentRows] = await Promise.all([
+      Post.distinct("author", { contentRating: "safe", author: { $ne: null } }),
+      allUploadRefs.length > 0
+        ? Post.find(
+            { _id: { $in: allUploadRefs }, contentRating: "safe" },
+            { _id: 1 },
+          )
+            .lean()
+            .exec()
+        : Promise.resolve([]),
+      Comment.aggregate<{ _id: unknown; count: number }>([
+        { $match: { status: "approved", author: { $ne: null } } },
+        { $group: { _id: "$author", count: { $sum: 1 } } },
+      ]),
+    ]);
+
+    const safeAuthorIds = new Set(
+      safeAuthors
+        .map((id: unknown) => (id == null ? "" : String(id)))
+        .filter(Boolean),
+    );
+    const safeUploadIds = new Set(
+      safeUploadDocs
+        .map((post) => (post?._id == null ? "" : String(post._id)))
+        .filter(Boolean),
+    );
+    const commentCountByAuthor = new Map<string, number>();
+    for (const row of commentRows) {
+      if (row?._id != null) {
+        commentCountByAuthor.set(String(row._id), Number(row.count) || 0);
+      }
+    }
+
     for (const user of users) {
       if (!user.username) continue;
+
+      // Mirrors hasIndexableContent() on /user/[username]: private profiles,
+      // search-index opt-outs, banned accounts and empty shells are noindex on
+      // the page and therefore must not be advertised here.
+      const privacy = (user.privacySettings ?? {}) as {
+        isProfilePrivate?: boolean;
+        allowSearchIndexing?: boolean;
+        showUploads?: boolean;
+        showBio?: boolean;
+        showComments?: boolean;
+      };
+      if (
+        privacy.isProfilePrivate === true ||
+        privacy.allowSearchIndexing === false ||
+        user.role === "banned"
+      ) {
+        continue;
+      }
+      const hasSafeUpload =
+        privacy.showUploads !== false &&
+        (safeAuthorIds.has(String(user._id)) ||
+          (Array.isArray(user.uploads) &&
+            user.uploads.some((id) =>
+              safeUploadIds.has(id == null ? "" : String(id)),
+            )));
+      const hasVisibleBio =
+        privacy.showBio !== false &&
+        typeof user.bio === "string" &&
+        user.bio.trim().length > 0;
+      const hasVisibleComments =
+        privacy.showComments !== false &&
+        (commentCountByAuthor.get(String(user._id)) || 0) > 0;
+
+      if (!hasSafeUpload && !hasVisibleBio && !hasVisibleComments) continue;
+
       entries.push({
         loc: `${baseUrl}/user/${encodeURIComponent(user.username)}`,
         lastmod: formatDateSafe(user.updatedAt) || formatDateSafe(user.createdAt),
@@ -520,18 +603,16 @@ export async function getBlogSitemapEntries(): Promise<SitemapEntry[]> {
 export async function getIndexSitemapEntries(): Promise<SitemapIndexEntry[]> {
   const baseUrl = siteConfig.url;
 
-  const [posts, aliasRows, users, pools, comments, blogs] = await Promise.all([
-    Post.countDocuments({ contentRating: { $in: ["safe"] } }),
-    Tag.find({ aliases: { $exists: true, $ne: [] } }, { aliases: 1 }).lean(),
-    User.countDocuments({
-      "privacySettings.isProfilePrivate": { $ne: true },
-      "privacySettings.allowSearchIndexing": { $ne: false },
-      role: { $ne: "banned" },
-    }),
-    Pool.countDocuments({ isPublic: true }),
-    Comment.countDocuments({ status: "approved" }),
-    Blog.countDocuments({ published: true }),
-  ]);
+  const [posts, aliasRows, pools, comments, blogs, userEntries] =
+    await Promise.all([
+      Post.countDocuments({ contentRating: { $in: ["safe"] } }),
+      Tag.find({ aliases: { $exists: true, $ne: [] } }, { aliases: 1 }).lean(),
+      Pool.countDocuments({ isPublic: true }),
+      Comment.countDocuments({ status: "approved" }),
+      Blog.countDocuments({ published: true }),
+      getUsersSitemapEntries(),
+    ]);
+  const users = userEntries.length;
 
   // Alias names are redirects, not canonical tag pages - never count them.
   const aliasNames = new Set<string>();

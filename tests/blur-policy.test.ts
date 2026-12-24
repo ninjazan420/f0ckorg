@@ -5,6 +5,7 @@ import {
   isRatingBlurred,
   shouldBlurMedia,
   shouldBlurMediaForViewer,
+  shouldCoverPostMedia,
 } from "@/lib/content-filter";
 
 /**
@@ -82,5 +83,74 @@ describe("shouldBlurMediaForViewer (anonymous always blurred)", () => {
     expect(
       shouldBlurMediaForViewer("sketchy", ["safe"], false, false),
     ).toBe(true);
+  });
+});
+
+describe("shouldCoverPostMedia (SSR-safe inline cover)", () => {
+  const anonNotReady = {
+    rating: "safe",
+    authenticated: false,
+    ratingsReady: false,
+    hiddenByFilter: false,
+    blurredBySetting: false,
+    revealed: false,
+  };
+
+  it("never covers safe posts, including SSR before the filter hydrates", () => {
+    expect(shouldCoverPostMedia(anonNotReady)).toBe(false);
+    expect(
+      shouldCoverPostMedia({
+        ...anonNotReady,
+        authenticated: true,
+        hiddenByFilter: true,
+        blurredBySetting: true,
+      }),
+    ).toBe(false);
+  });
+
+  it("keeps restricted posts covered for anonymous visitors", () => {
+    expect(
+      shouldCoverPostMedia({ ...anonNotReady, rating: "sketchy" }),
+    ).toBe(true);
+    expect(
+      shouldCoverPostMedia({
+        ...anonNotReady,
+        rating: "sketchy",
+        ratingsReady: true,
+        revealed: true,
+      }),
+    ).toBe(true);
+    expect(
+      shouldCoverPostMedia({ ...anonNotReady, rating: "unsafe" }),
+    ).toBe(true);
+  });
+
+  it("fails closed for signed-in viewers until a valid reveal", () => {
+    const signedIn = {
+      rating: "sketchy",
+      authenticated: true,
+      ratingsReady: false,
+      hiddenByFilter: false,
+      blurredBySetting: false,
+      revealed: false,
+    };
+    expect(shouldCoverPostMedia(signedIn)).toBe(true);
+    expect(
+      shouldCoverPostMedia({ ...signedIn, ratingsReady: true }),
+    ).toBe(false);
+    expect(
+      shouldCoverPostMedia({
+        ...signedIn,
+        ratingsReady: true,
+        hiddenByFilter: true,
+      }),
+    ).toBe(true);
+    expect(
+      shouldCoverPostMedia({
+        ...signedIn,
+        ratingsReady: true,
+        revealed: true,
+      }),
+    ).toBe(false);
   });
 });

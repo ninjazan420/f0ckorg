@@ -13,8 +13,17 @@ import { followCountExpression } from "@/lib/follow";
 import { toPublicHeader } from "@/lib/public-post";
 
 export const metadata: Metadata = baseMetadata({
-  title: "Users",
-  description: "Browse and discover the community members of f0ck.org",
+  title: "Community Members & Uploaders",
+  description:
+    "Browse f0ck.org community members, uploaders and their public profiles. Discover active creators, uploads, comments and tags on the anonymous imageboard.",
+  keywords: [
+    "imageboard community",
+    "community members",
+    "uploaders",
+    "user profiles",
+    "f0ck.org users",
+    "anonymous imageboard",
+  ],
   canonicalUrl: "https://f0ck.org/users",
 });
 

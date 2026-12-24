@@ -6,7 +6,8 @@ interface IBlog extends mongoose.Document {
   slug: string;
   content: string;
   excerpt: string;
-  author: mongoose.Types.ObjectId;
+  /** Null when the author deleted their account. */
+  author: mongoose.Types.ObjectId | null;
   tags: string[];
   published: boolean;
   featuredImage?: string;
@@ -46,7 +47,8 @@ const blogSchema = new mongoose.Schema(
     author: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
-      required: true,
+      required: false,
+      default: null,
     },
     tags: [
       {

@@ -5,9 +5,9 @@ import { Footer } from "@/components/Footer";
 import ContactTicketClient from "./ContactTicketClient";
 
 export const metadata: Metadata = {
-  title: "Contact",
+  title: "Contact, Support & DMCA Tickets",
   description:
-    "Contact the f0ck.org moderation team: support questions, bug reports, abuse reports, DMCA takedown requests and moderation appeals. No public email address — every request gets a ticket number.",
+    "Contact the f0ck.org moderation team: support questions, bug reports, abuse reports, DMCA takedown requests and moderation appeals. No public email address - every request gets a ticket number and a private reply link.",
   keywords: [
     "contact",
     "support",
@@ -57,12 +57,15 @@ export default function ContactPage() {
           <ul className="space-y-1.5 text-xs text-gray-600 dark:text-gray-400">
             <li>
               You get a <strong className="text-gray-800 dark:text-gray-200">ticket number</strong>{" "}
-              (e.g. <code className="font-mono">F0CK-7F3K9Q</code>). It is the reference
-              and the only way to check the status — keep it.
+              (e.g. <code className="font-mono">F0CK-7F3K9Q</code>) and a one-time{" "}
+              <strong className="text-gray-800 dark:text-gray-200">reply token</strong>{" "}
+              with a private access link. Keep both - the token unlocks the
+              conversation and lets you reply.
             </li>
             <li>
-              A moderator reviews your request and answers by e-mail, but only if
-              you left one. Without an address the ticket still gets handled.
+              A moderator reviews your request and answers inside the ticket.
+              If you left an e-mail address, replies are also mailed to you;
+              without an address use the private link to read them here.
             </li>
             <li>
               Message and e-mail address are stored{" "}

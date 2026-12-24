@@ -15,8 +15,17 @@ import {
 import { DEFAULT_CONTENT_RATING } from "@/lib/content-access";
 
 export const metadata: Metadata = {
-  title: "Pools",
-  description: "Browse and discover content collections on f0ck.org",
+  title: "Curated Pools & Collections",
+  description:
+    "Discover curated image, GIF and video collections on f0ck.org. Browse public pools by creator, topic and rating, collect your favorite posts and share themed collections.",
+  keywords: [
+    "image collections",
+    "curated pools",
+    "imageboard pools",
+    "gif collections",
+    "video collections",
+    "f0ck.org pools",
+  ],
   icons: {
     icon: [{ url: siteConfig.icon, type: "image/x-icon" }],
   },
@@ -24,8 +33,9 @@ export const metadata: Metadata = {
     canonical: `${siteConfig.url}/pools`,
   },
   openGraph: {
-    title: "Pools",
-    description: "Browse and discover content collections on f0ck.org",
+    title: "Curated Pools & Collections | f0ck.org",
+    description:
+      "Discover curated image, GIF and video collections on f0ck.org. Browse public pools by creator, topic and rating.",
     type: "website",
     siteName: siteConfig.name,
     locale: siteConfig.locale,

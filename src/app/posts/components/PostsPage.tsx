@@ -8,7 +8,10 @@ import { useTagBlacklist } from "@/hooks/useTagBlacklist";
 import { filterHidden } from "@/lib/tag-blacklist";
 import { useContentRatingFilter } from "@/hooks/useContentRatingFilter";
 import { useShuffleMode } from "@/hooks/useShuffleMode";
-import { DEFAULT_CONTENT_FILTER, normalizeRatings } from "@/lib/content-filter";
+import {
+  DEFAULT_CONTENT_FILTER,
+  normalizeRatings,
+} from "@/lib/content-filter";
 import {
   isSearchModeActive,
   parsePostsSearchParams,

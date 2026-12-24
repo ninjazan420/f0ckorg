@@ -172,6 +172,35 @@ export function shouldBlurMediaForViewer(
   return blurNsfw;
 }
 
+/**
+ * Inline post-page media cover rule.
+ *
+ * `safe` posts must NEVER render the sign-in/blur cover - including during
+ * server rendering, when the client content filter has not hydrated yet
+ * (`ratingsReady === false`). Rendering that cover in the initial HTML made
+ * Google see a login/empty wall on every safe post (Search Console soft 404).
+ *
+ * Restricted posts still fail closed: anonymous visitors are covered until
+ * they sign in, and signed-in viewers keep the filter/blur rule with an
+ * explicit per-post reveal.
+ */
+export function shouldCoverPostMedia(input: {
+  rating: string | null | undefined;
+  authenticated: boolean;
+  ratingsReady: boolean;
+  hiddenByFilter: boolean;
+  blurredBySetting: boolean;
+  revealed: boolean;
+}): boolean {
+  const value: ContentRating = isContentRatingValue(input.rating)
+    ? input.rating
+    : "safe";
+  if (value === "safe") return false;
+  if (!input.authenticated) return true;
+  if (input.revealed) return false;
+  return !input.ratingsReady || input.hiddenByFilter || input.blurredBySetting;
+}
+
 /** Toggles one rating, never allowing an empty selection. */
 export function toggleRating(
   ratings: readonly ContentRating[],

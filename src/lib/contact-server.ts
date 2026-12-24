@@ -56,7 +56,12 @@ export function getClientIp(request: NextRequest): string {
   return resolveClientIp(request);
 }
 
-export type RateLimitKind = "submit" | "publicReply" | "statusCheck" | "staffRead";
+export type RateLimitKind =
+  | "submit"
+  | "publicReply"
+  | "statusCheck"
+  | "threadRead"
+  | "staffRead";
 
 const RATE_LIMITS: Record<RateLimitKind, { limit: number; windowMs: number; message: string }> =
   {
@@ -76,6 +81,11 @@ const RATE_LIMITS: Record<RateLimitKind, { limit: number; windowMs: number; mess
       limit: 30,
       windowMs: 60 * 60 * 1000,
       message: "Too many status checks. Please try again later.",
+    },
+    threadRead: {
+      limit: 120,
+      windowMs: 60 * 60 * 1000,
+      message: "Too many ticket reads. Please try again later.",
     },
     staffRead: {
       limit: 240,

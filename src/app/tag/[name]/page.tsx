@@ -228,11 +228,16 @@ const getTagData = cache(async (name: string): Promise<TagPageData | null> => {
       .map((post) => {
         const postId = getCanonicalPostId(post);
         if (!postId) return null;
+        const rating = normalizeContentRating(post.contentRating);
+        const redactMedia = !viewerAuthenticated && rating !== "safe";
+        const previewUrl = `/api/preview/${encodeURIComponent(postId)}`;
         return {
           id: postId,
           title: (post.title || "").trim() || `Post #${postId}`,
-          imageUrl: post.imageUrl || "",
-          thumbnailUrl: post.thumbnailUrl || "",
+          imageUrl: redactMedia ? previewUrl : post.imageUrl || "",
+          thumbnailUrl: redactMedia
+            ? previewUrl
+            : post.thumbnailUrl || post.imageUrl || "",
         };
       })
       .filter((post): post is TagPostSummary => post !== null);
@@ -258,13 +263,18 @@ const getTagData = cache(async (name: string): Promise<TagPageData | null> => {
         const postId = getCanonicalPostId(post);
         if (!postId) return null;
 
+        const rating = normalizeContentRating(post.contentRating);
+        const redactMedia = !viewerAuthenticated && rating !== "safe";
+        const previewUrl = `/api/preview/${encodeURIComponent(postId)}`;
         return {
           id: postId,
           title: (post.title || "").trim() || `Post #${postId}`,
-          thumbnail: post.thumbnailUrl || post.imageUrl || "",
-          imageUrl: post.imageUrl || "",
+          thumbnail: redactMedia
+            ? previewUrl
+            : post.thumbnailUrl || post.imageUrl || "",
+          imageUrl: redactMedia ? previewUrl : post.imageUrl || "",
           // Fail-safe normalisation: legacy posts without a rating are public.
-          contentRating: normalizeContentRating(post.contentRating),
+          contentRating: rating,
           likes: post.stats?.likes ?? 0,
           comments: post.stats?.comments ?? 0,
           favorites: post.stats?.favorites ?? 0,
@@ -287,12 +297,17 @@ const getTagData = cache(async (name: string): Promise<TagPageData | null> => {
       .map((post): TagTopPost | null => {
         const postId = getCanonicalPostId(post);
         if (!postId) return null;
+        const rating = normalizeContentRating(post.contentRating);
+        const redactMedia = !viewerAuthenticated && rating !== "safe";
+        const previewUrl = `/api/preview/${encodeURIComponent(postId)}`;
         return {
           id: postId,
           title: (post.title || "").trim() || `Post #${postId}`,
-          thumbnailUrl: post.thumbnailUrl || post.imageUrl || "",
-          imageUrl: post.imageUrl || "",
-          contentRating: normalizeContentRating(post.contentRating),
+          thumbnailUrl: redactMedia
+            ? previewUrl
+            : post.thumbnailUrl || post.imageUrl || "",
+          imageUrl: redactMedia ? previewUrl : post.imageUrl || "",
+          contentRating: rating,
           likes: post.stats?.likes ?? 0,
         };
       })

@@ -302,8 +302,10 @@ export function PostGrid({
         return mapPostsPayload(data, { hideAds: hideAdsForViewer });
       } catch (error) {
         console.error("Error fetching posts:", error);
-        // Return empty array instead of forwarding error
-        return [];
+        // Signal a request failure (as opposed to a confirmed empty result) so
+        // callers keep the server-rendered grid / current page instead of
+        // rendering an empty "soft 404" shell for crawlers and visitors.
+        return null;
       }
     },
     [
@@ -343,15 +345,17 @@ export function PostGrid({
           console.log(`Loading posts with offset ${offset} (page ${page})`);
 
           const newPosts = await fetchPage(page);
-          console.log(`Received ${newPosts.length} posts for page ${page}`);
+          console.log(`Received ${newPosts?.length ?? 0} posts for page ${page}`);
 
-          // Set posts and update loaded pages
-          setPosts(newPosts);
-          setLoadedPages([page]);
+          // On a network/API failure keep the server-rendered/previous grid
+          // instead of wiping it with an empty state.
+          if (newPosts !== null) {
+            setPosts(newPosts);
+            setLoadedPages([page]);
+          }
         } catch (error) {
           console.error("Error in fetchInitialPosts:", error);
-          // Set empty posts to avoid errors
-          setPosts([]);
+          // Do not clear already-rendered posts.
         } finally {
           setIsLoading(false);
         }
@@ -381,7 +385,7 @@ export function PostGrid({
       loadingMoreRef.current = true;
       try {
         const newPosts = await fetchPage(nextPage);
-        if (newPosts.length > 0) {
+        if (newPosts && newPosts.length > 0) {
           setPosts((prev) => [...prev, ...newPosts]);
           setLoadedPages((prev) => [...prev, nextPage]);
         }
