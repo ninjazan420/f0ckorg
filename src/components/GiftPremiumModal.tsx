@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   AlertCircle,
   Check,
@@ -134,7 +135,12 @@ export function GiftPremiumButton({
       if (event.key === "Escape") setOpen(false);
     };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.body.style.overflow = previousOverflow;
+    };
   }, [open]);
 
   // Username autofill (same public search endpoint the comment @mention uses).
@@ -356,7 +362,9 @@ export function GiftPremiumButton({
         )}
       </button>
 
-      {open && (
+      {open &&
+        typeof document !== "undefined" &&
+        createPortal(
         <div
           className="fixed inset-0 z-[200] overflow-y-auto bg-black/60 backdrop-blur-sm"
           onClick={(event) => {
@@ -905,7 +913,8 @@ export function GiftPremiumButton({
             </div>
           </div>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </>
   );
