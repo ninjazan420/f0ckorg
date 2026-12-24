@@ -57,12 +57,12 @@ export const Footer = () => {
           <ul className="flex flex-wrap justify-center gap-4 text-sm font-[family-name:var(--font-space-grotesk)] text-gray-600 dark:text-gray-300 mt-3">
             <li>
               <a
-                href="https://t.me/f0ckorg"
+                href="https://discord.gg/7J4mgSyB8n"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="hover:opacity-80 transition-opacity"
               >
-                Telegram
+                Discord
                 <span className="sr-only"> (opens in a new tab)</span>
                 <span aria-hidden="true" className="ml-0.5">↗</span>
               </a>
