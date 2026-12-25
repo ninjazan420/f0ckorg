@@ -45,10 +45,15 @@ const GIFT_PLANS = [
 type GiftPlanId = (typeof GIFT_PLANS)[number]["id"];
 
 function makeRequestId(): string {
-  if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
-    return crypto.randomUUID();
+  const c = (typeof globalThis !== "undefined"
+    ? globalThis.crypto
+    : undefined) as Partial<Crypto> | undefined;
+  if (typeof c?.randomUUID === "function") return c.randomUUID();
+  if (typeof c?.getRandomValues === "function") {
+    const bytes = c.getRandomValues(new Uint8Array(16));
+    return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
   }
-  return `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  return `req-${Date.now()}`;
 }
 
 interface GiftPremiumButtonProps {

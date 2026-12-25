@@ -92,12 +92,22 @@ export default function UploadPage() {
     [fileItems],
   );
 
-  const uuidv4 = () =>
-    "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
-      const r = (Math.random() * 16) | 0,
-        v = c == "x" ? r : (r & 0x3) | 0x8;
-      return v.toString(16);
-    });
+  const uuidv4 = () => {
+    const c = (typeof globalThis !== "undefined"
+      ? globalThis.crypto
+      : undefined) as Partial<Crypto> | undefined;
+    if (typeof c?.randomUUID === "function") return c.randomUUID();
+    if (typeof c?.getRandomValues === "function") {
+      const bytes = c.getRandomValues(new Uint8Array(16));
+      bytes[6] = (bytes[6] & 0x0f) | 0x40;
+      bytes[8] = (bytes[8] & 0x3f) | 0x80;
+      const hex = Array.from(bytes, (b) =>
+        b.toString(16).padStart(2, "0"),
+      ).join("");
+      return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+    }
+    return `id-${Date.now()}`;
+  };
 
   const handleFileDrop = useCallback(
     async (acceptedFiles: File[], acceptedUrlsInput?: string[]) => {

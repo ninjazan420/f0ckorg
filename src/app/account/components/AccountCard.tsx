@@ -81,6 +81,18 @@ interface ProfileData {
   lastSeen: string;
 }
 
+function secureRequestId(prefix: string): string {
+  const c = (typeof globalThis !== "undefined"
+    ? globalThis.crypto
+    : undefined) as Partial<Crypto> | undefined;
+  if (typeof c?.randomUUID === "function") return c.randomUUID();
+  if (typeof c?.getRandomValues === "function") {
+    const bytes = c.getRandomValues(new Uint8Array(16));
+    return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+  }
+  return `${prefix}-${Date.now()}`;
+}
+
 export function AccountCard() {
   const { data: session, update: updateSession } = useSession();
   const userId = session?.user?.id ?? null;
@@ -271,10 +283,7 @@ export function AccountCard() {
         headers: { "Content-Type": "application/json", "Cache-Control": "no-cache" },
         body: JSON.stringify({
           days,
-          requestId:
-            typeof crypto !== "undefined" && "randomUUID" in crypto
-              ? crypto.randomUUID()
-              : `${Date.now()}-${Math.random()}`,
+          requestId: secureRequestId("redeem"),
         }),
       });
       const data = await response.json().catch(() => null);

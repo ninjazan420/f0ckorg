@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import crypto from 'node:crypto';
 import { getServerSession } from 'next-auth/next';
 import { authOptions } from '@/lib/auth';
 import { getStripe, PREMIUM_PLANS, isStripeDemoMode, expectedAmountCents } from '@/lib/stripe';
@@ -135,7 +136,7 @@ export async function POST(req: NextRequest) {
 
       if (giftRecipient) {
         const amount = expectedAmountCents(plan);
-        const paymentRef = `demo_gift_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+        const paymentRef = `demo_gift_${crypto.randomUUID()}`;
         const giftResult = await recordPaidPremiumGift({
           source: "stripe",
           giverId: user.id,

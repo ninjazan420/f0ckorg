@@ -764,17 +764,11 @@ function sanitizeTitle(title: string): string {
   return sanitized || "Untitled Post";
 }
 
-// Generate a unique image ID
+// Generate a unique image ID (cryptographically secure randomness)
 function generateImageId(): string {
-  try {
-    const prefix = Math.floor(1000 + Math.random() * 9000);
-    const randomHex = crypto.randomBytes(8).toString("hex");
-    return `${prefix}_${randomHex}`;
-  } catch (error) {
-    console.error("Error generating image ID:", error);
-    // Fallback with timestamp and Math.random
-    return `${Date.now()}_${Math.random().toString(36).substring(2)}`;
-  }
+  const prefix = crypto.randomInt(1000, 10000);
+  const randomHex = crypto.randomBytes(8).toString("hex");
+  return `${prefix}_${randomHex}`;
 }
 
 // New unified function:
@@ -1405,7 +1399,7 @@ async function buildAutoTagPreview(
       return { buffer, mimeType: "image/jpeg" };
     }
 
-    const token = `${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+    const token = `${Date.now()}_${crypto.randomBytes(8).toString("hex")}`;
     const ext = contentType.includes("webm")
       ? "webm"
       : contentType.includes("quicktime")
