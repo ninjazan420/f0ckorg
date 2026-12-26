@@ -257,6 +257,21 @@ const nextConfig = {
       },
     ];
   },
+  async rewrites() {
+    return {
+      // Files uploaded after `next start` took its public-folder snapshot are
+      // not matched by the public filesystem route. Serve them through the
+      // Node API upload handler (which preserves Content-Length so Cloudflare
+      // honours byte ranges). Files that existed at boot still win above this
+      // afterFiles rewrite and keep using Next's static handler.
+      afterFiles: [
+        {
+          source: '/uploads/:path*',
+          destination: '/api/uploads/:path*',
+        },
+      ],
+    };
+  },
   async redirects() {
     return [
       {

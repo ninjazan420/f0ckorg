@@ -29,7 +29,7 @@ export function CommentFilter({
   const [showDatePicker, setShowDatePicker] = useState(false);
   const searchParams = useSearchParams();
   const router = useRouter();
-  const pathname = usePathname();
+  const pathname = usePathname() ?? "/comments";
 
   const filtersRef = useRef(filters);
   const onFilterChangeRef = useRef(onFilterChange);
@@ -42,6 +42,7 @@ export function CommentFilter({
 
   // Initialize filters from URL parameters
   useEffect(() => {
+    if (!searchParams) return;
     const author = searchParams.get("author");
     const search = searchParams.get("search");
     const from = searchParams.get("from");
@@ -97,7 +98,7 @@ export function CommentFilter({
   // the other params, so the URL keeps round-tripping.
   const deepLink = parseCommentDeepLink(searchParams);
   const clearDeepLinkParam = (key: "comment" | "post") => {
-    const params = new URLSearchParams(searchParams.toString());
+    const params = new URLSearchParams(searchParams?.toString() ?? "");
     params.delete(key);
     const query = params.toString();
     router.push(query ? `${pathname}?${query}` : pathname, { scroll: false });

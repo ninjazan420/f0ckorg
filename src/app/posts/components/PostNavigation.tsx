@@ -51,7 +51,7 @@ export function PostNavigation({
   // The ratings the server used for the SSR neighbours (`?ratings=` in the
   // current URL). When they match the visitor's filter, the server ids are
   // already filtered and can be shown immediately.
-  const urlRatings = searchParams.get("ratings") ?? "";
+  const urlRatings = searchParams?.get("ratings") ?? "";
   const ssrMatchesFilter = urlRatings === ratingKey;
 
   const [fetchedFor, setFetchedFor] = useState<

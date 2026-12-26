@@ -100,7 +100,7 @@ export function PostFilter({
   });
 
   useEffect(() => {
-    const author = searchParams.get("uploader");
+    const author = searchParams?.get("uploader");
     const currentFilters = filtersRef.current;
     if (author && currentFilters.uploader !== author) {
       onFilterChangeRef.current({ ...currentFilters, uploader: author });

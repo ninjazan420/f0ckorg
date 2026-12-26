@@ -23,9 +23,9 @@ type ActivationState = 'checking' | 'active' | 'pending' | 'unauthenticated' | '
 export default function SuccessClient() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const sessionId = searchParams.get('session_id');
-  const isGift = searchParams.get('gift') === '1';
-  const giftRecipient = searchParams.get('recipient');
+  const sessionId = searchParams?.get('session_id');
+  const isGift = searchParams?.get('gift') === '1';
+  const giftRecipient = searchParams?.get('recipient');
 
   const [state, setState] = useState<ActivationState>(() =>
     isGift && giftRecipient ? 'gift' : 'checking',

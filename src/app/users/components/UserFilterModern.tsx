@@ -34,6 +34,7 @@ export function UserFilterModern({ filters, onFilterChange }: UserFilterProps) {
 
   // Initialize filters from URL parameters
   useEffect(() => {
+    if (!searchParams) return;
     const search = searchParams.get("search");
     const roles = (searchParams.get("roles")?.split(",") as UserRole[]) || [];
     const premium = searchParams.get("premium");

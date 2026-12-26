@@ -34,11 +34,16 @@ export function VideoPlayer({
 }: VideoPlayerProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  const onVideoLoadedRef = useRef(onVideoLoaded);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [videoFormat, setVideoFormat] = useState<string | null>(null);
   // prefers-reduced-motion = hartes Autoplay-Veto (WCAG), egal was Caller übergeben.
   const [reducedMotion, setReducedMotion] = useState(false);
+
+  useEffect(() => {
+    onVideoLoadedRef.current = onVideoLoaded;
+  }, [onVideoLoaded]);
 
   useEffect(() => {
     if (typeof window === "undefined" || !window.matchMedia) return;
@@ -114,26 +119,22 @@ export function VideoPlayer({
     }
     setIsLoading(true);
     setError(null);
+    setVideoFormat(null);
 
     const videoElement = videoRef.current;
     if (!videoElement) return;
 
-    // Safety net: never spin longer than 15s without data/error
-    const timeout = setTimeout(() => {
-      setIsLoading((loading) => {
-        if (loading) {
-          setError("Video is taking too long to load. The format may not be supported in your browser.");
-          return false;
-        }
-        return loading;
-      });
-    }, 15000);
+    let settled = false;
 
-    const handleLoaded = () => {
+    const markLoaded = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timeout);
       if (process.env.NODE_ENV === "development") {
         console.log("Video loaded successfully");
       }
       setIsLoading(false);
+      setError(null);
 
       // Determine video format from source
       try {
@@ -146,36 +147,57 @@ export function VideoPlayer({
         // Ignore if URL is not valid
       }
 
-      // Callback if provided
-      if (onVideoLoaded) {
-        onVideoLoaded();
+      if (onVideoLoadedRef.current) {
+        onVideoLoadedRef.current();
       }
     };
 
-    const handleError = (e: any) => {
-      console.error("Video loading error:", e);
-      setError(`Failed to load video: ${e.message || "Unknown error"}`);
+    const handleError = (e: Event) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timeout);
+      const target = e.target as HTMLMediaElement & {
+        error?: MediaError | null;
+        message?: string;
+      };
+      console.error("Video loading error:", target?.error || e);
+      setError(
+        `Failed to load video: ${
+          target?.error?.message || target?.message || "Unknown error"
+        }`,
+      );
       setIsLoading(false);
     };
 
-    // Monitor metadata loading
-    const handleMetadataLoaded = () => {
-      if (process.env.NODE_ENV === "development") {
-        console.log("Video metadata loaded");
-      }
-    };
+    // Safety net: never spin longer than 15s without metadata/data/error.
+    const timeout = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      setError(
+        "Video is taking too long to load. The format may not be supported in your browser.",
+      );
+      setIsLoading(false);
+    }, 15000);
 
-    videoElement.addEventListener("loadeddata", handleLoaded);
-    videoElement.addEventListener("loadedmetadata", handleMetadataLoaded);
+    videoElement.addEventListener("loadedmetadata", markLoaded);
+    videoElement.addEventListener("loadeddata", markLoaded);
+    videoElement.addEventListener("canplay", markLoaded);
     videoElement.addEventListener("error", handleError);
+
+    // React can reuse this component when navigating between posts (page
+    // navigation and the lightbox). Updating the <source> child alone does
+    // NOT restart resource selection, so the player kept the previous/blank
+    // source and hit the 15s timeout. Explicitly reload the new source.
+    videoElement.load();
 
     return () => {
       clearTimeout(timeout);
-      videoElement.removeEventListener("loadeddata", handleLoaded);
-      videoElement.removeEventListener("loadedmetadata", handleMetadataLoaded);
+      videoElement.removeEventListener("loadedmetadata", markLoaded);
+      videoElement.removeEventListener("loadeddata", markLoaded);
+      videoElement.removeEventListener("canplay", markLoaded);
       videoElement.removeEventListener("error", handleError);
     };
-  }, [src, onVideoLoaded]);
+  }, [src]);
 
   // Determine the appropriate fallback format
   const getSourceForMimeType = () => {

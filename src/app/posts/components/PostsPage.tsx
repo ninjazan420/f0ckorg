@@ -264,13 +264,13 @@ export function PostsPage({
 
   // Derive initial page from URL once on mount (`?page=N`, legacy `?offset=N`)
   const [currentPage, setCurrentPage] = useState(() => {
-    const pageParam = searchParams.get("page");
+    const pageParam = searchParams?.get("page");
     if (pageParam) {
       const parsedPage = Number.parseInt(pageParam, 10);
       if (Number.isFinite(parsedPage) && parsedPage >= 1) return parsedPage;
     }
 
-    const offsetParam = searchParams.get("offset");
+    const offsetParam = searchParams?.get("offset");
     if (offsetParam) {
       return Math.floor(parseInt(offsetParam || "0", 10) / POSTS_PER_PAGE) + 1;
     }
@@ -383,6 +383,7 @@ export function PostsPage({
 
   // Consume URL query parameters once on mount
   useEffect(() => {
+    if (!searchParams) return;
     if (initialUrlParamsConsumed.current) return;
     initialUrlParamsConsumed.current = true;
 

@@ -13,7 +13,7 @@ export function PostsWithTagCheck({ children }: PostsWithTagCheckProps) {
   const [loading, setLoading] = useState(false);
   const [hasError, setHasError] = useState(false);
   const [hasNoResults, setHasNoResults] = useState(false);
-  const tagParam = searchParams.get("tag");
+  const tagParam = searchParams?.get("tag");
 
   useEffect(() => {
     // No tag parameter present, reset state and stop.

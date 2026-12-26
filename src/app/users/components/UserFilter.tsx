@@ -29,6 +29,7 @@ export function UserFilter({ filters, onFilterChange }: UserFilterProps) {
 
   // Initialisiere Filter aus URL-Parametern
   useEffect(() => {
+    if (!searchParams) return;
     const search = searchParams.get("search");
     const roles = (searchParams.get("roles")?.split(",") as UserRole[]) || [];
     const premium = searchParams.get("premium");

@@ -145,7 +145,7 @@ function MessagesContent() {
 
   // Deep-link: /messages?c=<conversationId>
   useEffect(() => {
-    const c = searchParams.get("c");
+    const c = searchParams?.get("c");
     if (c) setActiveId(c);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
