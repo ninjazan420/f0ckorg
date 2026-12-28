@@ -13,43 +13,55 @@ import {
   statsForPool,
 } from "@/lib/pool-stats";
 import { DEFAULT_CONTENT_RATING } from "@/lib/content-access";
+import { hasSeoQueryParams, type SeoQueryParams } from "@/lib/seo-policy";
 
-export const metadata: Metadata = {
-  title: "Curated Pools & Collections",
-  description:
-    "Discover curated image, GIF and video collections on f0ck.org. Browse public pools by creator, topic and rating, collect your favorite posts and share themed collections.",
-  keywords: [
-    "image collections",
-    "curated pools",
-    "imageboard pools",
-    "gif collections",
-    "video collections",
-    "f0ck.org pools",
-  ],
-  icons: {
-    icon: [{ url: siteConfig.icon, type: "image/x-icon" }],
-  },
-  alternates: {
-    canonical: `${siteConfig.url}/pools`,
-  },
-  openGraph: {
-    title: "Curated Pools & Collections | f0ck.org",
+export async function generateMetadata({
+  searchParams,
+}: {
+  searchParams?: Promise<SeoQueryParams>;
+} = {}): Promise<Metadata> {
+  const sp = (await searchParams) ?? {};
+  const filtered = hasSeoQueryParams(sp);
+  return {
+    title: "Curated Pools & Collections",
     description:
-      "Discover curated image, GIF and video collections on f0ck.org. Browse public pools by creator, topic and rating.",
-    type: "website",
-    siteName: siteConfig.name,
-    locale: siteConfig.locale,
-    url: `${siteConfig.url}/pools`,
-    images: [
-      {
-        url: `${siteConfig.url}${siteConfig.ogImage}`,
-        width: 1200,
-        height: 630,
-        alt: "Curated Pools & Collections on f0ck.org",
-      },
+      "Discover curated image, GIF and video collections on f0ck.org. Browse public pools by creator, topic and rating, collect your favorite posts and share themed collections.",
+    keywords: [
+      "image collections",
+      "curated pools",
+      "imageboard pools",
+      "gif collections",
+      "video collections",
+      "f0ck.org pools",
     ],
-  },
-};
+    icons: {
+      icon: [{ url: siteConfig.icon, type: "image/x-icon" }],
+    },
+    alternates: {
+      canonical: `${siteConfig.url}/pools`,
+    },
+    robots: filtered
+      ? { index: false, follow: true }
+      : { index: true, follow: true },
+    openGraph: {
+      title: "Curated Pools & Collections | f0ck.org",
+      description:
+        "Discover curated image, GIF and video collections on f0ck.org. Browse public pools by creator, topic and rating.",
+      type: "website",
+      siteName: siteConfig.name,
+      locale: siteConfig.locale,
+      url: `${siteConfig.url}/pools`,
+      images: [
+        {
+          url: `${siteConfig.url}${siteConfig.ogImage}`,
+          width: 1200,
+          height: 630,
+          alt: "Curated Pools & Collections on f0ck.org",
+        },
+      ],
+    },
+  };
+}
 
 // ISR: the ItemList in the JSON-LD and the server-rendered first page must not
 // freeze from deploy day.

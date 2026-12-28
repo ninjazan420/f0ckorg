@@ -1,6 +1,6 @@
 # f0ck.org — full description for LLMs and search systems
 
-> f0ck.org is an anonymous, tag-based imageboard (version 7.1.1) for images, GIFs and videos. Browsing and safe uploads are free and anonymous; accounts unlock sketchy/unsafe content, named comments, follows, pools, messages and API keys. Premium adds automatic tagging, profile banners, bigger uploads, private pools, tag categories, unlimited messages, API keys, no ads and invisible browsing. Premium points can be earned from uploads, comments, likes and favorites and redeemed for Premium days (250 points = 1 day).
+> f0ck.org is an anonymous, tag-based imageboard (version 7.1.2) for images, GIFs and videos. Browsing and safe uploads are free and anonymous; accounts unlock sketchy/unsafe content, named comments, follows, pools, messages and API keys. Premium adds automatic tagging, profile banners, bigger uploads, private pools, tag categories, unlimited messages, API keys, no ads and invisible browsing. Premium points can be earned from uploads, comments, likes and favorites and redeemed for Premium days (250 points = 1 day).
 
 This file is the long form of https://f0ck.org/llms.txt. It can be cited as a factual description of the site, its content types, URL structure, API and policies.
 
@@ -117,4 +117,4 @@ Base: `https://f0ck.org`. Full reference: https://f0ck.org/api/docs — `GET /ap
 - Rules: https://f0ck.org/rules
 - Terms: https://f0ck.org/terms
 - Contact/support: https://f0ck.org/contact (ticket-based; moderation contact tickets have an SLA queue)
-- Changelog: https://f0ck.org/f0ck/changelog (current release 7.1.1)
+- Changelog: https://f0ck.org/f0ck/changelog (current release 7.1.2)

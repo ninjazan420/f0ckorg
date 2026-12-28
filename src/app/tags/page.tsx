@@ -21,31 +21,38 @@ import {
   type TagsRecentTag,
   type TopTagEntry,
 } from "@/lib/tags-stats";
+import { hasSeoQueryParams, type SeoQueryParams } from "@/lib/seo-policy";
 
-export const metadata: Metadata = {
-  title: "Browse Tags & Topics",
-  description:
-    "Explore thousands of tags on the f0ck.org anonymous imageboard: characters, artists, memes, categories and niche topics with real post counts, followers and tag wiki descriptions.",
-  keywords: [
-    "imageboard tags",
-    "browse tags",
-    "tag index",
-    "anime tags",
-    "meme tags",
-    "f0ck.org tags",
-    "anonymous imageboard",
-  ],
-  alternates: {
-    canonical: `${siteConfig.url}/tags`,
-  },
-  robots: {
-    index: true,
-    follow: true,
-  },
-  icons: {
-    icon: [{ url: siteConfig.icon, type: "image/x-icon" }],
-  },
-};
+export async function generateMetadata({
+  searchParams,
+}: {
+  searchParams?: Promise<SeoQueryParams>;
+} = {}): Promise<Metadata> {
+  const sp = (await searchParams) ?? {};
+  return {
+    title: "Browse Tags & Topics",
+    description:
+      "Explore thousands of tags on the f0ck.org anonymous imageboard: characters, artists, memes, categories and niche topics with real post counts, followers and tag wiki descriptions.",
+    keywords: [
+      "imageboard tags",
+      "browse tags",
+      "tag index",
+      "anime tags",
+      "meme tags",
+      "f0ck.org tags",
+      "anonymous imageboard",
+    ],
+    alternates: {
+      canonical: `${siteConfig.url}/tags`,
+    },
+    robots: hasSeoQueryParams(sp)
+      ? { index: false, follow: true }
+      : { index: true, follow: true },
+    icons: {
+      icon: [{ url: siteConfig.icon, type: "image/x-icon" }],
+    },
+  };
+}
 
 // ISR: die ItemList im JSON-LD soll nicht seit dem Deploy einfrieren.
 export const revalidate = 3600;

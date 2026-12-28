@@ -23,6 +23,8 @@ interface IPost extends mongoose.Document {
     isVideo: boolean;
     /** Animierter Upload (GIF/APNG/animiertes WebP). Persistiert in processUpload. */
     isAnimated?: boolean;
+    /** Echte Videolänge in Sekunden (0/unbekannt → JSON-LD-Feld entfällt). */
+    duration?: number;
     /** 64-bit difference hash (16 hex chars) for duplicate detection. */
     imageHash?: string;
     /** 16-bit bands of `imageHash`, indexed for candidate lookup. */
@@ -110,6 +112,7 @@ const postSchema = new mongoose.Schema(
       source: { type: String, default: null },
       isVideo: { type: Boolean, default: false },
       isAnimated: { type: Boolean, default: false },
+      duration: { type: Number, default: 0 },
       imageHash: { type: String, default: null },
       imageHashBands: { type: [String], default: [], index: true },
       spamScore: { type: Number, default: 0, min: 0, max: 100 },

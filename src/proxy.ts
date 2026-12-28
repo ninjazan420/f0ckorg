@@ -62,6 +62,48 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(redirectUrl, 301);
   }
 
+  // `/posts?tag=<single>` is a duplicate of the canonical `/tag/<name>` page.
+  // Redirect it permanently so filtered-query URLs do not pile up in Search
+  // Console as soft 404s / alternate canonicals. Combined filters stay on
+  // `/posts` (and are noindex via its metadata).
+  if (path === "/posts") {
+    const params = request.nextUrl.searchParams;
+    const activeKeys = [...new Set(params.keys())].filter(
+      (key) =>
+        key !== "_rsc" &&
+        params.getAll(key).some((value) => value.trim().length > 0),
+    );
+    const tagValues = params
+      .getAll("tag")
+      .map((value) => value.trim())
+      .filter(Boolean);
+    if (activeKeys.length === 1 && activeKeys[0] === "tag" && tagValues.length === 1) {
+      const normalizedTag = tagValues[0]
+        .trim()
+        .toLowerCase()
+        .replace(/\s+/g, "_");
+      if (normalizedTag) {
+        const redirectUrl = request.nextUrl.clone();
+        redirectUrl.pathname = `/tag/${encodeURIComponent(normalizedTag)}`;
+        redirectUrl.search = "";
+        return NextResponse.redirect(redirectUrl, 301);
+      }
+    }
+  }
+
+  // Legacy single-rating parameters on a post URL (from old filter links)
+  // are not part of the canonical post page. Strip them permanently while
+  // keeping current params such as `?ratings=safe,sketchy`.
+  if (/^\/post\/[^/]+\/?$/.test(path)) {
+    const params = request.nextUrl.searchParams;
+    if (params.has("contentRating") || params.has("rating")) {
+      const redirectUrl = request.nextUrl.clone();
+      redirectUrl.searchParams.delete("contentRating");
+      redirectUrl.searchParams.delete("rating");
+      return NextResponse.redirect(redirectUrl, 301);
+    }
+  }
+
   // DM attachments live under /public/uploads/messages so existing messages keep
   // working, but they must never be served as static files: Next snapshots the
   // public folder at boot and would hand them out to anyone with the URL. The
@@ -250,6 +292,7 @@ export async function proxy(request: NextRequest) {
 export const config = {
   matcher: [
     "/", // Root path - cookie handling
+    "/posts", // Single-tag filter URL -> canonical /tag/<name> redirect
     "/post/:path*", // Post pages - cookie handling
     "/tag/:path*", // Tag pages - permanent redirect to the lowercase tag path
     "/moderation/:path*",

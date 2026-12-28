@@ -107,6 +107,7 @@ export async function generateMetadata({
   searchParams?: Promise<PostsSearchParams>;
 }): Promise<Metadata> {
   const sp = (await searchParams) ?? {};
+  const filtered = hasActiveFilter(sp);
 
   return {
     title: "Browse Images, GIFs & Videos",
@@ -127,10 +128,9 @@ export async function generateMetadata({
         "application/rss+xml": `${siteConfig.url}/posts/rss.xml`,
       },
     },
-    robots: {
-      index: true,
-      follow: true,
-    },
+    robots: filtered
+      ? { index: false, follow: true }
+      : { index: true, follow: true },
     icons: {
       icon: [{ url: siteConfig.icon, type: "image/x-icon" }],
     },

@@ -11,21 +11,32 @@ import dbConnect from "@/lib/db/mongodb";
 import User from "@/models/User";
 import { followCountExpression } from "@/lib/follow";
 import { toPublicHeader } from "@/lib/public-post";
+import { hasSeoQueryParams, type SeoQueryParams } from "@/lib/seo-policy";
 
-export const metadata: Metadata = baseMetadata({
-  title: "Community Members & Uploaders",
-  description:
-    "Browse f0ck.org community members, uploaders and their public profiles. Discover active creators, uploads, comments and tags on the anonymous imageboard.",
-  keywords: [
-    "imageboard community",
-    "community members",
-    "uploaders",
-    "user profiles",
-    "f0ck.org users",
-    "anonymous imageboard",
-  ],
-  canonicalUrl: "https://f0ck.org/users",
-});
+export async function generateMetadata({
+  searchParams,
+}: {
+  searchParams?: Promise<SeoQueryParams>;
+} = {}): Promise<Metadata> {
+  const sp = (await searchParams) ?? {};
+  const metadata = baseMetadata({
+    title: "Community Members & Uploaders",
+    description:
+      "Browse f0ck.org community members, uploaders and their public profiles. Discover active creators, uploads, comments and tags on the anonymous imageboard.",
+    keywords: [
+      "imageboard community",
+      "community members",
+      "uploaders",
+      "user profiles",
+      "f0ck.org users",
+      "anonymous imageboard",
+    ],
+    canonicalUrl: "https://f0ck.org/users",
+  });
+  return hasSeoQueryParams(sp)
+    ? { ...metadata, robots: { index: false, follow: true } }
+    : metadata;
+}
 
 // ISR: die ItemList im JSON-LD soll nicht seit dem Deploy einfrieren.
 export const revalidate = 3600;

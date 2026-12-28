@@ -29,6 +29,7 @@ import {
   type ContentRating,
 } from "@/lib/content-access";
 import type { InitialPost } from "@/app/posts/components/PostsPage";
+import { isTagIndexable } from "@/lib/seo-policy";
 
 /** Posts rendered server-side so crawlers (and users) get real content. */
 const SSR_POST_LIMIT = 24;
@@ -397,13 +398,13 @@ export async function generateMetadata({
         "application/rss+xml": `${canonicalUrl}/rss.xml`,
       },
     },
-    // Only tags with at least one SAFE post are indexable. Sketchy posts are
-    // blurred for anonymous visitors and excluded from Google; a tag whose
-    // posts are all sketchy/unsafe must stay noindex.
-    robots:
-      tagData.safeCount > 0
-        ? { index: true, follow: true }
-        : { index: false, follow: true },
+    // Only tags with enough SAFE posts are indexable. Sketchy posts are
+    // blurred for anonymous visitors and excluded from Google; tags with
+    // fewer than three safe posts are thin archives and stay noindex,follow
+    // (same threshold as the tags sitemap below).
+    robots: isTagIndexable(tagData.safeCount)
+      ? { index: true, follow: true }
+      : { index: false, follow: true },
     openGraph: {
       title,
       description,
@@ -425,7 +426,9 @@ export async function generateMetadata({
       description,
       images: [imageUrl],
     },
-    keywords: `${tagData.name}, ${tagData.type}, images, f0ck, tags`,
+    keywords: [tagData.name, tagData.type, "images", "f0ck", "tags"]
+      .filter(Boolean)
+      .join(", "),
   };
 }
 

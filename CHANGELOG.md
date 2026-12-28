@@ -3,7 +3,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/keep-a--changelog-blue" alt="Keep a Changelog" />
   <img src="https://img.shields.io/badge/semantic--versioning-green" alt="Semantic Versioning" />
-  <img src="https://img.shields.io/badge/current-7.1.1-blue" alt="Current Version" />
+  <img src="https://img.shields.io/badge/current-7.1.2-blue" alt="Current Version" />
 </p>
 
 All notable changes to this project are documented in this file.
@@ -11,6 +11,49 @@ All notable changes to this project are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
+
+## [7.1.2] - 2026-12-28
+
+### Fixed
+
+- **Fresh uploads play reliably behind Cloudflare.** Files uploaded after
+  `next start` snapshotted `public/` fell through to a legacy handler that sent
+  them as chunked `application/octet-stream` without ranges; Cloudflare then
+  answered range requests with a full `200`, so iOS/Safari and slow connections
+  timed out. Uploads now go through a Node API handler (`/api/uploads/[...path]`)
+  with correct MIME types, `Content-Length`, `206` byte ranges, `HEAD`, `ETag`,
+  `Last-Modified`, path/symlink containment and the existing private-message
+  block; the stale cached response for post 1898 was purged.
+- **Video navigation reloads the new post.** `VideoPlayer` reused the same
+  `<video>` element when navigating between video posts and only updated its
+  `<source>`, leaving the previous source/error state behind. It now calls
+  `load()` on source changes, resets timers/errors and listens to
+  metadata/data/canplay so adjacent navigation (`1898 <-> 1897`, `1897 -> 1898`
+  and the lightbox chain) works.
+- **Post pages server-render their real content.** Removed the route-level
+  `loading.tsx` streaming skeleton so crawlers and slow clients get the actual
+  post, video/image, heading and metadata in the initial HTML.
+
+### Changed
+
+- **Video SEO.** Safe video posts now emit `<video:video>` entries in
+  `sitemap_uploads.xml` (thumbnail, title, description, content location,
+  duration once known, publication date), and `VideoObject` JSON-LD includes a
+  real `duration` when stored. The upload pipeline persists `meta.duration` and
+  existing videos are backfilled.
+- **Visible post headings.** Every post page now renders an `<h1>` derived from
+  the same cleaned title used by metadata (avoiding filename-only titles) and
+  uses tag-rich descriptions for JSON-LD.
+- **Thin tag archives no longer waste crawl budget.** Only tags with at least
+  three safe posts are indexable and submitted in `sitemap_tags.xml`; smaller
+  or zero-safe tags stay browsable but `noindex, follow`. Tag chips now link to
+  canonical `/tag/<name>` pages, and `/posts?tag=<single>` permanently redirects
+  there.
+- **Filter/query URLs are consolidated.** `/posts`, `/comments`, `/users`,
+  `/tags` and `/pools` filter views get `noindex, follow` with canonical base
+  URLs; legacy `/post/...?contentRating=...` / `?rating=...` URLs redirect
+  permanently to the clean post URL. RSS feeds send `X-Robots-Tag: noindex,
+  follow`; utility pages were removed from the static sitemap.
 
 ## [7.1.1] - 2026-12-23
 

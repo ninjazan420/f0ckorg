@@ -165,7 +165,7 @@ export function PostTags({ tags, postId }: PostTagsProps) {
             </>
           ) : (
             tags.map((tag, index) => (
-              <Link key={index} href={`/posts?tag=${encodeURIComponent(tag.name)}`}
+              <Link key={index} href={`/tag/${encodeURIComponent(tag.name)}`}
                 className={`px-2 py-0.5 rounded text-xs font-medium bg-gradient-to-r ${getTagTypeColor(tag.type)} bg-clip-text text-transparent hover:opacity-80 border border-gray-200 dark:border-gray-700`}>
                 {tag.name}
                 {tag.count !== undefined && <span className="ml-1 text-gray-400">({tag.count})</span>}

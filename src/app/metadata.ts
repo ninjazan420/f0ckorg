@@ -1,5 +1,8 @@
 import { Metadata } from "next";
 import { resolveVideoMimeType } from "@/lib/og-image";
+import { cleanPostTitle } from "@/lib/post-title";
+
+export { cleanPostTitle };
 
 export const siteConfig = {
   name: "f0ck.org",
@@ -242,49 +245,8 @@ export function generatePostMetadata(post: {
   };
 }
 
-/**
- * Shared title cleaner for posts. Returns a human-readable title derived
- * from tags + uploader when the stored title looks like a filename/URL/id;
- * otherwise returns the stored title. Use this everywhere a post title is
- * rendered in SEO/JSON-LD so OG and structured data stay consistent.
- */
-export function cleanPostTitle(params: {
-  title?: string;
-  tags?: string[];
-  authorName?: string;
-  postId: string | number;
-  isVideo?: boolean;
-}): string {
-  const rawTitle = (params.title || "").trim();
-  const looksLikeFilename =
-    /\.\w{2,5}$/.test(rawTitle) || /_/.test(rawTitle);
-  const looksLikeUrl = /\b[a-z0-9-]+\.[a-z]{2,}\b/i.test(rawTitle);
-  const looksLikeId = /^\S+\s+\d{6,}$/.test(rawTitle);
-  const hasDigits = /\d/.test(rawTitle);
-  const isCamelCase = /^[A-Z][a-z]+[A-Z]/.test(rawTitle);
-  const tooLong = rawTitle.length > 60;
-  const isBadTitle =
-    !rawTitle ||
-    looksLikeFilename ||
-    looksLikeUrl ||
-    looksLikeId ||
-    hasDigits ||
-    isCamelCase ||
-    tooLong;
-  const tagLabel = params.tags?.slice(0, 3).join(", ");
-  const authorLabel = params.authorName ? `by ${params.authorName}` : undefined;
-  if (isBadTitle) {
-    const cleaned = [tagLabel, authorLabel].filter(Boolean).join(" ");
-    if (cleaned) return cleaned;
-    return params.isVideo
-      ? `Video #${params.postId}`
-      : `Image #${params.postId}`;
-  }
-  return rawTitle;
-}
-
 /* ---------------------------------------------------------------------------
- * JSON-LD (strukturierte Daten) — Shared Generators
+ * JSON-LD (strukturierte Daten) - Shared Generators
  *
  * HARTE REGELN (gelten für alle Generatoren):
  * - Nur echte Werte aus DB/API. KEINE erfundenen Sterne, Preise, Ratings,
@@ -483,6 +445,8 @@ export interface MediaJsonLdParams {
   /** Echte Breite/Höhe aus `Post.meta`. 0/unbekannt → Feld entfällt. */
   width?: number;
   height?: number;
+  /** Echte Videolänge in Sekunden (`Post.meta.duration`), 0/unbekannt → entfällt. */
+  durationSeconds?: number;
 }
 
 /**
@@ -522,8 +486,9 @@ export function generateImageObjectJsonLd(
 
 /**
  * VideoObject für einen sicheren Video-Post.
- * Google verlangt mindestens `name`, `thumbnailUrl` und `uploadDate`.
- * `duration` wird nicht ausgegeben, weil die Pipeline sie nicht persistiert.
+ * Google verlangt mindestens `name`, `thumbnailUrl` und `uploadDate`;
+ * `duration` wird nur ausgespielt, wenn die Pipeline eine echte Länge
+ * persistiert hat.
  */
 export function generateVideoObjectJsonLd(
   params: MediaJsonLdParams,
@@ -534,6 +499,12 @@ export function generateVideoObjectJsonLd(
   const author = params.authorName
     ? personNode(params.authorName, params.authorName)
     : { "@type": "Organization", name: siteConfig.name, url: base };
+  const durationSeconds =
+    typeof params.durationSeconds === "number" &&
+    Number.isFinite(params.durationSeconds) &&
+    params.durationSeconds > 0
+      ? Math.max(1, Math.round(params.durationSeconds))
+      : undefined;
 
   return {
     "@context": "https://schema.org",
@@ -544,6 +515,7 @@ export function generateVideoObjectJsonLd(
     contentUrl: params.contentUrl,
     ...(params.thumbnailUrl ? { thumbnailUrl: params.thumbnailUrl } : {}),
     ...(uploadDate ? { uploadDate } : {}),
+    ...(durationSeconds ? { duration: `PT${durationSeconds}S` } : {}),
     author,
     publisher: publisherNode(),
     isPartOf: { "@id": `${base}/#website` },

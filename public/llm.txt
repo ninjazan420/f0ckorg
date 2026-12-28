@@ -1,6 +1,6 @@
 # f0ck.org
 
-> f0ck.org is an anonymous imageboard for images, GIFs and videos. Anyone can browse and upload without an account; accounts unlock sketchy/unsafe-rated posts, comments with a name, follows, pools, messages and API keys. Version 7.1.1.
+> f0ck.org is an anonymous imageboard for images, GIFs and videos. Anyone can browse and upload without an account; accounts unlock sketchy/unsafe-rated posts, comments with a name, follows, pools, messages and API keys. Version 7.1.2.
 
 ## About f0ck.org
 
@@ -73,7 +73,7 @@ Premium points: uploads, comments, likes and favorites slowly earn points (disli
 - [Help](https://f0ck.org/help) — how f0ck.org works.
 - [Rules](https://f0ck.org/rules) — community rules.
 - [Terms](https://f0ck.org/terms) — terms of use.
-- [Changelog](https://f0ck.org/f0ck/changelog) — release history (current: 7.1.1).
+- [Changelog](https://f0ck.org/f0ck/changelog) — release history (current: 7.1.2).
 - [Blog](https://f0ck.org/f0ck/blog) — announcements.
 - [Contact](https://f0ck.org/contact) — support and moderation contact tickets.
 

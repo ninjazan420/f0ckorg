@@ -1886,6 +1886,16 @@ export async function processUpload(
               : metadata.format || "unknown",
             isVideo: isVideo,
             isAnimated: !isVideo && detectIsAnimated(metadata.format, metadata.pages),
+            duration: isVideo
+              ? Math.max(
+                  0,
+                  Math.round(
+                    Number(
+                      (metadata as { duration?: unknown }).duration,
+                    ) || 0,
+                  ),
+                )
+              : 0,
             imageHash: imageHash,
             imageHashBands: imageHash ? hashBands(imageHash) : [],
             spamScore: spam.score,

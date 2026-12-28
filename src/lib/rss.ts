@@ -178,6 +178,9 @@ export function rssResponse(xml: string, status = 200): Response {
     headers: {
       "Content-Type": "application/rss+xml; charset=utf-8",
       "Cache-Control": status === 200 ? "public, max-age=3600" : "no-store",
+      // Feeds are alternate representations, not search landing pages. Keep
+      // their URLs out of the index even when crawlers discover the link.
+      "X-Robots-Tag": "noindex, follow",
     },
   });
 }

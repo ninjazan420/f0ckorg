@@ -150,6 +150,24 @@ describe("generateVideoObjectJsonLd", () => {
     expect(jsonLd.duration).toBeUndefined();
     expect(jsonLd.thumbnailUrl).toBeUndefined();
   });
+
+  it("emits an ISO-8601 duration only when a real value is supplied", () => {
+    const withDuration = generateVideoObjectJsonLd({
+      title: "clip",
+      contentUrl: `${BASE}/uploads/original/2.mp4`,
+      pageUrl: `${BASE}/post/2`,
+      durationSeconds: 125.4,
+    });
+    expect(withDuration.duration).toBe("PT125S");
+
+    const invalid = generateVideoObjectJsonLd({
+      title: "clip",
+      contentUrl: `${BASE}/uploads/original/2.mp4`,
+      pageUrl: `${BASE}/post/2`,
+      durationSeconds: 0,
+    });
+    expect(invalid.duration).toBeUndefined();
+  });
 });
 
 describe("shouldEmitPostMediaJsonLd", () => {

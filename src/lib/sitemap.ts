@@ -8,21 +8,41 @@ import Blog from "@/models/Blog";
 import { siteConfig } from "@/app/metadata";
 import mongoose from "mongoose";
 import { getCanonicalPostId } from "@/lib/post-id";
+import { cleanPostTitle } from "@/lib/post-title";
+import { isTagIndexable } from "@/lib/seo-policy";
 
 const MAX_SITEMAP_URLS = 50000;
 
 /** Google image sitemap extension namespace. */
 const IMAGE_SITEMAP_NS = "http://www.google.com/schemas/sitemap-image/1.1";
+/** Google video sitemap extension namespace. */
+const VIDEO_SITEMAP_NS = "http://www.google.com/schemas/sitemap-video/1.1";
 
 /** Upper bounds so image:title / image:caption stay usable for Google. */
 const MAX_IMAGE_TITLE_LENGTH = 200;
 const MAX_IMAGE_CAPTION_LENGTH = 200;
 const MAX_IMAGE_CAPTION_TAGS = 8;
 
+/** Google video sitemap title/description limits. */
+const MAX_VIDEO_TITLE_LENGTH = 100;
+const MAX_VIDEO_DESCRIPTION_LENGTH = 500;
+const MAX_VIDEO_DESCRIPTION_TAGS = 8;
+
 export interface SitemapImage {
   loc: string;
   title?: string;
   caption?: string;
+}
+
+export interface SitemapVideo {
+  contentLoc: string;
+  thumbnailLoc: string;
+  title: string;
+  description: string;
+  /** Duration in whole seconds (1..28800), omitted when unknown. */
+  duration?: number;
+  /** W3C / ISO-8601 publication date. */
+  publicationDate?: string;
 }
 
 export interface SitemapEntry {
@@ -43,6 +63,11 @@ export interface SitemapEntry {
    * existing non-image sitemaps stay plain `<urlset>` documents.
    */
   images?: SitemapImage[];
+  /**
+   * Optional Google Video sitemap extension (`<video:video>`).
+   * Only emitted for safe video posts; unknown sizes/durations are omitted.
+   */
+  videos?: SitemapVideo[];
 }
 
 export interface SitemapIndexEntry {
@@ -70,6 +95,12 @@ function formatDateSafe(date: unknown): string {
   return formatDate(date as Date | string);
 }
 
+function formatIsoDateSafe(date: unknown): string | undefined {
+  if (!date) return undefined;
+  const parsed = date instanceof Date ? date : new Date(date as string | number);
+  return Number.isFinite(parsed.getTime()) ? parsed.toISOString() : undefined;
+}
+
 /** Macht relative Medienpfade (z. B. `/uploads/...`) zu absoluten URLs. */
 function absoluteUrl(rawUrl: unknown): string | null {
   if (typeof rawUrl !== "string") return null;
@@ -92,16 +123,24 @@ function truncateText(value: unknown, maxLength: number): string {
 export function buildSitemapXml(entries: SitemapEntry[]): string {
   const limited = entries.slice(0, MAX_SITEMAP_URLS);
 
-  // Bilder vorab normalisieren (leere <image:loc> sind ungültig und werden
-  // verworfen). `hasImages` steuert das Namespace-Attribut am Root-Element.
+  // Bilder/Videos vorab normalisieren (leere Pflichtwerte sind ungültig und
+  // werden verworfen). Die has*-Flags steuern die Namespaces am Root-Element.
   const prepared = limited.map((entry) => ({
     entry,
     images: (entry.images ?? []).filter((image) => !!image?.loc),
+    videos: (entry.videos ?? []).filter(
+      (video) =>
+        !!video?.contentLoc &&
+        !!video?.thumbnailLoc &&
+        !!video?.title &&
+        !!video?.description,
+    ),
   }));
   const hasImages = prepared.some(({ images }) => images.length > 0);
+  const hasVideos = prepared.some(({ videos }) => videos.length > 0);
 
   const urls = prepared
-    .map(({ entry, images }) => {
+    .map(({ entry, images, videos }) => {
       const imageXml = images
         .map((image) => {
           const parts = [`      <image:loc>${escapeXml(image.loc)}</image:loc>`];
@@ -116,19 +155,47 @@ export function buildSitemapXml(entries: SitemapEntry[]): string {
           return `    <image:image>\n${parts.join("\n")}\n    </image:image>`;
         })
         .join("\n");
+      const videoXml = videos
+        .map((video) => {
+          const parts = [
+            `      <video:thumbnail_loc>${escapeXml(video.thumbnailLoc)}</video:thumbnail_loc>`,
+            `      <video:title>${escapeXml(video.title)}</video:title>`,
+            `      <video:description>${escapeXml(video.description)}</video:description>`,
+            `      <video:content_loc>${escapeXml(video.contentLoc)}</video:content_loc>`,
+          ];
+          if (
+            typeof video.duration === "number" &&
+            Number.isFinite(video.duration) &&
+            video.duration > 0
+          ) {
+            parts.push(
+              `      <video:duration>${Math.min(28800, Math.max(1, Math.round(video.duration)))}</video:duration>`,
+            );
+          }
+          if (video.publicationDate) {
+            parts.push(
+              `      <video:publication_date>${escapeXml(video.publicationDate)}</video:publication_date>`,
+            );
+          }
+          return `    <video:video>\n${parts.join("\n")}\n    </video:video>`;
+        })
+        .join("\n");
+      const extensions = [imageXml, videoXml].filter(Boolean).join("\n");
 
       return `  <url>
-    <loc>${escapeXml(entry.loc)}</loc>${entry.lastmod ? `\n    <lastmod>${entry.lastmod}</lastmod>` : ""}${entry.changefreq ? `\n    <changefreq>${entry.changefreq}</changefreq>` : ""}${entry.priority !== undefined ? `\n    <priority>${entry.priority.toFixed(1)}</priority>` : ""}${imageXml ? `\n${imageXml}` : ""}
+    <loc>${escapeXml(entry.loc)}</loc>${entry.lastmod ? `\n    <lastmod>${entry.lastmod}</lastmod>` : ""}${entry.changefreq ? `\n    <changefreq>${entry.changefreq}</changefreq>` : ""}${entry.priority !== undefined ? `\n    <priority>${entry.priority.toFixed(1)}</priority>` : ""}${extensions ? `\n${extensions}` : ""}
   </url>`;
     })
     .join("\n");
 
-  const namespaces = hasImages
-    ? ` xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="${IMAGE_SITEMAP_NS}"`
-    : ` xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"`;
+  const namespaces = [
+    'xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"',
+    ...(hasImages ? [`xmlns:image="${IMAGE_SITEMAP_NS}"`] : []),
+    ...(hasVideos ? [`xmlns:video="${VIDEO_SITEMAP_NS}"`] : []),
+  ].join(" ");
 
   return `<?xml version="1.0" encoding="UTF-8"?>
-<urlset${namespaces}>
+<urlset ${namespaces}>
 ${urls}
 </urlset>`;
 }
@@ -155,7 +222,6 @@ export async function getStaticPageEntries(): Promise<SitemapEntry[]> {
   return [
     { loc: `${baseUrl}/`, changefreq: "always", priority: 1.0, lastmod: now },
     { loc: `${baseUrl}/posts`, changefreq: "always", priority: 0.9, lastmod: now },
-    { loc: `${baseUrl}/upload`, changefreq: "weekly", priority: 0.7, lastmod: now },
     { loc: `${baseUrl}/tags`, changefreq: "daily", priority: 0.8, lastmod: now },
     { loc: `${baseUrl}/users`, changefreq: "weekly", priority: 0.5, lastmod: now },
     { loc: `${baseUrl}/pools`, changefreq: "weekly", priority: 0.5, lastmod: now },
@@ -171,10 +237,7 @@ export async function getStaticPageEntries(): Promise<SitemapEntry[]> {
     { loc: `${baseUrl}/rules`, changefreq: "monthly", priority: 0.4, lastmod: now },
     { loc: `${baseUrl}/terms`, changefreq: "yearly", priority: 0.2, lastmod: now },
     { loc: `${baseUrl}/help`, changefreq: "monthly", priority: 0.3, lastmod: now },
-    { loc: `${baseUrl}/contact`, changefreq: "yearly", priority: 0.3, lastmod: now },
     { loc: `${baseUrl}/premium`, changefreq: "weekly", priority: 0.4, lastmod: now },
-    { loc: `${baseUrl}/login`, changefreq: "yearly", priority: 0.3, lastmod: now },
-    { loc: `${baseUrl}/register`, changefreq: "yearly", priority: 0.3, lastmod: now },
     { loc: `${baseUrl}/moderation/public`, changefreq: "daily", priority: 0.5, lastmod: now },
   ];
 }
@@ -225,6 +288,81 @@ function buildPostImages(post: {
   return [image];
 }
 
+/**
+ * Baut den Google-Video-Sitemap-Eintrag (`<video:video>`) für einen sicheren
+ * Video-Post. `thumbnail_loc`, `title`, `description` und `content_loc` sind
+ * Pflicht; Dauer und Publikationsdatum werden nur mit echten Werten gesetzt.
+ */
+function buildPostVideos(
+  post: {
+    id?: unknown;
+    numericId?: unknown;
+    title?: unknown;
+    description?: unknown;
+    tags?: unknown;
+    imageUrl?: unknown;
+    thumbnailUrl?: unknown;
+    uploaderName?: unknown;
+    createdAt?: unknown;
+    meta?: { isVideo?: unknown; duration?: unknown } | null;
+  },
+  postId: string,
+): SitemapVideo[] | undefined {
+  if (post.meta?.isVideo !== true) return undefined;
+
+  const contentLoc = absoluteUrl(post.imageUrl);
+  const thumbnailLoc =
+    absoluteUrl(post.thumbnailUrl) ?? absoluteUrl(post.imageUrl);
+  if (!contentLoc || !thumbnailLoc) return undefined;
+
+  const tags = Array.isArray(post.tags)
+    ? post.tags.map((tag) => String(tag ?? "").trim()).filter(Boolean)
+    : [];
+  const uploaderName =
+    typeof post.uploaderName === "string" && post.uploaderName.trim()
+      ? post.uploaderName.trim()
+      : undefined;
+  const title =
+    truncateText(
+      cleanPostTitle({
+        title: typeof post.title === "string" ? post.title : undefined,
+        tags,
+        authorName: uploaderName,
+        postId,
+        isVideo: true,
+      }),
+      MAX_VIDEO_TITLE_LENGTH,
+    ) || `Video #${postId}`;
+  const tagSummary = truncateText(
+    tags.slice(0, MAX_VIDEO_DESCRIPTION_TAGS).join(", "),
+    MAX_VIDEO_DESCRIPTION_LENGTH,
+  );
+  const description = truncateText(
+    typeof post.description === "string" && post.description.trim()
+      ? post.description.trim()
+      : tagSummary || title,
+    MAX_VIDEO_DESCRIPTION_LENGTH,
+  );
+  const rawDuration =
+    typeof post.meta?.duration === "number" &&
+    Number.isFinite(post.meta.duration) &&
+    post.meta.duration > 0
+      ? Math.round(post.meta.duration)
+      : undefined;
+  const publicationDate = formatIsoDateSafe(post.createdAt);
+
+  return [
+    {
+      contentLoc,
+      thumbnailLoc,
+      title,
+      description,
+      ...(rawDuration ? { duration: rawDuration } : {}),
+      ...(publicationDate ? { publicationDate } : {}),
+    },
+  ];
+}
+
 export async function getPostsSitemapEntries(): Promise<SitemapEntry[]> {
   const baseUrl = siteConfig.url;
   const entries: SitemapEntry[] = [];
@@ -248,7 +386,9 @@ export async function getPostsSitemapEntries(): Promise<SitemapEntry[]> {
         tags: 1,
         imageUrl: 1,
         thumbnailUrl: 1,
+        uploaderName: 1,
         "meta.isVideo": 1,
+        "meta.duration": 1,
       },
     )
       .sort({ id: 1 })
@@ -260,12 +400,14 @@ export async function getPostsSitemapEntries(): Promise<SitemapEntry[]> {
       const postId = getCanonicalPostId(post);
       if (!postId) continue;
       const images = buildPostImages(post);
+      const videos = buildPostVideos(post, postId);
       entries.push({
         loc: `${baseUrl}/post/${postId}`,
         lastmod: formatDateSafe(post.updatedAt) || formatDateSafe(post.createdAt),
         changefreq: "weekly",
         priority: 0.7,
         ...(images ? { images } : {}),
+        ...(videos ? { videos } : {}),
       });
     }
   } catch (error) {
@@ -318,6 +460,7 @@ export async function getTagsSitemapEntries(): Promise<SitemapEntry[]> {
     }
 
     const names = safeTagCounts
+      .filter((row: { posts?: unknown }) => isTagIndexable(Number(row.posts)))
       .map((row: { _id: string }) => String(row._id))
       .filter((n: string) => n.length > 0 && !aliasNames.has(n));
 

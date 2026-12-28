@@ -37,6 +37,7 @@ import {
   type ProfileTheme,
 } from "@/lib/premiumStyles";
 import { ProfileHeaderBackdrop } from "@/app/account/components/ProfileHeaderBackdrop";
+import { cleanPostTitle } from "@/lib/post-title";
 
 export interface PostData {
   /** Optional: server-rendered props carry the canonical public id only. */
@@ -94,6 +95,7 @@ export interface PostData {
     size: number;
     format: string;
     source: string | null;
+    duration?: number;
     isVideo?: boolean;
   };
   tags: Array<{
@@ -853,6 +855,19 @@ export function PostDetails({
       ? sourceCandidate
       : null;
 
+  const displayTitle = cleanPostTitle({
+    title: post.title,
+    tags: Array.isArray(post.tags)
+      ? post.tags.map((tag) => (typeof tag === "string" ? tag : tag.name))
+      : [],
+    authorName:
+      post.uploader.name && post.uploader.name !== "Anonymous"
+        ? post.uploader.name
+        : undefined,
+    postId: post.id,
+    isVideo: post.meta?.isVideo === true,
+  });
+
   return (
     <div className="space-y-6">
       {/* Include StatusBanner */}
@@ -862,7 +877,15 @@ export function PostDetails({
         type="success"
       />
 
-      {/* Sponsored/AD notice + CTA panel — renders for regular viewers on
+      {/* Visible post heading: gives search engines and screen readers the
+          actual page topic instead of a media-only body with no <h1>. */}
+      <header className="border-b border-gray-200 pb-3 dark:border-gray-800">
+        <h1 className="break-words font-[family-name:var(--font-space-grotesk)] text-2xl font-bold tracking-tight text-gray-900 dark:text-gray-50">
+          {displayTitle}
+        </h1>
+      </header>
+
+      {/* Sponsored/AD notice + CTA panel - renders for regular viewers on
           AD posts, even when comments are disabled/closed. Hidden for
           staff and hide-ads (premium perk) viewers; the post content
           itself always stays visible. */}

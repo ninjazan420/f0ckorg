@@ -250,6 +250,12 @@ async function loadPostData(id: string) {
         size: post.meta?.size || 0,
         format: post.meta?.format || "",
         source: post.meta?.source || null,
+        duration:
+          typeof post.meta?.duration === "number" &&
+          Number.isFinite(post.meta.duration) &&
+          post.meta.duration > 0
+            ? post.meta.duration
+            : 0,
       },
       author: authorData,
       tags: tagData,
@@ -397,6 +403,7 @@ function toInitialPost(
       size: post.meta.size,
       format: post.meta.format,
       source: post.meta.source,
+      duration: post.meta.duration,
       isVideo: post.isVideo,
     },
     tags: post.tags.map((tag) => ({
@@ -674,16 +681,22 @@ export default async function PostPage({
 
   const postId = getCanonicalPostId(postData) ?? id;
   const postUrl = `${siteConfig.url}/post/${postId}`;
+  const postTagNames = postData.tags.map((t: { name: string }) => t.name);
   const jsonLdTitle = cleanPostTitle({
     title: postData?.title,
-    tags: postData?.tags?.map((t: { name: string }) => t.name),
+    tags: postTagNames,
     authorName: postData?.author?.username,
     postId,
     isVideo: postData?.isVideo,
   });
+  const jsonLdDescription =
+    postData?.description?.trim() ||
+    (postTagNames.length > 0
+      ? `${jsonLdTitle} — ${postTagNames.slice(0, 8).join(", ")}`
+      : jsonLdTitle);
 
   // Media-JSON-LD nur für indexierbare, tatsächlich vorhandene Medien:
-  // unsafe/sketchy Posts bekommen KEIN ImageObject/VideoObject — und ein
+  // unsafe/sketchy Posts bekommen KEIN ImageObject/VideoObject - und ein
   // gated Post (restricted + anonym) darf seine Media-URL nirgends ausgeben.
   const mediaJsonLd =
     !gated &&
@@ -691,7 +704,7 @@ export default async function PostPage({
       ? postData?.isVideo
         ? generateVideoObjectJsonLd({
             title: jsonLdTitle,
-            description: postData?.description || undefined,
+            description: jsonLdDescription,
             contentUrl: getAbsoluteImageUrl(postData!.imageUrl),
             pageUrl: postUrl,
             thumbnailUrl: postData?.thumbnailUrl
@@ -702,10 +715,11 @@ export default async function PostPage({
             dateModified: postData?.updatedAt,
             width: postData?.meta.width,
             height: postData?.meta.height,
+            durationSeconds: postData?.meta.duration || undefined,
           })
         : generateImageObjectJsonLd({
             title: jsonLdTitle,
-            description: postData?.description || undefined,
+            description: jsonLdDescription,
             contentUrl: getAbsoluteImageUrl(postData!.imageUrl),
             pageUrl: postUrl,
             thumbnailUrl: postData?.thumbnailUrl
