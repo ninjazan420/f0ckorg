@@ -8,19 +8,50 @@ export interface ParsedModerationTargets {
 const OBJECT_ID_RE = /^[a-f0-9]{24}$/i;
 const NUMERIC_ID_RE = /^\d+$/;
 
+function isLeadingWrapper(char: string): boolean {
+  return char === "<" || char === "(" || char === "[" || char === "{" ||
+    char === '"' || char === "'";
+}
+
+function isTrailingWrapper(char: string): boolean {
+  return char === ">" || char === ")" || char === "]" || char === "}" ||
+    char === '"' || char === "'";
+}
+
+function isTrailingPunctuation(char: string): boolean {
+  return char === "." || char === "," || char === ";";
+}
+
 function cleanToken(value: string): string {
-  return value
-    .trim()
-    .replace(/^[<([{"']+/, "")
-    .replace(/[>)\]}"']+$/, "")
-    .replace(/[.,;]+$/, "");
+  let start = 0;
+  let end = value.length;
+  while (start < end && isLeadingWrapper(value[start])) start++;
+  while (end > start && isTrailingWrapper(value[end - 1])) end--;
+  while (end > start && isTrailingPunctuation(value[end - 1])) end--;
+  return value.slice(start, end).trim();
+}
+
+function isTokenSeparator(char: string): boolean {
+  return char === "," || char.charCodeAt(0) <= 32;
 }
 
 function splitTokens(raw: string): string[] {
-  return raw
-    .split(/[\s,]+/)
-    .map(cleanToken)
-    .filter(Boolean);
+  const tokens: string[] = [];
+  let start = -1;
+  for (let index = 0; index <= raw.length; index++) {
+    const char = index < raw.length ? raw[index] : "";
+    const separator = index === raw.length || isTokenSeparator(char);
+    if (!separator) {
+      if (start === -1) start = index;
+      continue;
+    }
+    if (start !== -1) {
+      const cleaned = cleanToken(raw.slice(start, index));
+      if (cleaned) tokens.push(cleaned);
+      start = -1;
+    }
+  }
+  return tokens;
 }
 
 interface ParsedReference {

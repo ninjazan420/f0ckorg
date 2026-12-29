@@ -531,7 +531,7 @@ export async function moderatePostsBulk(params: {
         changed: true,
       });
     } catch (error) {
-      console.error(`Bulk moderation failed for ${target}:`, error);
+      console.error("Bulk moderation failed for target:", target, error);
       results.push({
         target,
         ok: false,
