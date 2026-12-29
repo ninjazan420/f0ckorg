@@ -3,7 +3,6 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "react-hot-toast";
-import { deletePostAndCleanupReferences } from "@/lib/moderation";
 
 interface ModActionsPanelProps {
   post: {
@@ -38,17 +37,23 @@ export function ModActionsPanel({ post }: ModActionsPanelProps) {
     if (confirm("Are you sure you want to delete this post?")) {
       setIsDeleting(true);
       try {
-        const result = await deletePostAndCleanupReferences(
-          post._id,
-          "Moderation - Post deletion",
+        const response = await fetch(
+          `/api/moderation/posts/${encodeURIComponent(post._id)}`,
+          {
+            method: "DELETE",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              reason: "Moderation - Post deletion",
+            }),
+          },
         );
-
-        if (result.success) {
-          toast.success("Post deleted successfully");
-          router.push("/");
-        } else {
-          throw new Error(result.error || "Error deleting post");
+        const data = await response.json().catch(() => null);
+        if (!response.ok || !data?.success) {
+          throw new Error(data?.error || "Error deleting post");
         }
+        toast.success("Post deleted successfully");
+        router.push("/");
+        router.refresh();
       } catch (error) {
         console.error("Error deleting post:", error);
         toast.error("Error deleting post");

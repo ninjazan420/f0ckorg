@@ -95,6 +95,8 @@ export function RecentActivity() {
         return "🔒";
       case "enableComments":
         return "🔓";
+      case "rating_change":
+        return "🏷️";
       case "ban":
         return "🚫";
       case "unban":
@@ -139,6 +141,8 @@ export function RecentActivity() {
 
       case "disableComments":
         return `disabled comments on post "${targetName}"`;
+      case "rating_change":
+        return `changed content rating of post "${targetName}"`;
 
       case "enableComments":
         return `enabled comments on post "${targetName}"`;
@@ -199,6 +203,8 @@ export function RecentActivity() {
         return "Disable Comments";
       case "enableComments":
         return "Enable Comments";
+      case "rating_change":
+        return "Change Rating";
       case "ban":
         return "Ban";
       case "unban":

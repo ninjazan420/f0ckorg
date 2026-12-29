@@ -11,6 +11,7 @@ import { useTagBlacklist } from "@/hooks/useTagBlacklist";
 import { filterHidden } from "@/lib/tag-blacklist";
 import { viewerHidesAds } from "@/lib/premium-limits";
 import { useContentRatingFilter } from "@/hooks/useContentRatingFilter";
+import { ModerationSelectionBadge } from "@/components/ModerationSelectionBadge";
 import {
   buildPostsSearchParams,
   isSearchModeActive,
@@ -24,6 +25,11 @@ import {
  * one shape by `mapPostsPayload`.
  */
 type Post = GridPost;
+
+export interface ModPostOverride {
+  removed?: boolean;
+  contentRating?: ContentRating;
+}
 
 interface PostGridProps {
   loading?: boolean;
@@ -60,6 +66,12 @@ interface PostGridProps {
    * impression) when the interactive grid takes over from the SSR grid.
    */
   initialPosts?: Post[];
+  /** Staff multi-select mode (toggle tiles instead of opening them). */
+  modMode?: boolean;
+  selectedIds?: ReadonlySet<string>;
+  onToggleSelect?: (id: string) => void;
+  onVisiblePostIdsChange?: (ids: string[]) => void;
+  modOverrides?: Record<string, ModPostOverride>;
 }
 
 // Number of posts per page
@@ -75,6 +87,11 @@ export function PostGrid({
   shuffle = false,
   shuffleSeed,
   initialPosts,
+  modMode = false,
+  selectedIds,
+  onToggleSelect,
+  onVisiblePostIdsChange,
+  modOverrides,
 }: PostGridProps) {
   // Get settings to check if NSFW blur is enabled
   const { settings } = useSettings();
@@ -416,6 +433,40 @@ export function PostGrid({
   // Remove additional filter effect as it causes too many requests
   // Filter logic is already handled in the main effect
 
+  // Apply bulk-moderation overrides (removed or changed rating) before the
+  // regular visibility + tag-blacklist filters run.
+  const getVisiblePosts = () => {
+    const mapped = posts
+      .map((post) => {
+        const override = modOverrides?.[String(post.id)];
+        if (override?.removed) return null;
+        if (
+          override?.contentRating &&
+          override.contentRating !== post.contentRating
+        ) {
+          return { ...post, contentRating: override.contentRating };
+        }
+        return post;
+      })
+      .filter((post): post is Post => post !== null);
+
+    // Hide posts whose rating the viewer filtered out. Ad mixing is handled on
+    // the server-side for consistency across pagination.
+    const filteredPosts = mapped.filter((post) => isVisible(post.contentRating));
+
+    // Drop posts carrying a muted tag. Pagination counts stay as delivered
+    // by the API - only the rendered list changes.
+    return filterHidden(filteredPosts, (post) => post.tags, hiddenTags);
+  };
+
+  const visiblePosts = getVisiblePosts();
+  const visiblePostIdsKey = visiblePosts.map((post) => String(post.id)).join(",");
+
+  useEffect(() => {
+    if (!onVisiblePostIdsChange) return;
+    onVisiblePostIdsChange(visiblePostIdsKey ? visiblePostIdsKey.split(",") : []);
+  }, [visiblePostIdsKey, onVisiblePostIdsChange]);
+
   if (isLoading && posts.length === 0) {
     return (
       <div
@@ -435,23 +486,10 @@ export function PostGrid({
     );
   }
 
-  // Simplified method for displaying posts - ads are now mixed on server-side
-  const getVisiblePosts = () => {
-    // Hide posts whose rating the viewer filtered out. Ad mixing is handled on
-    // the server-side for consistency across pagination.
-    const filteredPosts = posts.filter((post) => isVisible(post.contentRating));
-
-    // Drop posts carrying a muted tag. Pagination counts stay as delivered
-    // by the API - only the rendered list changes.
-    return filterHidden(filteredPosts, (post) => post.tags, hiddenTags);
-  };
-
   // A visible post can still be blurred: anonymous visitors always see
   // sketchy/unsafe blurred, signed-in viewers follow their blur setting.
   const shouldBlur = (rating: string) =>
     blurRestricted && rating !== "safe" && isVisible(rating);
-
-  const visiblePosts = getVisiblePosts();
 
   // Group posts by page for infinite scroll
   const postsByPage = infiniteScroll
@@ -486,12 +524,31 @@ export function PostGrid({
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-7 auto-rows-fr gap-2">
               {pagePosts.map((post) => {
                 const postHref = post.isAd && post.adUrl ? post.adUrl : `/post/${post.id}`;
+                const postId = String(post.id);
+                const selected = !!modMode && !!selectedIds?.has(postId);
                 return (
                 <div key={post.id} data-post-id={post.id}>
                   <Link
                     href={postHref}
-                    className="group relative aspect-square rounded-xl overflow-hidden bg-gray-100 dark:bg-gray-800 block focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-500"
+                    onClick={
+                      modMode
+                        ? (event) => {
+                            event.preventDefault();
+                            event.stopPropagation();
+                            onToggleSelect?.(postId);
+                          }
+                        : undefined
+                    }
+                    aria-label={
+                      modMode
+                        ? `${selected ? "Deselect" : "Select"} post: ${post.title}`
+                        : undefined
+                    }
+                    className={`group relative aspect-square rounded-xl overflow-hidden bg-gray-100 dark:bg-gray-800 block focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-500 ${
+                      selected ? "ring-4 ring-red-500 ring-inset" : ""
+                    }`}
                   >
+                    {modMode && <ModerationSelectionBadge selected={selected} />}
                     <div className="relative w-full h-full flex items-center justify-center">
                       <div className="relative">
                         <Image
@@ -619,12 +676,31 @@ export function PostGrid({
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-7 auto-rows-fr gap-2">
           {visiblePosts.map((post) => {
             const postHref = post.isAd && post.adUrl ? post.adUrl : `/post/${post.id}`;
+            const postId = String(post.id);
+            const selected = !!modMode && !!selectedIds?.has(postId);
             return (
             <div key={post.id} data-post-id={post.id}>
               <Link
                 href={postHref}
-                className="group relative aspect-square rounded-xl overflow-hidden bg-gray-100 dark:bg-gray-800 block focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-500"
+                onClick={
+                  modMode
+                    ? (event) => {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        onToggleSelect?.(postId);
+                      }
+                    : undefined
+                }
+                aria-label={
+                  modMode
+                    ? `${selected ? "Deselect" : "Select"} post: ${post.title}`
+                    : undefined
+                }
+                className={`group relative aspect-square rounded-xl overflow-hidden bg-gray-100 dark:bg-gray-800 block focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-500 ${
+                  selected ? "ring-4 ring-red-500 ring-inset" : ""
+                }`}
               >
+                {modMode && <ModerationSelectionBadge selected={selected} />}
                 <div className="relative w-full h-full flex items-center justify-center">
                   <div className="relative">
                     <Image

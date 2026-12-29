@@ -17,7 +17,11 @@ import { CommentStatsService } from "@/lib/services/commentStatsService";
 import {
   logModerationAction,
 } from "@/lib/services/moderationService";
-import { calculateBanUntil, USERNAME_PATTERN } from "@/lib/moderation";
+import {
+  calculateBanUntil,
+  deletePostAndCleanupReferences,
+  USERNAME_PATTERN,
+} from "@/lib/moderation";
 import { sendEmail, getPasswordResetEmailTemplate } from "@/lib/email";
 
 /**
@@ -271,24 +275,41 @@ export async function POST(req: Request) {
 
     switch (action) {
       case "delete":
-        await target.deleteOne();
-
         if (targetType === "post") {
-          const post = target as typeof Post.prototype;
-          if (post.author) {
-            await User.findByIdAndUpdate(
-              post.author,
-              { $inc: { "stats.uploads": -1 } },
-              { new: true },
+          const deletion = await deletePostAndCleanupReferences(
+            String(target._id),
+            reason,
+            actorId,
+          );
+          if (!deletion.success) {
+            return NextResponse.json(
+              { error: deletion.error || "Failed to delete post" },
+              { status: deletion.error === "Post not found" ? 404 : 500 },
             );
           }
+          revalidatePath("/");
+          revalidatePath("/posts");
           revalidatePath("/sitemap_uploads.xml");
-        } else if (targetType === "comment") {
+          revalidatePath("/sitemap_tags.xml");
+          revalidatePath("/sitemap_users.xml");
+          revalidatePath("/sitemap_comments.xml");
+          return NextResponse.json({
+            success: true,
+            message: "delete action completed successfully",
+            deleted: deletion,
+          });
+        }
+
+        await target.deleteOne();
+
+        if (targetType === "comment") {
           const comment = target as typeof Comment.prototype;
           await CommentStatsService.updateStatsAfterCommentDeletion(
             (comment as any)._id.toString(),
-            (comment as any).postId?.toString(),
+            (comment as any).post,
+            (comment as any).author,
           );
+          revalidatePath("/sitemap_comments.xml");
         } else if (targetType === "tag") {
           revalidatePath("/sitemap_tags.xml");
         }

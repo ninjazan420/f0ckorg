@@ -6,9 +6,13 @@ import Post from "@/models/Post";
 import User from "@/models/User";
 import Comment from "@/models/Comment";
 import ModLog from "@/models/ModLog";
+import Tag from "@/models/Tag";
+import Pool from "@/models/Pool";
 import mongoose from "mongoose";
 import fs from "fs/promises";
 import path from "path";
+import { isWithinUploadRoot } from "@/lib/upload-serving";
+import { isToday, isThisWeek } from "@/lib/timezone";
 
 // ---------------------------------------------------------------------------
 // Ban state helpers.
@@ -167,6 +171,47 @@ export function calculateBanUntil(
   };
 }
 
+const SYSTEM_MODERATOR_ID = new mongoose.Types.ObjectId(
+  "000000000000000000000000",
+);
+
+/** Valid ObjectId for ModLog even when a legacy caller sends no actor. */
+export function moderationActorObjectId(
+  moderatorId?: string | mongoose.Types.ObjectId | null,
+): mongoose.Types.ObjectId {
+  const raw = moderatorId ? String(moderatorId) : "";
+  return mongoose.Types.ObjectId.isValid(raw)
+    ? new mongoose.Types.ObjectId(raw)
+    : SYSTEM_MODERATOR_ID;
+}
+
+function resolveManagedUploadPath(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (!trimmed.startsWith("/uploads/")) return null;
+  const clean = trimmed.split(/[?#]/)[0];
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(clean);
+  } catch {
+    return null;
+  }
+  if (decoded.includes("\0")) return null;
+  const root = path.resolve(process.cwd(), "public", "uploads");
+  const candidate = path.resolve(
+    process.cwd(),
+    "public",
+    decoded.replace(/^\/+/, ""),
+  );
+  return isWithinUploadRoot(root, candidate) ? candidate : null;
+}
+
+/**
+ * Delete a post and every reference that would otherwise stay behind: comments,
+ * user upload/favorite/vote arrays, pool memberships, tag counters, media files
+ * and the semantic-search vector. Also writes a ModLog entry with a snapshot so
+ * the activity feed can still describe the deleted post.
+ */
 export async function deletePostAndCleanupReferences(
   postId: string,
   reason: string = "Post deletion",
@@ -175,51 +220,145 @@ export async function deletePostAndCleanupReferences(
   try {
     await dbConnect();
 
-    // Finde den Post mit verschiedenen ID-Typen
-    let post;
-
-    // Versuche zuerst als MongoDB ObjectId
+    let post = null;
     if (mongoose.Types.ObjectId.isValid(postId)) {
       post = await Post.findById(postId);
     }
-
-    // Wenn nicht gefunden, versuche als numerische ID
     if (!post) {
       const numericId = parseInt(postId, 10);
       if (!isNaN(numericId)) {
-        post = await Post.findOne({ id: numericId });
+        post =
+          (await Post.findOne({ id: numericId })) ||
+          (await Post.findOne({ numericId }));
       }
     }
-
     if (!post) {
-      return { success: false, error: "Post not found" };
+      return { success: false as const, error: "Post not found" };
     }
 
-    // Finde den Benutzer, dem der Post gehört
-    const userId = post.author;
-    if (userId) {
-      // Aktualisiere den User-Datensatz, indem der Post aus dem uploads-Array entfernt wird
-      await User.updateOne({ _id: userId }, { $pull: { uploads: post._id } });
-      console.log(`Post ${post._id} removed from user ${userId} uploads array`);
+    const postObjectId = post._id as mongoose.Types.ObjectId;
+    const rawPost = post.toObject ? post.toObject() : { ...(post as any) };
+    const previousState = {
+      _id: rawPost._id,
+      id: rawPost.id,
+      numericId: rawPost.numericId,
+      title: rawPost.title,
+      contentRating: rawPost.contentRating,
+      tags: Array.isArray(rawPost.tags) ? rawPost.tags : [],
+      imageUrl: rawPost.imageUrl,
+      thumbnailUrl: rawPost.thumbnailUrl,
+      author: rawPost.author,
+      createdAt: rawPost.createdAt,
+    };
+    const cleanupErrors: string[] = [];
+    const safeCleanup = async (label: string, fn: () => Promise<unknown>) => {
+      try {
+        await fn();
+      } catch (error) {
+        cleanupErrors.push(label);
+        console.error(`Post deletion cleanup failed (${label}):`, error);
+      }
+    };
+
+    const comments = await Comment.find({ post: postObjectId })
+      .select("_id author")
+      .lean();
+    const commentIds = comments.map((comment) => comment._id);
+    const commentAuthorIds = comments
+      .map((comment) => comment.author)
+      .filter(Boolean);
+
+    await safeCleanup("post", () => Post.findByIdAndDelete(postObjectId));
+    // Abort if the post document itself could not be removed.
+    if (await Post.exists({ _id: postObjectId })) {
+      return { success: false as const, error: "Failed to delete post" };
     }
 
-    // Lösche zugehörige Medien-Dateien
-    await deleteMediaFiles(post);
+    if (commentIds.length > 0) {
+      await safeCleanup("comments", () =>
+        Comment.deleteMany({ _id: { $in: commentIds } }),
+      );
+    }
+    await safeCleanup("user uploads", () =>
+      User.updateMany({ uploads: postObjectId }, { $pull: { uploads: postObjectId } }),
+    );
+    await safeCleanup("user votes/favorites", () =>
+      User.updateMany(
+        {
+          $or: [
+            { favorites: postObjectId },
+            { likes: postObjectId },
+            { dislikes: postObjectId },
+          ],
+        },
+        {
+          $pull: {
+            favorites: postObjectId,
+            likes: postObjectId,
+            dislikes: postObjectId,
+          },
+        },
+      ),
+    );
+    if (commentIds.length > 0 && commentAuthorIds.length > 0) {
+      await safeCleanup("comment author arrays", () =>
+        User.updateMany(
+          { _id: { $in: commentAuthorIds } },
+          { $pull: { comments: { $in: commentIds } } },
+        ),
+      );
+    }
+    await safeCleanup("pools", () =>
+      Pool.updateMany(
+        { posts: postObjectId },
+        {
+          $pull: {
+            posts: postObjectId,
+            postsWithMeta: { postId: postObjectId },
+          },
+        },
+      ),
+    );
 
-    // Lösche zugehörige Kommentare
-    await Comment.deleteMany({ post: post._id });
+    const postTags = Array.isArray(post.tags)
+      ? [
+          ...new Set(
+            post.tags
+              .map((tag: unknown) => String(tag).trim().toLowerCase())
+              .filter(Boolean),
+          ),
+        ]
+      : [];
+    if (postTags.length > 0) {
+      const createdAt =
+        post.createdAt instanceof Date ? post.createdAt : new Date(post.createdAt);
+      const counterUpdate: Record<string, number> = { postsCount: -1 };
+      if (Number.isFinite(createdAt.getTime())) {
+        if (isToday(createdAt)) counterUpdate.newPostsToday = -1;
+        if (isThisWeek(createdAt)) counterUpdate.newPostsThisWeek = -1;
+      }
+      await safeCleanup("tag counters", async () => {
+        for (const tagName of postTags) {
+          await Tag.updateOne({ name: tagName }, { $inc: counterUpdate });
+        }
+      });
+    }
 
-    // Erstelle einen ModLog-Eintrag
-    await ModLog.create({
-      moderator: moderatorId || "system",
-      action: "delete",
-      targetType: "post",
-      targetId: post._id,
-      reason: reason,
+    let filesDeleted = 0;
+    await safeCleanup("media files", async () => {
+      filesDeleted = await deleteMediaFiles(post);
     });
 
-    // Lösche den Post
-    await Post.findByIdAndDelete(post._id);
+    await safeCleanup("mod log", () =>
+      ModLog.create({
+        moderator: moderationActorObjectId(moderatorId),
+        action: "delete",
+        targetType: "post",
+        targetId: postObjectId,
+        reason,
+        metadata: { previousState, newState: null },
+      }),
+    );
 
     // Semantic search index cleanup (no-op when not configured).
     const deletedVectorId = Number(post.id ?? post.numericId);
@@ -229,20 +368,24 @@ export async function deletePostAndCleanupReferences(
         .catch(() => undefined);
     }
 
-    return { success: true };
+    return {
+      success: true as const,
+      id: post.id ?? post.numericId ?? String(postObjectId),
+      title: previousState.title,
+      commentsDeleted: commentIds.length,
+      filesDeleted,
+      ...(cleanupErrors.length > 0 ? { cleanupErrors } : {}),
+    };
   } catch (error) {
     console.error("Error in delete post cleanup:", error);
-    return { success: false, error: "Failed to delete post" };
+    return { success: false as const, error: "Failed to delete post" };
   }
 }
 
 // Funktion zum Löschen der Medien-Dateien
-async function deleteMediaFiles(post: any) {
+async function deleteMediaFiles(post: any): Promise<number> {
   try {
-    // Dateipfade aus dem Post-Objekt extrahieren
-    const filesToDelete = [];
-
-    // Alle möglichen URL-Felder prüfen
+    const filesToDelete = new Set<string>();
     const urlFields = [
       "thumbnailUrl",
       "fileUrl",
@@ -251,52 +394,155 @@ async function deleteMediaFiles(post: any) {
       "mediaUrl",
     ];
 
-    // Sammle alle vorhandenen URLs
     for (const field of urlFields) {
-      if (post[field] && typeof post[field] === "string") {
-        // Direktes Debugging
-        console.log(`Found media URL in field ${field}: ${post[field]}`);
+      const resolved = resolveManagedUploadPath(post?.[field]);
+      if (resolved) filesToDelete.add(resolved);
+    }
 
-        // Nur lokale Dateien löschen (die mit / beginnen)
-        if (post[field].startsWith("/")) {
-          const filePath = path.join(process.cwd(), "public", post[field]);
-          filesToDelete.push(filePath);
+    let deleted = 0;
+    for (const filePath of filesToDelete) {
+      try {
+        await fs.unlink(filePath);
+        deleted += 1;
+      } catch (fileError: any) {
+        if (fileError?.code !== "ENOENT") {
+          console.warn(
+            `Could not delete file ${filePath}:`,
+            fileError instanceof Error ? fileError.message : String(fileError),
+          );
         }
       }
     }
-
-    // Wenn es keine zu löschenden Dateien gibt, beenden
-    if (filesToDelete.length === 0) {
-      console.log(`No local files found to delete for post ${post._id}`);
-      // Zum Debugging: Zeige alle Felder des Posts
-      console.log(
-        "Post fields:",
-        Object.keys(post.toObject ? post.toObject() : post),
-      );
-      return;
-    }
-
-    console.log(
-      `Attempting to delete ${filesToDelete.length} media files for post ${post._id}:`,
-      filesToDelete,
-    );
-
-    // Lösche jede Datei
-    for (const filePath of filesToDelete) {
-      try {
-        await fs.access(filePath); // Prüfen, ob die Datei existiert
-        await fs.unlink(filePath); // Datei löschen
-        console.log(`Deleted file: ${filePath}`);
-      } catch (fileError) {
-        // Wenn die Datei nicht existiert oder nicht gelöscht werden kann, loggen aber weitermachen
-        console.warn(
-          `Could not delete file ${filePath}:`,
-          fileError instanceof Error ? fileError.message : String(fileError),
-        );
-      }
-    }
+    return deleted;
   } catch (error) {
     console.error("Error deleting media files:", error);
-    // Wir werfen den Fehler nicht, damit der Rest des Löschvorgangs fortgesetzt wird
+    return 0;
   }
+}
+
+export type PostBulkAction = "delete" | "setRating";
+
+export interface BulkPostModerationResult {
+  target: string;
+  ok: boolean;
+  id?: string;
+  title?: string;
+  rating?: string;
+  changed?: boolean;
+  error?: string;
+}
+
+async function findPostForModeration(target: string) {
+  if (mongoose.Types.ObjectId.isValid(target)) {
+    const byId = await Post.findById(target);
+    if (byId) return byId;
+  }
+  if (/^\d+$/.test(target)) {
+    const numeric = Number(target);
+    if (Number.isSafeInteger(numeric) && numeric > 0) {
+      return (
+        (await Post.findOne({ id: numeric })) ||
+        (await Post.findOne({ numericId: numeric }))
+      );
+    }
+  }
+  return null;
+}
+
+export async function moderatePostsBulk(params: {
+  action: PostBulkAction;
+  targets: string[];
+  rating?: string;
+  reason: string;
+  moderatorId?: string;
+}): Promise<{
+  results: BulkPostModerationResult[];
+  summary: { total: number; succeeded: number; failed: number };
+}> {
+  const { action, targets, rating, reason, moderatorId } = params;
+  if (action === "setRating") {
+    if (rating !== "safe" && rating !== "sketchy" && rating !== "unsafe") {
+      return {
+        results: [],
+        summary: { total: 0, succeeded: 0, failed: 0 },
+      };
+    }
+  }
+  const results: BulkPostModerationResult[] = [];
+
+  await dbConnect();
+  for (const target of targets) {
+    try {
+      if (action === "delete") {
+        const result = await deletePostAndCleanupReferences(
+          target,
+          reason,
+          moderatorId,
+        );
+        if (result.success) {
+          results.push({
+            target,
+            ok: true,
+            id: String(result.id ?? target),
+            title: result.title,
+          });
+        } else {
+          results.push({ target, ok: false, error: result.error });
+        }
+        continue;
+      }
+
+      const post = await findPostForModeration(target);
+      if (!post) {
+        results.push({ target, ok: false, error: "Post not found" });
+        continue;
+      }
+      const previousRating = post.contentRating;
+      if (previousRating === rating) {
+        results.push({
+          target,
+          ok: true,
+          id: String(post.id ?? post.numericId),
+          title: post.title,
+          rating,
+          changed: false,
+        });
+        continue;
+      }
+      post.contentRating = rating as "safe" | "sketchy" | "unsafe";
+      await post.save();
+      await ModLog.create({
+        moderator: moderationActorObjectId(moderatorId),
+        action: "rating_change",
+        targetType: "post",
+        targetId: post._id,
+        reason,
+        metadata: {
+          previousState: { contentRating: previousRating },
+          newState: { contentRating: rating },
+        },
+      });
+      results.push({
+        target,
+        ok: true,
+        id: String(post.id ?? post.numericId),
+        title: post.title,
+        rating,
+        changed: true,
+      });
+    } catch (error) {
+      console.error(`Bulk moderation failed for ${target}:`, error);
+      results.push({
+        target,
+        ok: false,
+        error: error instanceof Error ? error.message : "Action failed",
+      });
+    }
+  }
+
+  const succeeded = results.filter((result) => result.ok).length;
+  return {
+    results,
+    summary: { total: results.length, succeeded, failed: results.length - succeeded },
+  };
 }

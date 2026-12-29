@@ -5,6 +5,7 @@ import { useSession } from "next-auth/react";
 import { Loader2 } from "lucide-react";
 import { Comment } from "@/app/comments/components/Comment";
 import { formatReportAge, isPastSla } from "@/lib/report-sla";
+import { toast } from "sonner";
 
 interface ReportedComment {
   id: string;
@@ -105,8 +106,9 @@ export function ReportedComments() {
         }),
       });
 
+      const data = await response.json().catch(() => null);
       if (!response.ok) {
-        throw new Error("Failed to moderate comment");
+        throw new Error(data?.error || "Failed to moderate comment");
       }
 
       // Remove the comment from the list if delete or ignore
@@ -115,6 +117,9 @@ export function ReportedComments() {
       }
     } catch (error) {
       console.error("Error during comment moderation:", error);
+      toast.error(
+        error instanceof Error ? error.message : "Comment moderation failed",
+      );
     }
   };
 

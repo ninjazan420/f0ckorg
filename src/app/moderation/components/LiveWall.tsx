@@ -32,6 +32,7 @@ const actionToEmoji: Record<string, string> = {
   warn: "⚠️",
   disableComments: "🔒",
   enableComments: "🔓",
+  rating_change: "🏷️",
   report: "🚩",
   upload: "📤",
   feature: "⭐",

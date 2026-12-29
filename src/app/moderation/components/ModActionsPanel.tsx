@@ -2,8 +2,17 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import {
+  parseModerationTargets,
+  type ModerationTargetType,
+} from "@/lib/moderation-targets";
 
-type ActionTargetType = "post" | "comment" | "user" | "tag";
+type ActionTargetType = ModerationTargetType;
+
+interface FailureDetail {
+  target: string;
+  error: string;
+}
 
 export function ModActionsPanel() {
   const [action, setAction] = useState("");
@@ -11,20 +20,26 @@ export function ModActionsPanel() {
   const [bulkTargets, setBulkTargets] = useState("");
   const [reason, setReason] = useState("");
   const [activeTab, setActiveTab] = useState<ActionTargetType>("post");
+  const [rating, setRating] = useState<"safe" | "sketchy" | "unsafe">("safe");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [progress, setProgress] = useState<{
+    done: number;
+    total: number;
+  } | null>(null);
   const [resultMessage, setResultMessage] = useState<{
     type: "success" | "error";
     text: string;
+    details?: FailureDetail[];
   } | null>(null);
 
   const router = useRouter();
 
-  // Definiere verfügbare Aktionen basierend auf Zieltyp
   const getAvailableActions = (targetType: ActionTargetType) => {
     switch (targetType) {
       case "post":
         return [
           { value: "delete", label: "Delete Post" },
+          { value: "setRating", label: "Change Content Rating" },
           { value: "ignore", label: "Clear Post Reports" },
           { value: "disableComments", label: "Disable Comments" },
           { value: "enableComments", label: "Enable Comments" },
@@ -51,90 +66,149 @@ export function ModActionsPanel() {
     }
   };
 
+  const rawTargets = (bulkTargets.trim() || targetId.trim()).trim();
+  const parsedTargets = parseModerationTargets(rawTargets, activeTab);
+  const usesBulkPostEndpoint =
+    activeTab === "post" && (action === "delete" || action === "setRating");
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (!action || !reason || isSubmitting) {
+    if (!action || !reason.trim() || isSubmitting) {
       return;
     }
 
-    setIsSubmitting(true);
-    setResultMessage(null);
+    if (parsedTargets.ids.length === 0) {
+      setResultMessage({
+        type: "error",
+        text:
+          parsedTargets.invalid.length > 0
+            ? "No valid targets found. Check the IDs or URLs."
+            : "Please provide at least one target ID or URL",
+        details: parsedTargets.invalid.slice(0, 10).map((target) => ({
+          target,
+          error: "Could not parse target",
+        })),
+      });
+      return;
+    }
 
     const formData = new FormData(e.target as HTMLFormElement);
     const newRole = formData.get("newRole");
 
-    const targetIds = (bulkTargets || targetId)
-      .split(/[\n,]+/)
-      .map((id) => id.trim())
-      .filter(Boolean);
-
-    if (targetIds.length === 0) {
-      setResultMessage({
-        type: "error",
-        text: "Please provide at least one target ID",
-      });
-      setIsSubmitting(false);
-      return;
-    }
+    setIsSubmitting(true);
+    setProgress(null);
+    setResultMessage(null);
 
     let successCount = 0;
-    const failedTargets: string[] = [];
+    const failures: FailureDetail[] = parsedTargets.invalid.map((target) => ({
+      target,
+      error: "Could not parse target",
+    }));
+    const targetIds = parsedTargets.ids;
 
     try {
-      for (const singleTargetId of targetIds) {
-        const response = await fetch("/api/moderation/actions", {
+      if (usesBulkPostEndpoint) {
+        setProgress({ done: 0, total: targetIds.length });
+        const response = await fetch("/api/moderation/posts/bulk", {
           method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
+          headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             action,
-            targetType: activeTab,
-            targetId: singleTargetId,
-            reason,
-            newRole,
+            postIds: targetIds,
+            ...(action === "setRating" ? { rating } : {}),
+            reason: reason.trim(),
           }),
         });
-
-        if (response.ok) {
-          successCount += 1;
-        } else {
-          failedTargets.push(singleTargetId);
+        const data = await response.json().catch(() => null);
+        if (!response.ok) {
+          throw new Error(data?.error || `Bulk request failed (${response.status})`);
+        }
+        for (const result of Array.isArray(data?.results) ? data.results : []) {
+          if (result?.ok) {
+            successCount += 1;
+          } else {
+            failures.push({
+              target: String(result?.target ?? "unknown"),
+              error: String(result?.error ?? "Action failed"),
+            });
+          }
+        }
+        setProgress({ done: targetIds.length, total: targetIds.length });
+      } else {
+        for (let index = 0; index < targetIds.length; index += 1) {
+          const singleTargetId = targetIds[index];
+          setProgress({ done: index, total: targetIds.length });
+          try {
+            const response = await fetch("/api/moderation/actions", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                action,
+                targetType: activeTab,
+                targetId: singleTargetId,
+                reason: reason.trim(),
+                newRole,
+              }),
+            });
+            const data = await response.json().catch(() => null);
+            if (response.ok) {
+              successCount += 1;
+            } else {
+              failures.push({
+                target: singleTargetId,
+                error: String(data?.error || `Request failed (${response.status})`),
+              });
+            }
+          } catch (requestError) {
+            failures.push({
+              target: singleTargetId,
+              error:
+                requestError instanceof Error
+                  ? requestError.message
+                  : "Network error",
+            });
+          }
         }
       }
 
-      if (failedTargets.length > 0) {
+      if (failures.length > 0) {
         setResultMessage({
           type: "error",
-          text: `Completed with partial failures. Success: ${successCount}, Failed: ${failedTargets.length} (${failedTargets.slice(0, 3).join(", ")}${failedTargets.length > 3 ? ", ..." : ""})`,
+          text: `Completed with partial failures. Success: ${successCount}, Failed: ${failures.length}`,
+          details: failures,
         });
       } else {
         setResultMessage({
           type: "success",
           text: `Action completed successfully for ${successCount} target${successCount === 1 ? "" : "s"}`,
         });
+        setAction("");
+        setTargetId("");
+        setBulkTargets("");
+        setReason("");
       }
 
-      setAction("");
-      setTargetId("");
-      setBulkTargets("");
-      setReason("");
-      router.refresh();
+      if (successCount > 0) {
+        router.refresh();
+      }
     } catch (error) {
       setResultMessage({
         type: "error",
         text: error instanceof Error ? error.message : "An error occurred",
       });
     } finally {
+      setProgress(null);
       setIsSubmitting(false);
     }
   };
 
-  // Bei Tab-Wechsel Action zurücksetzen
   const handleTabChange = (tab: ActionTargetType) => {
     setActiveTab(tab);
     setAction("");
+    setTargetId("");
+    setBulkTargets("");
+    setResultMessage(null);
   };
 
   return (
@@ -185,7 +259,6 @@ export function ModActionsPanel() {
         >
           Tags
         </button>
-        {/* Added role change option implicitly via user tab if needed */}
       </div>
 
       {resultMessage && (
@@ -196,7 +269,22 @@ export function ModActionsPanel() {
               : "bg-red-100 dark:bg-red-900/30 text-red-800 dark:text-red-200 border border-red-200 dark:border-red-900/50"
           }`}
         >
-          {resultMessage.text}
+          <p>{resultMessage.text}</p>
+          {resultMessage.details && resultMessage.details.length > 0 && (
+            <ul className="mt-2 max-h-40 overflow-y-auto space-y-1 text-xs">
+              {resultMessage.details.slice(0, 30).map((failure, index) => (
+                <li key={`${failure.target}-${index}`} className="break-all">
+                  <span className="font-mono font-semibold">
+                    {failure.target}
+                  </span>
+                  : {failure.error}
+                </li>
+              ))}
+              {resultMessage.details.length > 30 && (
+                <li>…and {resultMessage.details.length - 30} more</li>
+              )}
+            </ul>
+          )}
         </div>
       )}
 
@@ -235,6 +323,7 @@ export function ModActionsPanel() {
             </select>
           </div>
         )}
+
         <div>
           <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
             Action
@@ -254,26 +343,44 @@ export function ModActionsPanel() {
           </select>
         </div>
 
+        {activeTab === "post" && action === "setRating" && (
+          <div>
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+              New Content Rating
+            </label>
+            <select
+              value={rating}
+              onChange={(e) =>
+                setRating(e.target.value as "safe" | "sketchy" | "unsafe")
+              }
+              className="w-full p-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-200"
+            >
+              <option value="safe">Safe</option>
+              <option value="sketchy">Sketchy</option>
+              <option value="unsafe">Unsafe</option>
+            </select>
+          </div>
+        )}
+
         <div>
           <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-            Target ID (single)
+            Target ID or URL (single)
           </label>
           <input
             type="text"
             value={targetId}
             onChange={(e) => setTargetId(e.target.value)}
-            placeholder={`Enter ${activeTab} ID`}
+            placeholder={`Enter ${activeTab} ID or URL`}
             className="w-full p-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-200"
-            required
           />
           <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
             {activeTab === "post"
-              ? "Enter post numeric ID or ObjectID"
+              ? "Post numeric ID, ObjectId or URL like https://f0ck.org/post/1903"
               : activeTab === "user"
-                ? "Enter username or user ID"
+                ? "Username, user ID or URL like https://f0ck.org/user/ninja"
                 : activeTab === "tag"
-                  ? "Enter tag name or tag ID"
-                  : "Enter comment ID"}
+                  ? "Tag name, tag ID or URL like https://f0ck.org/tag/meme"
+                  : "Comment ObjectId or URL like https://f0ck.org/comment/<id>"}
           </p>
         </div>
 
@@ -284,13 +391,33 @@ export function ModActionsPanel() {
           <textarea
             value={bulkTargets}
             onChange={(e) => setBulkTargets(e.target.value)}
-            placeholder="One target per line or comma-separated values"
-            className="w-full p-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-200"
-            rows={3}
+            placeholder={`One ${activeTab} per line, or comma-separated IDs / URLs`}
+            className="w-full p-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-200 font-mono text-sm"
+            rows={4}
           />
           <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
             If set, bulk targets are used instead of the single target input.
+            URLs and IDs can be mixed; duplicates are removed automatically.
+            {activeTab === "post" &&
+              " Delete Post and Change Content Rating run as one fast bulk request."}
           </p>
+          {rawTargets && (
+            <p
+              className={`text-xs mt-1 ${
+                parsedTargets.ids.length > 0
+                  ? "text-emerald-600 dark:text-emerald-400"
+                  : "text-amber-600 dark:text-amber-400"
+              }`}
+            >
+              {parsedTargets.ids.length} valid target
+              {parsedTargets.ids.length === 1 ? "" : "s"} detected
+              {parsedTargets.invalid.length > 0
+                ? ` · ${parsedTargets.invalid.length} unparseable: ${parsedTargets.invalid
+                    .slice(0, 3)
+                    .join(", ")}${parsedTargets.invalid.length > 3 ? "…" : ""}`
+                : ""}
+            </p>
+          )}
         </div>
 
         <div>
@@ -310,11 +437,20 @@ export function ModActionsPanel() {
         <button
           type="submit"
           disabled={
-            isSubmitting || !action || !reason || (!targetId && !bulkTargets)
+            isSubmitting ||
+            !action ||
+            !reason.trim() ||
+            (!targetId.trim() && !bulkTargets.trim())
           }
           className="w-full py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg disabled:bg-gray-400 disabled:cursor-not-allowed transition-colors"
         >
-          {isSubmitting ? "Processing..." : "Execute Action"}
+          {isSubmitting
+            ? progress
+              ? `Processing ${progress.done}/${progress.total}...`
+              : "Processing..."
+            : parsedTargets.ids.length > 1
+              ? `Execute Action on ${parsedTargets.ids.length} Targets`
+              : "Execute Action"}
         </button>
       </form>
     </div>

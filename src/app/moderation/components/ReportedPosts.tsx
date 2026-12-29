@@ -100,7 +100,10 @@ export function ReportedPosts() {
         }),
       });
 
-      if (!response.ok) throw new Error("Failed to moderate post");
+      const data = await response.json().catch(() => null);
+      if (!response.ok) {
+        throw new Error(data?.error || "Failed to moderate post");
+      }
 
       setPosts(posts.filter((post) => post.mongoId !== postId));
       toast.success(
@@ -108,7 +111,7 @@ export function ReportedPosts() {
       );
     } catch (error) {
       console.error("Error during post moderation:", error);
-      toast.error("Moderation failed");
+      toast.error(error instanceof Error ? error.message : "Moderation failed");
     }
   };
 

@@ -1,6 +1,6 @@
 "use client";
 import { useState, useEffect, useRef } from "react";
-import { Dices } from "lucide-react";
+import { Dices, Shield } from "lucide-react";
 import { ContentRating } from "./PostsPage";
 import { useSearchParams } from "next/navigation";
 import { ModernSearchInput } from "@/components/ui/ModernSearchInput";
@@ -59,6 +59,10 @@ interface PostFilterProps {
   /** False until the stored shuffle state has been read on the client. */
   shuffleReady: boolean;
   onToggleShuffle: () => void;
+  /** Staff-only multi-select moderation mode on the posts grid. */
+  modMode?: boolean;
+  onToggleModMode?: () => void;
+  modSelectedCount?: number;
   /**
    * TRUE while a text/media-type/semantic filter is active. Shuffle is a
    * browsing mode, so the button locks (with an explanation) instead of
@@ -75,11 +79,18 @@ export function PostFilter({
   shuffle,
   shuffleReady,
   onToggleShuffle,
+  modMode = false,
+  onToggleModMode,
+  modSelectedCount = 0,
   searchModeActive,
 }: PostFilterProps) {
   const [showAdvanced, setShowAdvanced] = useState(false);
   const { data: session, status } = useSession();
   const isAuthenticated = status === "authenticated" && !!session;
+  const isStaff =
+    status === "authenticated" &&
+    !!session?.user?.role &&
+    ["moderator", "admin"].includes(session.user.role);
   const [showDatePicker, setShowDatePicker] = useState(false);
   const searchParams = useSearchParams();
   // Probes `/api/search` once per session; hidden when the deployment has no
@@ -321,6 +332,31 @@ export function PostFilter({
           <Dices className="w-4 h-4" aria-hidden="true" />
           {shuffle && !searchModeActive ? "Unshuffle" : "Shuffle"}
         </button>
+
+        {isStaff && onToggleModMode && (
+          <button
+            type="button"
+            onClick={onToggleModMode}
+            aria-pressed={modMode}
+            title={
+              modMode
+                ? "Moderation selection is active: click tiles to select them. Click to exit."
+                : "Select multiple posts on this page to delete them or change their content rating."
+            }
+            className={`inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium rounded-lg transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-500 ${
+              modMode
+                ? "bg-red-600 text-white shadow-sm hover:bg-red-700"
+                : "bg-red-50 text-red-700 border border-red-200 hover:bg-red-100 dark:bg-red-900/20 dark:text-red-300 dark:border-red-500/30 dark:hover:bg-red-900/30"
+            }`}
+          >
+            <Shield className="w-4 h-4" aria-hidden="true" />
+            {modMode
+              ? modSelectedCount > 0
+                ? `Exit Mod (${modSelectedCount})`
+                : "Exit Mod"
+              : "Mod"}
+          </button>
+        )}
       </div>
 
       {/* Advanced Filters */}

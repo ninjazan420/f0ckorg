@@ -1,13 +1,20 @@
 "use client";
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { Footer } from "@/components/Footer";
 import { PostFilter } from "./PostFilter";
-import { PostGrid, POSTS_PER_PAGE } from "./PostGrid";
+import { PostGrid, POSTS_PER_PAGE, type ModPostOverride } from "./PostGrid";
 import { useSearchParams } from "next/navigation";
 import { useTagBlacklist } from "@/hooks/useTagBlacklist";
 import { filterHidden } from "@/lib/tag-blacklist";
 import { useContentRatingFilter } from "@/hooks/useContentRatingFilter";
 import { useShuffleMode } from "@/hooks/useShuffleMode";
+import { useSession } from "next-auth/react";
+import { ModerationSelectionBadge } from "@/components/ModerationSelectionBadge";
+import {
+  PostModerationBar,
+  type PostModerationAction,
+  type PostModerationRating,
+} from "@/components/PostModerationBar";
 import {
   DEFAULT_CONTENT_FILTER,
   normalizeRatings,
@@ -52,6 +59,10 @@ export interface InitialPost {
 export function InitialPostsGrid({
   posts,
   blurRestricted = true,
+  modMode = false,
+  selectedIds,
+  onToggleSelect,
+  onVisiblePostIdsChange,
 }: {
   posts: InitialPost[];
   /**
@@ -61,7 +72,20 @@ export function InitialPostsGrid({
    * must never render restricted media sharp).
    */
   blurRestricted?: boolean;
+  modMode?: boolean;
+  selectedIds?: ReadonlySet<string>;
+  onToggleSelect?: (id: string) => void;
+  onVisiblePostIdsChange?: (ids: string[]) => void;
 }) {
+  const visiblePostIdsKey = (posts ?? [])
+    .map((post) => String(post.id))
+    .join(",");
+
+  useEffect(() => {
+    if (!onVisiblePostIdsChange) return;
+    onVisiblePostIdsChange(visiblePostIdsKey ? visiblePostIdsKey.split(",") : []);
+  }, [visiblePostIdsKey, onVisiblePostIdsChange]);
+
   if (!posts || posts.length === 0) return null;
 
   return (
@@ -75,13 +99,32 @@ export function InitialPostsGrid({
         const thumbnailSrc = blurred
           ? `/api/preview/${encodeURIComponent(String(post.id))}`
           : post.thumbnail || post.imageUrl;
+        const postId = String(post.id);
+        const selected = !!modMode && !!selectedIds?.has(postId);
         const postHref = post.isAd && post.adUrl ? post.adUrl : `/post/${post.id}`;
         return (
           <div key={post.id} data-post-id={post.id}>
             <a
               href={postHref}
-              className="group relative aspect-square rounded-xl overflow-hidden bg-gray-100 dark:bg-gray-800 block focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-500"
+              onClick={
+                modMode
+                  ? (event) => {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      onToggleSelect?.(postId);
+                    }
+                  : undefined
+              }
+              aria-label={
+                modMode
+                  ? `${selected ? "Deselect" : "Select"} post: ${post.title}`
+                  : undefined
+              }
+              className={`group relative aspect-square rounded-xl overflow-hidden bg-gray-100 dark:bg-gray-800 block focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-500 ${
+                selected ? "ring-4 ring-red-500 ring-inset" : ""
+              }`}
             >
+              {modMode && <ModerationSelectionBadge selected={selected} />}
               <span className="relative w-full h-full flex items-center justify-center">
                 {thumbnailSrc ? (
                   // Plain <img> on purpose: the server-rendered grid must ship a
@@ -219,6 +262,31 @@ export function PostsPage({
   viewerAuthenticated = false,
 }: PostsPageProps = {}) {
   const searchParams = useSearchParams();
+  const { data: session } = useSession();
+  const isStaff =
+    !!session?.user?.role &&
+    ["moderator", "admin"].includes(session.user.role);
+  // Staff-only bulk moderation mode (toggle tiles, then delete or move rating).
+  const [modMode, setModMode] = useState(false);
+  const [selectedPostIds, setSelectedPostIds] = useState<Set<string>>(
+    () => new Set(),
+  );
+  const [visiblePostIds, setVisiblePostIds] = useState<string[]>([]);
+  const [modOverrides, setModOverrides] = useState<
+    Record<string, ModPostOverride>
+  >({});
+  const [modAction, setModAction] =
+    useState<PostModerationAction>("delete");
+  const [modRating, setModRating] =
+    useState<PostModerationRating>("safe");
+  const [modReason, setModReason] = useState(
+    "Bulk moderation from posts page",
+  );
+  const [modBusy, setModBusy] = useState(false);
+  const [modResult, setModResult] = useState<{
+    type: "success" | "error";
+    text: string;
+  } | null>(null);
   // The ONE site-wide content-rating filter (shared with the pools page).
   // Local rating storage is gone: this hook owns the value, the toggles and
   // the cross-tab sync.
@@ -569,6 +637,8 @@ export function PostsPage({
       userFilterChange.current = true;
       setCurrentPage(1);
       lastSyncedOffset.current = 0;
+      setSelectedPostIds(new Set());
+      setModResult(null);
       // Any filter interaction invalidates the server-rendered first page.
       setInitialViewActive(false);
       syncSearchUrl(nextFilters);
@@ -619,6 +689,172 @@ export function PostsPage({
   // server-rendered feed (which is never a search result page).
   const searchModeActive = isSearchModeActive(filters);
 
+  const handleVisiblePostIdsChange = useCallback((ids: string[]) => {
+    setVisiblePostIds((previous) =>
+      previous.length === ids.length &&
+      previous.every((value, index) => value === ids[index])
+        ? previous
+        : ids,
+    );
+  }, []);
+
+  const togglePostSelection = useCallback((id: string) => {
+    setSelectedPostIds((previous) => {
+      const next = new Set(previous);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }, []);
+
+  const handleToggleModMode = () => {
+    if (!isStaff) return;
+    if (modMode) {
+      setModMode(false);
+      setSelectedPostIds(new Set());
+      setModResult(null);
+    } else {
+      setModMode(true);
+      setModResult(null);
+    }
+  };
+
+  const exitModSelection = () => {
+    setModMode(false);
+    setSelectedPostIds(new Set());
+    setModResult(null);
+  };
+
+  useEffect(() => {
+    if (!isStaff && modMode) {
+      setModMode(false);
+      setSelectedPostIds(new Set());
+      setModResult(null);
+    }
+  }, [isStaff, modMode]);
+
+  useEffect(() => {
+    setSelectedPostIds(new Set());
+    setModResult(null);
+  }, [currentPage]);
+
+  const selectAllVisiblePosts = () => {
+    setSelectedPostIds((previous) => {
+      const next = new Set(previous);
+      for (const id of visiblePostIds) next.add(id);
+      return next;
+    });
+  };
+
+  const clearSelectedPosts = () => {
+    setSelectedPostIds(new Set());
+  };
+
+  const applyBulkPostModeration = async () => {
+    const ids = [...selectedPostIds];
+    if (ids.length === 0 || modBusy) return;
+    const reason = modReason.trim() || "Bulk moderation from posts page";
+    if (
+      modAction === "delete" &&
+      !window.confirm(
+        `Delete ${ids.length} post${ids.length === 1 ? "" : "s"} and their media files, comments and references? This cannot be undone.`,
+      )
+    ) {
+      return;
+    }
+
+    setModBusy(true);
+    setModResult(null);
+    try {
+      const response = await fetch("/api/moderation/posts/bulk", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: modAction,
+          postIds: ids,
+          ...(modAction === "setRating" ? { rating: modRating } : {}),
+          reason,
+        }),
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok) {
+        throw new Error(data?.error || `Request failed (${response.status})`);
+      }
+
+      const results: Array<{
+        ok?: boolean;
+        target?: string;
+        id?: string;
+        rating?: string;
+        error?: string;
+      }> = Array.isArray(data?.results) ? data.results : [];
+      const succeededKeys = new Set<string>();
+      const failedMessages: string[] = [];
+      const overrides: Record<string, ModPostOverride> = {};
+      for (const result of results) {
+        if (result?.ok) {
+          for (const key of [result.target, result.id]) {
+            if (!key) continue;
+            succeededKeys.add(String(key));
+            const nextOverride: ModPostOverride =
+              modAction === "delete"
+                ? { removed: true }
+                : {
+                    contentRating:
+                      (result.rating as PostModerationRating | undefined) ??
+                      modRating,
+                  };
+            overrides[String(key)] = nextOverride;
+          }
+        } else {
+          failedMessages.push(
+            `${result?.target ?? "unknown"}: ${result?.error ?? "failed"}`,
+          );
+        }
+      }
+
+      if (Object.keys(overrides).length > 0) {
+        setModOverrides((previous) => ({ ...previous, ...overrides }));
+      }
+      setSelectedPostIds((previous) => {
+        const next = new Set(previous);
+        for (const key of succeededKeys) next.delete(key);
+        return next;
+      });
+
+      const successCount = results.filter((result) => result?.ok).length;
+      const failedCount = results.length - successCount;
+      if (failedCount > 0) {
+        setModResult({
+          type: "error",
+          text: `${successCount} succeeded, ${failedCount} failed${
+            failedMessages.length > 0
+              ? ` — ${failedMessages.slice(0, 2).join("; ")}`
+              : ""
+          }`,
+        });
+      } else {
+        const message =
+          modAction === "delete"
+            ? `${successCount} post${successCount === 1 ? "" : "s"} deleted`
+            : `${successCount} post${successCount === 1 ? "" : "s"} moved to ${modRating}`;
+        setModResult({ type: "success", text: message });
+        setShowFeedback({ message, type: "success" });
+        setTimeout(() => setShowFeedback(null), 2500);
+      }
+    } catch (error) {
+      setModResult({
+        type: "error",
+        text:
+          error instanceof Error
+            ? error.message
+            : "Bulk moderation failed",
+      });
+    } finally {
+      setModBusy(false);
+    }
+  };
+
   // The server-rendered posts are shown as-is until something invalidates them
   // (filter, page change, infinite scroll, restricted ratings, URL filters).
   const showsInitialPosts =
@@ -629,11 +865,24 @@ export function PostsPage({
     !shuffle &&
     !searchModeActive;
 
-  // Render-time mute filter for the server-rendered grid. Counts and the
-  // decision whether to show the grid stay untouched.
-  const visibleInitialPosts = blacklistReady
+  // Render-time mute filter + local bulk-moderation overrides for the
+  // server-rendered grid. Counts and the display decision stay untouched.
+  const baseInitialPosts = blacklistReady
     ? filterHidden(initialPosts, (post) => post.tags, hiddenTags)
     : initialPosts;
+  const visibleInitialPosts = baseInitialPosts
+    .map((post) => {
+      const override = modOverrides[String(post.id)];
+      if (override?.removed) return null;
+      if (
+        override?.contentRating &&
+        override.contentRating !== post.contentRating
+      ) {
+        return { ...post, contentRating: override.contentRating };
+      }
+      return post;
+    })
+    .filter((post): post is InitialPost => post !== null);
 
   return (
     <div className="min-h-screen flex flex-col">
@@ -672,13 +921,39 @@ export function PostsPage({
           shuffle={shuffle}
           shuffleReady={shuffleReady}
           onToggleShuffle={handleShuffleToggle}
+          modMode={modMode}
+          onToggleModMode={isStaff ? handleToggleModMode : undefined}
+          modSelectedCount={selectedPostIds.size}
           searchModeActive={searchModeActive}
         />
+
+        {modMode && isStaff && (
+          <PostModerationBar
+            selectedCount={selectedPostIds.size}
+            visibleCount={visiblePostIds.length}
+            action={modAction}
+            rating={modRating}
+            reason={modReason}
+            busy={modBusy}
+            result={modResult}
+            onActionChange={setModAction}
+            onRatingChange={setModRating}
+            onReasonChange={setModReason}
+            onSelectVisible={selectAllVisiblePosts}
+            onClearSelection={clearSelectedPosts}
+            onApply={applyBulkPostModeration}
+            onExit={exitModSelection}
+          />
+        )}
 
         {showsInitialPosts ? (
           <InitialPostsGrid
             posts={visibleInitialPosts}
             blurRestricted={!viewerAuthenticated}
+            modMode={modMode && isStaff}
+            selectedIds={selectedPostIds}
+            onToggleSelect={togglePostSelection}
+            onVisiblePostIdsChange={handleVisiblePostIdsChange}
           />
         ) : (
           <PostGrid
@@ -689,6 +964,11 @@ export function PostsPage({
             onTotalPagesChange={setTotalPages}
             shuffle={shuffle}
             shuffleSeed={shuffleSeed}
+            modMode={modMode && isStaff}
+            selectedIds={selectedPostIds}
+            onToggleSelect={togglePostSelection}
+            onVisiblePostIdsChange={handleVisiblePostIdsChange}
+            modOverrides={modOverrides}
             initialPosts={
               currentPage === Math.max(1, initialPage)
                 ? visibleInitialPosts.map((post) => ({
