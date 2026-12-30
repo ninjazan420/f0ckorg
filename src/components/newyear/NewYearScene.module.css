@@ -1,0 +1,607 @@
+/* New Year 2027 - layered night-city scene for the homepage overlay. */
+
+.scene {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+  isolation: isolate;
+  background: #030412;
+}
+
+.art {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  transition: opacity 1.2s ease;
+}
+
+/* ------------------------------------------------------------------ */
+/* Sky, aurora, moon                                                   */
+/* ------------------------------------------------------------------ */
+
+.sky {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background:
+    radial-gradient(
+      ellipse 82% 52% at 50% 78%,
+      rgba(146, 64, 184, 0.42) 0%,
+      rgba(88, 44, 150, 0.2) 42%,
+      rgba(8, 8, 38, 0) 74%
+    ),
+    radial-gradient(
+      ellipse 42% 34% at 14% 66%,
+      rgba(236, 72, 153, 0.2) 0%,
+      rgba(236, 72, 153, 0) 72%
+    ),
+    radial-gradient(
+      ellipse 38% 32% at 86% 64%,
+      rgba(34, 211, 238, 0.17) 0%,
+      rgba(34, 211, 238, 0) 72%
+    ),
+    radial-gradient(
+      ellipse 60% 40% at 50% 40%,
+      rgba(49, 46, 129, 0.22) 0%,
+      rgba(49, 46, 129, 0) 70%
+    ),
+    linear-gradient(
+      180deg,
+      #02030f 0%,
+      #04051d 22%,
+      #0a0933 44%,
+      #171044 62%,
+      #321651 76%,
+      #4b1c5a 86%,
+      #1b0c30 100%
+    );
+}
+
+.aurora {
+  position: absolute;
+  inset: -6% -8% auto -8%;
+  z-index: 1;
+  height: 64%;
+  overflow: hidden;
+  pointer-events: none;
+  transition: opacity 1.2s ease;
+}
+
+.ribbon {
+  position: absolute;
+  display: block;
+  border-radius: 50%;
+  filter: blur(26px);
+  transform-origin: 50% 50%;
+  will-change: transform, opacity;
+}
+
+.ribbonA {
+  top: -4%;
+  left: -6%;
+  width: 60%;
+  height: 36%;
+  opacity: 0.6;
+  transform: rotate(-13deg);
+  background:
+    repeating-linear-gradient(
+      102deg,
+      rgba(255, 255, 255, 0) 0 30px,
+      rgba(255, 255, 255, 0.08) 30px 38px,
+      rgba(255, 255, 255, 0) 38px 86px
+    ),
+    linear-gradient(
+      90deg,
+      rgba(124, 58, 237, 0) 0%,
+      rgba(124, 58, 237, 0.68) 22%,
+      rgba(34, 211, 238, 0.64) 52%,
+      rgba(232, 121, 249, 0.46) 76%,
+      rgba(232, 121, 249, 0) 100%
+    );
+  animation: auroraDriftA 23s ease-in-out infinite alternate;
+}
+
+.ribbonB {
+  top: 3%;
+  right: -6%;
+  width: 56%;
+  height: 32%;
+  opacity: 0.54;
+  transform: rotate(12deg);
+  background:
+    repeating-linear-gradient(
+      78deg,
+      rgba(255, 255, 255, 0) 0 34px,
+      rgba(255, 255, 255, 0.07) 34px 41px,
+      rgba(255, 255, 255, 0) 41px 96px
+    ),
+    linear-gradient(
+      90deg,
+      rgba(232, 121, 249, 0) 0%,
+      rgba(232, 121, 249, 0.46) 18%,
+      rgba(168, 85, 247, 0.56) 42%,
+      rgba(34, 211, 238, 0.52) 68%,
+      rgba(34, 211, 238, 0) 100%
+    );
+  animation: auroraDriftB 29s ease-in-out infinite alternate;
+}
+
+.ribbonC {
+  top: 20%;
+  left: 27%;
+  width: 48%;
+  height: 21%;
+  opacity: 0.3;
+  transform: rotate(-5deg);
+  background: linear-gradient(
+    90deg,
+    rgba(56, 189, 248, 0) 0%,
+    rgba(56, 189, 248, 0.42) 24%,
+    rgba(192, 132, 252, 0.44) 55%,
+    rgba(244, 114, 182, 0.32) 80%,
+    rgba(244, 114, 182, 0) 100%
+  );
+  animation: auroraDriftC 19s ease-in-out infinite alternate;
+}
+
+.moon {
+  position: absolute;
+  top: clamp(22px, 6.5vh, 140px);
+  right: clamp(18px, 6.5vw, 230px);
+  z-index: 2;
+  width: clamp(74px, 8vw, 260px);
+  aspect-ratio: 1;
+  pointer-events: none;
+}
+
+.moonHalo {
+  position: absolute;
+  inset: -95%;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    rgba(255, 226, 156, 0.5) 0%,
+    rgba(255, 196, 120, 0.22) 24%,
+    rgba(167, 139, 250, 0.14) 46%,
+    rgba(124, 58, 237, 0) 68%
+  );
+  transition:
+    opacity 1.2s ease,
+    transform 1.2s ease;
+}
+
+.moonBody {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle at 34% 30%,
+    #fffdf1 0%,
+    #ffefbe 34%,
+    #f4cd82 62%,
+    #cf9550 88%,
+    #9b6234 100%
+  );
+  box-shadow:
+    0 0 26px rgba(255, 214, 138, 0.6),
+    0 0 70px rgba(146, 112, 255, 0.26);
+  transform: rotate(-14deg);
+  -webkit-mask: radial-gradient(circle at 72% 36%, transparent 0 57%, #000 59%);
+  mask: radial-gradient(circle at 72% 36%, transparent 0 57%, #000 59%);
+}
+
+/* ------------------------------------------------------------------ */
+/* Main illustration                                                   */
+/* ------------------------------------------------------------------ */
+
+.svg {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* Keep the big SVG mostly static: dozens of continuously repainted SVG
+   nodes were the main CPU cost on laptops. A few hero elements keep their
+   twinkle/flicker, the rest are rendered as rich static art. */
+.star {
+  opacity: 0.92;
+}
+
+.sparkle {
+  opacity: 0.9;
+}
+
+.beacon {
+  opacity: 0.85;
+}
+
+.windowFlicker {
+  opacity: 0.95;
+}
+
+.lantern {
+  opacity: 0.9;
+  will-change: transform, opacity;
+  animation: nyLanternRise 12s ease-in-out infinite alternate;
+}
+
+.bulb {
+  opacity: 0.94;
+}
+
+.sparkler {
+  opacity: 0.95;
+  animation: nySparkler 1.9s ease-in-out infinite;
+}
+
+.shimmer {
+  opacity: 0.78;
+}
+
+.shimmerSlow {
+  opacity: 0.62;
+}
+
+/* ------------------------------------------------------------------ */
+/* Water sheen (follows the river band at different aspect ratios)     */
+/* ------------------------------------------------------------------ */
+
+.waterSheen {
+  position: absolute;
+  top: 77.8%;
+  right: -4%;
+  left: -4%;
+  z-index: 4;
+  height: 13.5%;
+  pointer-events: none;
+  opacity: 0.5;
+  will-change: transform, opacity;
+  background:
+    repeating-linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.08) 0 1px,
+      rgba(255, 255, 255, 0) 1px 7px
+    ),
+    radial-gradient(
+      ellipse 15% 55% at 14% 20%,
+      rgba(255, 196, 107, 0.42),
+      rgba(255, 196, 107, 0) 70%
+    ),
+    radial-gradient(
+      ellipse 12% 60% at 73% 25%,
+      rgba(167, 139, 250, 0.36),
+      rgba(167, 139, 250, 0) 70%
+    ),
+    radial-gradient(
+      ellipse 10% 50% at 92% 30%,
+      rgba(244, 114, 182, 0.32),
+      rgba(244, 114, 182, 0) 70%
+    );
+  background-size:
+    100% 100%,
+    220% 100%,
+    200% 100%,
+    240% 100%;
+  -webkit-mask-image: linear-gradient(
+    180deg,
+    transparent 0%,
+    #000 14%,
+    #000 72%,
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    180deg,
+    transparent 0%,
+    #000 14%,
+    #000 72%,
+    transparent 100%
+  );
+  animation: nyWaterSheen 9s ease-in-out infinite alternate;
+}
+
+@media (min-aspect-ratio: 16 / 9) {
+  .waterSheen {
+    top: 76%;
+    height: 15%;
+  }
+}
+
+@media (min-aspect-ratio: 2 / 1) {
+  .waterSheen {
+    top: 73%;
+    height: 17%;
+  }
+}
+
+@media (min-aspect-ratio: 21 / 9) {
+  .waterSheen {
+    top: 68.5%;
+    height: 19.5%;
+  }
+}
+
+@media (min-aspect-ratio: 5 / 2) {
+  .waterSheen {
+    top: 66%;
+    height: 21%;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Readability + cinematic framing                                     */
+/* ------------------------------------------------------------------ */
+
+.calm {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse 46% 30% at 50% 38%,
+    rgba(3, 4, 20, 0.34) 0%,
+    rgba(3, 4, 20, 0.16) 45%,
+    rgba(3, 4, 20, 0) 72%
+  );
+}
+
+.vignette {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse 92% 86% at 50% 48%,
+    rgba(1, 2, 10, 0) 52%,
+    rgba(1, 2, 10, 0.32) 78%,
+    rgba(1, 2, 10, 0.58) 100%
+  );
+  transition: opacity 1.2s ease;
+}
+
+/* ------------------------------------------------------------------ */
+/* Post-countdown lift                                                 */
+/* ------------------------------------------------------------------ */
+
+/* Clickable rooftop 2027 billboard -> happy 2027 blog post. The surrounding
+   scene has pointer-events: none, so the anchor opts back in explicitly. */
+.billboardLink {
+  pointer-events: auto;
+  cursor: pointer;
+  transition: filter 0.22s ease;
+}
+.billboardLink:hover,
+.billboardLink:focus-visible {
+  filter: brightness(1.16) drop-shadow(0 0 10px rgba(255, 225, 130, 0.7));
+}
+.billboardLink:focus-visible {
+  outline: 2px solid #fde68a;
+  outline-offset: 3px;
+  border-radius: 6px;
+}
+
+.billboardHint {
+  animation: nyBillboardHint 3.8s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+@keyframes nyBillboardHint {
+  0%,
+  100% {
+    opacity: 0.72;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.celebrate .moonHalo {
+  opacity: 1;
+  transform: scale(1.1);
+}
+
+.celebrate .vignette {
+  opacity: 0.78;
+}
+
+/* ------------------------------------------------------------------ */
+/* Keyframes                                                           */
+/* ------------------------------------------------------------------ */
+
+@keyframes nyTwinkle {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.26;
+  }
+}
+
+@keyframes nySparkle {
+  0%,
+  100% {
+    opacity: 0.9;
+  }
+  50% {
+    opacity: 0.25;
+  }
+}
+
+@keyframes nyBeacon {
+  0%,
+  100% {
+    opacity: 0.9;
+  }
+  50% {
+    opacity: 0.25;
+  }
+}
+
+@keyframes nyWindowFlicker {
+  0%,
+  100% {
+    opacity: 0.95;
+  }
+  8% {
+    opacity: 0.32;
+  }
+  10% {
+    opacity: 0.95;
+  }
+  46% {
+    opacity: 0.95;
+  }
+  48% {
+    opacity: 0.4;
+  }
+  50% {
+    opacity: 0.92;
+  }
+  78% {
+    opacity: 0.92;
+  }
+  80% {
+    opacity: 0.28;
+  }
+  83% {
+    opacity: 0.95;
+  }
+}
+
+@keyframes nyLanternRise {
+  0% {
+    transform: translate(0, 10px) rotate(-2deg);
+    opacity: 0.76;
+  }
+  100% {
+    transform: translate(6px, -34px) rotate(2.5deg);
+    opacity: 1;
+  }
+}
+
+@keyframes nyBulbGlow {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.68;
+  }
+}
+
+@keyframes nySparkler {
+  0%,
+  100% {
+    opacity: 0.82;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes nyShimmer {
+  0% {
+    transform: translate(-10px, 0);
+    opacity: 0.55;
+  }
+  100% {
+    transform: translate(10px, 2px);
+    opacity: 1;
+  }
+}
+
+@keyframes nyShimmerSlow {
+  0% {
+    transform: translate(8px, 0);
+    opacity: 0.85;
+  }
+  100% {
+    transform: translate(-8px, -1px);
+    opacity: 0.4;
+  }
+}
+
+@keyframes auroraDriftA {
+  0% {
+    transform: translate3d(-3%, -2%, 0) rotate(-13deg) scaleY(0.94);
+    opacity: 0.5;
+  }
+  50% {
+    opacity: 0.72;
+  }
+  100% {
+    transform: translate3d(6%, 3%, 0) rotate(-9deg) scaleY(1.06);
+    opacity: 0.6;
+  }
+}
+
+@keyframes auroraDriftB {
+  0% {
+    transform: translate3d(4%, 2%, 0) rotate(12deg) scaleY(1.04);
+    opacity: 0.5;
+  }
+  50% {
+    opacity: 0.66;
+  }
+  100% {
+    transform: translate3d(-5%, -2%, 0) rotate(8deg) scaleY(0.94);
+    opacity: 0.46;
+  }
+}
+
+@keyframes auroraDriftC {
+  0% {
+    transform: translate3d(-4%, 2%, 0) rotate(-5deg) scaleX(0.94);
+    opacity: 0.24;
+  }
+  50% {
+    opacity: 0.36;
+  }
+  100% {
+    transform: translate3d(5%, -2%, 0) rotate(-1deg) scaleX(1.04);
+    opacity: 0.28;
+  }
+}
+
+@keyframes nyWaterSheen {
+  0% {
+    transform: translate3d(-2.5%, 0, 0);
+    opacity: 0.38;
+  }
+  100% {
+    transform: translate3d(2.5%, 0, 0);
+    opacity: 0.62;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Paused / reduced motion                                             */
+/* ------------------------------------------------------------------ */
+
+.isPaused *,
+.isPaused *::before,
+.isPaused *::after {
+  animation-play-state: paused !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .art,
+  .aurora,
+  .moonHalo,
+  .vignette {
+    transition: none;
+  }
+
+  .scene *,
+  .scene *::before,
+  .scene *::after {
+    animation: none !important;
+  }
+}

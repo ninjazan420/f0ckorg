@@ -1,0 +1,232 @@
+/* New Year 2027 - sky gimmicks (hot-air balloons, meteors, satellite, sparkles).
+ *
+ * Motion is CSS only. Per-balloon durations/delays and the float amplitudes
+ * (--ny-bob, --ny-drift, --ny-tilt) come from inline style / attributes.
+ * The scene's reduced-motion rule kills every animation; the static base
+ * styles below still read as a finished illustration, and the meteors and
+ * satellite keep their base `opacity: 0` so they stay hidden without motion.
+ */
+
+.root {
+  pointer-events: none;
+}
+
+/* ------------------------------------------------------------------ */
+/* Hot-air balloons                                                    */
+/* ------------------------------------------------------------------ */
+
+.float {
+  transform-origin: 0 0;
+  animation-name: nySkyFloat;
+  animation-duration: 11s;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+}
+
+.halo {
+  opacity: 0.88;
+}
+
+.flame {
+  opacity: 0.94;
+}
+
+.pennant {
+  opacity: 0.95;
+}
+
+/* Slow figure-eight bob: rises, leans a touch, drifts sideways and settles. */
+@keyframes nySkyFloat {
+  0%,
+  100% {
+    transform: translate(0, 0) rotate(0deg);
+  }
+  25% {
+    transform: translate(
+        calc(var(--ny-drift, 4px) * 0.6),
+        calc(var(--ny-bob, 8px) * -0.55)
+      )
+      rotate(calc(var(--ny-tilt, 1.4deg) * 0.55));
+  }
+  50% {
+    transform: translate(0, calc(var(--ny-bob, 8px) * -1)) rotate(0deg);
+  }
+  75% {
+    transform: translate(
+        calc(var(--ny-drift, 4px) * -0.6),
+        calc(var(--ny-bob, 8px) * -0.55)
+      )
+      rotate(calc(var(--ny-tilt, 1.4deg) * -0.55));
+  }
+}
+
+@keyframes nySkyHalo {
+  0%,
+  100% {
+    opacity: 0.74;
+    transform: scale(0.94);
+  }
+  30% {
+    opacity: 1;
+    transform: scale(1.08);
+  }
+  55% {
+    opacity: 0.8;
+    transform: scale(0.98);
+  }
+  78% {
+    opacity: 0.96;
+    transform: scale(1.05);
+  }
+}
+
+@keyframes nySkyFlame {
+  0%,
+  100% {
+    opacity: 0.88;
+    transform: scale(1, 1);
+  }
+  30% {
+    opacity: 1;
+    transform: scale(0.92, 1.1);
+  }
+  55% {
+    opacity: 0.78;
+    transform: scale(1.05, 0.94);
+  }
+  80% {
+    opacity: 1;
+    transform: scale(0.96, 1.06);
+  }
+}
+
+@keyframes nySkyPennant {
+  0% {
+    transform: rotate(-4deg) skewX(4deg);
+  }
+  100% {
+    transform: rotate(6deg) skewX(-4deg);
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Shooting stars                                                      */
+/* ------------------------------------------------------------------ */
+
+/* Hidden by default so nothing shows when animations are disabled. The
+ * keyframes sweep across in ~8.6% of the cycle, then stay invisible. */
+.meteor {
+  opacity: 0;
+  transform-origin: 0 0;
+  animation-name: nySkyMeteor;
+  animation-duration: 17s;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  animation-fill-mode: both;
+}
+
+@keyframes nySkyMeteor {
+  0% {
+    transform: translate(0, 0);
+    opacity: 0;
+  }
+  0.7% {
+    opacity: 0.95;
+  }
+  5% {
+    opacity: 0.92;
+  }
+  8.6% {
+    transform: translate(var(--ny-meteor-dist, 380px), 0);
+    opacity: 0;
+  }
+  8.7%,
+  100% {
+    transform: translate(var(--ny-meteor-dist, 380px), 0);
+    opacity: 0;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Satellite                                                           */
+/* ------------------------------------------------------------------ */
+
+.satellite {
+  opacity: 0;
+  transform-origin: 0 0;
+  animation-name: nySkySatellite;
+  animation-duration: 74s;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  animation-fill-mode: both;
+}
+
+@keyframes nySkySatellite {
+  0% {
+    transform: translate(0, 0);
+    opacity: 0;
+  }
+  2.5% {
+    opacity: 0.8;
+  }
+  92% {
+    opacity: 0.8;
+  }
+  100% {
+    transform: translate(1080px, 28px);
+    opacity: 0;
+  }
+}
+
+.satBeacon {
+  opacity: 0.9;
+}
+
+@keyframes nySkySatBeacon {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.3;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Pixel sparkles                                                      */
+/* ------------------------------------------------------------------ */
+
+.sparkle {
+  opacity: 0.85;
+}
+
+
+
+@keyframes nySkySparkle {
+  0%,
+  100% {
+    opacity: 0.85;
+    transform: scale(1) translate(0, 0);
+  }
+  50% {
+    opacity: 0.22;
+    transform: scale(0.78) translate(0, -5px);
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Reduced motion (defensive; the scene also disables all animations)  */
+/* ------------------------------------------------------------------ */
+
+@media (prefers-reduced-motion: reduce) {
+  .float,
+  .halo,
+  .flame,
+  .pennant,
+  .meteor,
+  .satellite,
+  .satBeacon,
+  .sparkle {
+    animation: none !important;
+  }
+}

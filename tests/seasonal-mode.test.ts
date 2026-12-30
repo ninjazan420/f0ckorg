@@ -5,6 +5,13 @@ import {
   getSeasonalMode,
   getSeasonalState,
 } from "@/components/christmas/ChristmasHome";
+import {
+  NEW_YEAR_BLOG_HREF,
+  NEW_YEAR_BLOG_SLUG,
+  NEW_YEAR_END_MS,
+  NEW_YEAR_START_MS,
+  isNewYearWindow,
+} from "@/lib/newyear";
 
 /**
  * The homepage runs two seasonal skins:
@@ -31,9 +38,13 @@ describe("getSeasonalMode — anniversary window", () => {
     expect(getSeasonalMode(at("2026-12-31T23:59:59.999+01:00"))).toBe("anniversary");
   });
 
-  it("is closed from 2027-01-01 00:00 Europe/Berlin", () => {
-    expect(getSeasonalMode(at("2027-01-01T00:00:00+01:00"))).toBeNull();
-    expect(getSeasonalMode(at("2027-01-01T12:00:00+01:00"))).toBeNull();
+  it("hands over to New Year at 2027-01-01 00:00 Europe/Berlin", () => {
+    expect(getSeasonalMode(at("2027-01-01T00:00:00+01:00"))).toBe("newyear");
+    expect(getSeasonalMode(at("2027-01-01T12:00:00+01:00"))).toBe("newyear");
+  });
+
+  it("is closed after the New Year window and in summer", () => {
+    expect(getSeasonalMode(at("2027-01-02T09:00:00+01:00"))).toBeNull();
     expect(getSeasonalMode(at("2027-06-15T12:00:00+02:00"))).toBeNull();
   });
 
@@ -71,6 +82,43 @@ describe("getSeasonalMode - Christmas Day window (24.–26.12.)", () => {
       mode: "christmas",
       adventOrdinal: null,
     });
+  });
+});
+
+describe("getSeasonalMode — New Year window (01.01. 00:00 → 02.01. 09:00)", () => {
+  it("starts exactly at 2027-01-01 00:00 Europe/Berlin", () => {
+    expect(getSeasonalMode(at("2026-12-31T23:59:59.999+01:00"))).toBe("anniversary");
+    expect(getSeasonalMode(at("2027-01-01T00:00:00+01:00"))).toBe("newyear");
+    expect(getSeasonalMode(at("2027-01-01T00:00:01+01:00"))).toBe("newyear");
+  });
+
+  it("stays active through 2027-01-02 08:59 Europe/Berlin", () => {
+    expect(getSeasonalMode(at("2027-01-01T12:00:00+01:00"))).toBe("newyear");
+    expect(getSeasonalMode(at("2027-01-02T00:00:00+01:00"))).toBe("newyear");
+    expect(getSeasonalMode(at("2027-01-02T08:59:59.999+01:00"))).toBe("newyear");
+  });
+
+  it("ends exactly at 2027-01-02 09:00 Europe/Berlin", () => {
+    expect(getSeasonalMode(at("2027-01-02T09:00:00+01:00"))).toBeNull();
+    expect(getSeasonalMode(at("2027-01-02T09:00:01+01:00"))).toBeNull();
+  });
+
+  it("reports the New Year seasonal state without an Advent ordinal", () => {
+    expect(getSeasonalState(at("2027-01-01T01:00:00+01:00"))).toEqual({
+      mode: "newyear",
+      adventOrdinal: null,
+    });
+  });
+
+  it("exports the exact UTC boundaries and pure window helper", () => {
+    expect(new Date(NEW_YEAR_START_MS).toISOString()).toBe("2026-12-31T23:00:00.000Z");
+    expect(new Date(NEW_YEAR_END_MS).toISOString()).toBe("2027-01-02T08:00:00.000Z");
+    expect(isNewYearWindow(NEW_YEAR_START_MS - 1)).toBe(false);
+    expect(isNewYearWindow(NEW_YEAR_START_MS)).toBe(true);
+    expect(isNewYearWindow(NEW_YEAR_END_MS - 1)).toBe(true);
+    expect(isNewYearWindow(NEW_YEAR_END_MS)).toBe(false);
+    expect(NEW_YEAR_BLOG_SLUG).toBe("happy-2027");
+    expect(NEW_YEAR_BLOG_HREF).toBe("/f0ck/blog/happy-2027");
   });
 });
 
@@ -133,10 +181,10 @@ describe("getSeasonalMode — timezone boundaries", () => {
     expect(getSeasonalMode(localMidnight)).toBe("anniversary");
   });
 
-  it("closes on the Berlin new year, not the UTC one", () => {
+  it("switches on the Berlin new year, not the UTC one", () => {
     // 2026-12-31T23:30Z is already 2027-01-01 00:30 in Berlin.
-    expect(getSeasonalMode(at("2026-12-31T23:30:00Z"))).toBeNull();
-    // 2026-12-31T22:30Z is 2026-12-31 23:30 in Berlin -> still active.
+    expect(getSeasonalMode(at("2026-12-31T23:30:00Z"))).toBe("newyear");
+    // 2026-12-31T22:30Z is 2026-12-31 23:30 in Berlin -> still anniversary.
     expect(getSeasonalMode(at("2026-12-31T22:30:00Z"))).toBe("anniversary");
   });
 

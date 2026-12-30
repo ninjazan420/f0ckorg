@@ -1,0 +1,569 @@
+/* ------------------------------------------------------------------ */
+/* Fullscreen New Year overlay                                        */
+/* ------------------------------------------------------------------ */
+
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  /* Own every click/touch on the page while the celebration is visible so
+     nothing underneath (featured post, nav, buttons) can be triggered. */
+  pointer-events: auto;
+  touch-action: manipulation;
+  overflow: hidden;
+  isolation: isolate;
+  background: radial-gradient(
+    120% 100% at 50% 40%,
+    #0b0a24 0%,
+    #050414 58%,
+    #03020c 100%
+  );
+}
+
+.sceneWrap {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.layerFill {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background:
+    radial-gradient(
+      130% 90% at 50% 48%,
+      rgba(6, 4, 20, 0) 0%,
+      rgba(6, 4, 20, 0.14) 52%,
+      rgba(4, 3, 14, 0.62) 100%
+    ),
+    linear-gradient(
+      180deg,
+      rgba(4, 3, 14, 0.58) 0%,
+      rgba(4, 3, 14, 0) 22%,
+      rgba(4, 3, 14, 0) 72%,
+      rgba(4, 3, 14, 0.66) 100%
+    ),
+    radial-gradient(
+      70% 45% at 50% 108%,
+      rgba(244, 114, 182, 0.16) 0%,
+      rgba(244, 114, 182, 0) 70%
+    );
+}
+
+.fireworksWrap {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+
+/* Gold radial flash timed to the finale burst. */
+.flash {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  background:
+    radial-gradient(
+      60% 60% at 50% 42%,
+      rgba(255, 250, 220, 0.95) 0%,
+      rgba(253, 224, 71, 0.62) 30%,
+      rgba(251, 146, 60, 0.26) 52%,
+      rgba(251, 146, 60, 0) 76%
+    ),
+    radial-gradient(
+      90% 80% at 50% 50%,
+      rgba(244, 114, 182, 0.3) 0%,
+      rgba(244, 114, 182, 0) 70%
+    );
+  animation: nyFlash 1150ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* ------------------------------------------------------------------ */
+/* Greeting layer                                                     */
+/* ------------------------------------------------------------------ */
+
+.content {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: clamp(4.5rem, 12vh, 9rem) 1.25rem clamp(5.5rem, 15vh, 10.5rem);
+  text-align: center;
+  pointer-events: none;
+  animation: nyContentIn 900ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.greeting {
+  width: min(100%, 980px);
+}
+
+/* ------------------------------------------------------------------ */
+/* Countdown                                                          */
+/* ------------------------------------------------------------------ */
+
+.countdown {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  padding: 6vh 1.25rem 9vh;
+  text-align: center;
+  pointer-events: none;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.countdownInner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(0.9rem, 2.4vh, 1.6rem);
+}
+
+.countdownBrand {
+  margin: 0;
+  font-family: var(--font-space-grotesk), ui-sans-serif, system-ui, sans-serif;
+  font-size: clamp(0.95rem, 2.4vw, 1.4rem);
+  font-weight: 700;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  color: #fef3c7;
+  text-shadow:
+    0 0 26px rgba(251, 191, 36, 0.42),
+    0 2px 14px rgba(0, 0, 0, 0.6);
+  animation: nyRiseIn 900ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.countdownBrandYear {
+  background: linear-gradient(100deg, #fef08a 0%, #fbbf24 46%, #f9a8d4 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  text-shadow: none;
+  filter: drop-shadow(0 0 18px rgba(251, 191, 36, 0.45));
+}
+
+.countdownVisual {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: clamp(210px, 46vmin, 330px);
+  aspect-ratio: 1;
+}
+
+/* faint dashed orbit around the ring */
+.countdownVisual::before {
+  content: "";
+  position: absolute;
+  inset: -13%;
+  border-radius: 50%;
+  border: 1px dashed rgba(253, 224, 71, 0.22);
+  animation: nyOrbit 22s linear infinite;
+}
+
+.countdownGlow {
+  position: absolute;
+  width: 150%;
+  height: 150%;
+  border-radius: 50%;
+  pointer-events: none;
+  background: radial-gradient(
+    circle,
+    rgba(251, 191, 36, 0.28) 0%,
+    rgba(244, 114, 182, 0.14) 38%,
+    rgba(251, 191, 36, 0) 68%
+  );
+  filter: blur(6px);
+  animation: nyGlowPulse 1s ease-in-out infinite;
+}
+
+.countdownRing {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+  overflow: visible;
+}
+
+.countdownRingTrack {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.13);
+  stroke-width: 6;
+}
+
+.countdownRingProgress {
+  fill: none;
+  stroke: #fbbf24;
+  stroke-width: 6;
+  stroke-linecap: round;
+  stroke-dasharray: var(--ny-ring-circumference);
+  stroke-dashoffset: var(--ny-ring-circumference);
+  filter: drop-shadow(0 0 10px rgba(251, 191, 36, 0.65));
+  animation: nyRingSweep 1s linear forwards;
+}
+
+.countdownNumber {
+  position: relative;
+  z-index: 1;
+  font-family: var(--font-space-grotesk), ui-sans-serif, system-ui, sans-serif;
+  font-size: clamp(5.5rem, 23vmin, 10.5rem);
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+  background: linear-gradient(
+    180deg,
+    #ffffff 0%,
+    #fef3c7 38%,
+    #fbbf24 74%,
+    #f472b6 100%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 0 26px rgba(251, 191, 36, 0.45))
+    drop-shadow(0 8px 24px rgba(0, 0, 0, 0.55));
+  user-select: none;
+  animation: nyNumberPop 1s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.countdownLabel {
+  margin: 0;
+  font-family: var(--font-space-grotesk), ui-sans-serif, system-ui, sans-serif;
+  font-size: clamp(0.72rem, 1.5vw, 0.9rem);
+  font-weight: 600;
+  letter-spacing: 0.34em;
+  text-transform: uppercase;
+  color: rgba(254, 243, 199, 0.82);
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.6);
+  animation: nyRiseIn 900ms 120ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* ------------------------------------------------------------------ */
+/* Controls                                                           */
+/* ------------------------------------------------------------------ */
+
+.controls {
+  position: fixed;
+  right: 1rem;
+  bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+  z-index: 70;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.45rem;
+  max-width: calc(100vw - 2rem);
+  padding: 0.4rem;
+  border-radius: 9999px;
+  background: linear-gradient(
+    135deg,
+    rgba(16, 13, 38, 0.88),
+    rgba(26, 11, 34, 0.86)
+  );
+  border: 1px solid rgba(251, 191, 36, 0.38);
+  box-shadow:
+    0 10px 30px rgba(0, 0, 0, 0.45),
+    inset 0 0 0 1px rgba(244, 114, 182, 0.12),
+    0 0 22px rgba(251, 191, 36, 0.1);
+  backdrop-filter: blur(14px) saturate(140%);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+  pointer-events: auto;
+}
+
+.controlsBadge {
+  padding: 0 0.65rem;
+  font-family: var(--font-space-grotesk), ui-sans-serif, system-ui, sans-serif;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  background: linear-gradient(100deg, #fde68a 0%, #fbbf24 45%, #f9a8d4 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.controlBtn {
+  appearance: none;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.07);
+  color: #f8fafc;
+  border-radius: 9999px;
+  padding: 0.42rem 0.8rem;
+  font-family: var(--font-space-grotesk), ui-sans-serif, system-ui, sans-serif;
+  font-size: 0.74rem;
+  font-weight: 600;
+  line-height: 1.1;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color 0.2s ease,
+    border-color 0.2s ease,
+    box-shadow 0.2s ease,
+    transform 0.15s ease;
+}
+
+.controlBtn:hover {
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(251, 191, 36, 0.55);
+  box-shadow: 0 0 16px rgba(251, 191, 36, 0.18);
+}
+
+.controlBtn:active {
+  transform: scale(0.97);
+}
+
+.controlBtn:focus-visible {
+  outline: 2px solid #fde68a;
+  outline-offset: 2px;
+}
+
+.showButton {
+  appearance: none;
+  border: 1px solid rgba(251, 191, 36, 0.5);
+  background: linear-gradient(
+    135deg,
+    rgba(251, 191, 36, 0.24),
+    rgba(244, 114, 182, 0.22)
+  );
+  color: #fff7e6;
+  border-radius: 9999px;
+  padding: 0.5rem 0.95rem;
+  font-family: var(--font-space-grotesk), ui-sans-serif, system-ui, sans-serif;
+  font-size: 0.76rem;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color 0.2s ease,
+    border-color 0.2s ease,
+    box-shadow 0.2s ease,
+    transform 0.15s ease;
+}
+
+.showButton:hover {
+  background: linear-gradient(
+    135deg,
+    rgba(251, 191, 36, 0.36),
+    rgba(244, 114, 182, 0.32)
+  );
+  border-color: rgba(253, 224, 71, 0.8);
+  box-shadow: 0 0 20px rgba(251, 191, 36, 0.26);
+}
+
+.showButton:active {
+  transform: scale(0.97);
+}
+
+.showButton:focus-visible {
+  outline: 2px solid #fde68a;
+  outline-offset: 2px;
+}
+
+.hideLabel {
+  display: inline;
+}
+
+/* ------------------------------------------------------------------ */
+/* Keyframes                                                          */
+/* ------------------------------------------------------------------ */
+
+@keyframes nyFlash {
+  0% {
+    opacity: 0;
+  }
+  10% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes nyContentIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.94) translateY(14px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes nyRiseIn {
+  0% {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes nyNumberPop {
+  0% {
+    opacity: 0;
+    transform: scale(0.55) translateY(8px);
+  }
+  20% {
+    opacity: 1;
+    transform: scale(1.06) translateY(0);
+  }
+  34% {
+    transform: scale(1);
+  }
+  78% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+}
+
+@keyframes nyRingSweep {
+  from {
+    stroke-dashoffset: var(--ny-ring-circumference);
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes nyGlowPulse {
+  0%,
+  100% {
+    opacity: 0.72;
+    transform: scale(0.96);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.04);
+  }
+}
+
+@keyframes nyOrbit {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Responsive                                                         */
+/* ------------------------------------------------------------------ */
+
+@media (max-width: 640px) {
+  .controls {
+    right: 0.6rem;
+    bottom: calc(0.6rem + env(safe-area-inset-bottom, 0px));
+    gap: 0.3rem;
+    padding: 0.3rem;
+  }
+
+  .controlsBadge {
+    display: none;
+  }
+
+  .controlBtn {
+    font-size: 0.68rem;
+    padding: 0.38rem 0.6rem;
+  }
+
+  .showButton {
+    font-size: 0.72rem;
+    padding: 0.45rem 0.8rem;
+  }
+
+  .hideLabel {
+    display: none;
+  }
+
+  .countdown {
+    padding: 6vh 1rem 9vh;
+  }
+
+  .countdownBrand {
+    letter-spacing: 0.2em;
+  }
+
+  .content {
+    padding: 4rem 1rem 7rem;
+  }
+}
+
+@media (max-width: 420px) {
+  .countdownVisual {
+    width: clamp(190px, 62vmin, 260px);
+  }
+
+  .countdownBrand {
+    font-size: 0.85rem;
+    letter-spacing: 0.16em;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Reduced motion                                                     */
+/* ------------------------------------------------------------------ */
+
+@media (prefers-reduced-motion: reduce) {
+  .flash {
+    display: none;
+  }
+
+  .content,
+  .countdownBrand,
+  .countdownLabel,
+  .countdownGlow,
+  .countdownVisual::before {
+    animation: none !important;
+  }
+
+  .countdownNumber {
+    animation: none !important;
+    opacity: 1;
+    transform: none;
+  }
+
+  .countdownRingProgress {
+    animation: none !important;
+    stroke-dashoffset: 0 !important;
+  }
+}

@@ -17,6 +17,7 @@ import { JsonLdScript } from "@/components/JsonLdScript";
 import { Toaster } from "sonner";
 import { isRealVerificationCode } from "@/lib/verification";
 import { ChristmasDayOverlay } from "@/components/christmas/ChristmasDay";
+import { NewYearOverlay } from "@/components/newyear/NewYearOverlay";
 
 /**
  * Real verification codes only — anything missing, empty or an obvious
@@ -154,25 +155,23 @@ export default function RootLayout({
   const rootJsonLd = generateRootJsonLd();
 
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang="en" className="dark" suppressHydrationWarning>
       <head>
         <JsonLdScript id="json-ld-root" data={rootJsonLd} />
         <meta name="theme-color" content="#09090b" />
-        {/* Prevent white flash: set dark class before first paint */}
-        <script
-          dangerouslySetInnerHTML={{
-            __html: `try{var s=localStorage.getItem('settings');var p=s?JSON.parse(s):{};var d=p.darkTheme!==false;var h=document.documentElement;h.classList.toggle('dark',d);h.style.colorScheme=d?'dark':'light';h.style.background=d?'#09090b':'#ffffff';var m=document.querySelector('meta[name=theme-color]');if(m)m.setAttribute('content',d?'#09090b':'#ffffff')}catch(e){document.documentElement.classList.add('dark')}`,
-          }}
-        />
-        {/* hCaptcha: MUST load before interactive to be ready when pages render */}
-        <Script
-          src="https://js.hcaptcha.com/1/api.js?render=explicit"
-          strategy="beforeInteractive"
-        />
       </head>
       <body
         className={`${spaceGrotesk.variable} ${jetBrainsMono.variable} antialiased`}
       >
+        {/* hCaptcha: afterInteractive loads the API right after hydration.
+            The @hcaptcha/react-hcaptcha widget also injects the script on
+            demand, so login/register/contact still work if this arrives late.
+            (beforeInteractive in RootLayout triggers React's script-tag warning
+            on notFound() pages.) */}
+        <Script
+          src="https://js.hcaptcha.com/1/api.js?render=explicit"
+          strategy="afterInteractive"
+        />
         <a
           href="#main-content"
           className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-[9999] focus:px-4 focus:py-2 focus:bg-purple-600 focus:text-white focus:rounded-md focus:outline-none focus:ring-2 focus:ring-white"
@@ -201,6 +200,7 @@ export default function RootLayout({
                   toastOptions={{ duration: 4000 }}
                 />
                 <ChristmasDayOverlay />
+                <NewYearOverlay />
               </PageMetaProvider>
             </ThemeProvider>
           </AuthContextProvider>

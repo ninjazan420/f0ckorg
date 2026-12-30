@@ -40,8 +40,12 @@ export default function HomeClient() {
   const showChristmas = season === "christmas";
   // While the full-screen overlay is open its canvas owns the snowfall; the
   // lightweight CSS snowfall only runs on the base page (overlay closed).
+  // New Year is a complete fullscreen overlay of its own, so the base page
+  // stays clean (no snow) while it is active.
   const showSeasonal =
-    season !== null && (season !== "christmas" || xmasOverlayHidden);
+    season !== null &&
+    season !== "newyear" &&
+    (season !== "christmas" || xmasOverlayHidden);
 
   return (
     <div className="min-h-[calc(100vh-36.8px)] flex flex-col items-center">
@@ -223,7 +227,13 @@ function FeaturedPostSection() {
           <div className="relative aspect-[16/9] overflow-hidden bg-gray-100 dark:bg-gray-800">
             {visualSeason && (
               <span className={featuredBadgeClass} aria-hidden="true">
-                {visualSeason === "advent" ? "❄ ADVENT" : visualSeason === "christmas" ? "🎄 CHRISTMAS" : "7.1.2 UPDATE"}
+                {visualSeason === "advent"
+                  ? "❄ ADVENT"
+                  : visualSeason === "christmas"
+                    ? "🎄 CHRISTMAS"
+                    : visualSeason === "newyear"
+                      ? "🎆 NEW YEAR"
+                      : "7.1.2 UPDATE"}
               </span>
             )}
             <img

@@ -1,0 +1,368 @@
+/*
+ * New Year 2027 homepage overlay greeting.
+ * Rotating multilingual "Happy New Year" with a pure-CSS per-character
+ * blur / translateY / 3D flip + gradient shimmer effect.
+ */
+
+.root {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  text-align: center;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  color: #fff;
+  font-family: var(--font-space-grotesk), "Space Grotesk", system-ui,
+    -apple-system, "Segoe UI", sans-serif;
+}
+
+/* Screen-reader-only plain text (the animated characters are aria-hidden). */
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.inner {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(0.55rem, 1.5vw, 0.95rem);
+  width: 100%;
+  max-width: min(94vw, 1120px);
+  padding: 0 clamp(0.75rem, 3vw, 2rem);
+}
+
+/* --- top pill ---------------------------------------------------------- */
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55em;
+  padding: 0.44em 0.95em 0.44em 0.8em;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 224, 170, 0.34);
+  background:
+    linear-gradient(
+      180deg,
+      rgba(255, 236, 200, 0.14),
+      rgba(255, 190, 120, 0.04)
+    ),
+    rgba(18, 12, 32, 0.42);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.05),
+    0 8px 28px rgba(0, 0, 0, 0.35),
+    0 0 22px rgba(255, 190, 110, 0.16);
+  color: #ffe9c4;
+  font-size: clamp(0.6rem, 1.35vw, 0.78rem);
+  font-weight: 600;
+  letter-spacing: 0.3em;
+  line-height: 1;
+  text-transform: uppercase;
+  white-space: nowrap;
+  text-shadow: 0 0 14px rgba(255, 200, 120, 0.45);
+  animation: ny-rise-in 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.pillStar {
+  flex: none;
+  width: 0.95em;
+  height: 0.95em;
+}
+
+/* --- animated greeting stage ------------------------------------------- */
+
+.stage {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  transform-origin: 50% 55%;
+}
+
+.stage[data-phase="exit"] {
+  animation: ny-stage-out 0.4s cubic-bezier(0.45, 0, 0.9, 0.6) both;
+}
+
+.glow {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: min(90vw, 820px);
+  height: 160%;
+  transform: translate(-50%, -50%);
+  background: radial-gradient(
+    ellipse at center,
+    rgba(255, 176, 92, 0.26) 0%,
+    rgba(255, 112, 168, 0.14) 42%,
+    rgba(255, 112, 168, 0) 72%
+  );
+  opacity: 0.9;
+  pointer-events: none;
+  animation: ny-glow-breathe 4s ease-in-out infinite;
+}
+
+.greeting {
+  position: relative;
+  z-index: 1;
+  margin: 0;
+  max-width: 100%;
+  font-family: var(--font-space-grotesk), "Space Grotesk", "Hiragino Sans",
+    "Hiragino Kaku Gothic ProN", "Yu Gothic", "Noto Sans JP", "Meiryo",
+    system-ui, sans-serif;
+  font-size: clamp(2.1rem, 8.4vw, 5.4rem);
+  font-weight: 700;
+  line-height: 1.12;
+  letter-spacing: -0.015em;
+  text-align: center;
+  perspective: 900px;
+  transform-style: preserve-3d;
+}
+
+/* Japanese glyphs are full-width: scale down slightly so the greeting stays
+   on one line on phones instead of orphaning the final kana + exclamation. */
+.greeting:lang(ja) {
+  font-size: clamp(1.65rem, 7.2vw, 4.5rem);
+  letter-spacing: 0.01em;
+}
+
+.char {
+  display: inline-block;
+  position: relative;
+  background-image: linear-gradient(
+    110deg,
+    #ffffff 0%,
+    #fff1d0 16%,
+    #ffd27a 36%,
+    #ffb07a 50%,
+    #ff8fbe 64%,
+    #ffe6b8 82%,
+    #ffffff 100%
+  );
+  background-size: 260% 100%;
+  background-position: 100% 50%;
+  background-repeat: no-repeat;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  transform-origin: 50% 100%;
+  opacity: 0;
+  will-change: transform, opacity;
+  animation:
+    ny-char-in 0.66s cubic-bezier(0.2, 0.9, 0.24, 1) both,
+    ny-char-shine 1.6s ease-in-out 1 both;
+  animation-delay:
+    calc(var(--i, 0) * 28ms),
+    calc(var(--i, 0) * 28ms + 0.7s);
+}
+
+.space {
+  display: inline-block;
+  width: 0.32em;
+}
+
+/* --- bottom line ------------------------------------------------------- */
+
+.footer {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6em;
+  color: rgba(255, 240, 222, 0.78);
+  font-size: clamp(0.68rem, 1.5vw, 0.86rem);
+  font-weight: 500;
+  letter-spacing: 0.16em;
+  line-height: 1;
+  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.6);
+  animation: ny-rise-in 0.7s cubic-bezier(0.22, 1, 0.36, 1) 0.18s both;
+}
+
+.dot {
+  flex: none;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: linear-gradient(180deg, #fff3d0, #ffb86b);
+  box-shadow: 0 0 8px rgba(255, 190, 110, 0.85);
+}
+
+/* --- keyframes --------------------------------------------------------- */
+
+@keyframes ny-char-in {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 0.6em, 0) rotateX(-96deg) scale(0.82);
+    filter: blur(12px);
+  }
+  50% {
+    opacity: 1;
+    transform: translate3d(0, 0.12em, 0) rotateX(-24deg) scale(0.97);
+    filter: blur(2px);
+  }
+  64% {
+    opacity: 1;
+    transform: translate3d(0, -0.07em, 0) rotateX(10deg) scale(1.05);
+    filter: blur(0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) rotateX(0deg) scale(1);
+    filter: blur(0);
+  }
+}
+
+@keyframes ny-char-shine {
+  0%,
+  100% {
+    background-position: 100% 50%;
+  }
+  50% {
+    background-position: 0% 50%;
+  }
+}
+
+@keyframes ny-stage-out {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+    filter: blur(0px);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, -0.14em, 0) scale(0.985);
+    filter: blur(7px);
+  }
+}
+
+@keyframes ny-rise-in {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+    filter: blur(6px);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+    filter: blur(0);
+  }
+}
+
+@keyframes ny-glow-breathe {
+  0%,
+  100% {
+    opacity: 0.72;
+    transform: translate(-50%, -50%) scale(0.97);
+  }
+  50% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.04);
+  }
+}
+
+@keyframes ny-twinkle {
+  0%,
+  100% {
+    opacity: 0.85;
+    transform: scale(0.92) rotate(0deg);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.08) rotate(12deg);
+  }
+}
+
+@keyframes ny-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes ny-fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+/* --- mobile ------------------------------------------------------------ */
+
+@media (max-width: 480px) {
+  .greeting {
+    line-height: 1.16;
+    letter-spacing: -0.005em;
+  }
+
+  .pill {
+    letter-spacing: 0.24em;
+  }
+
+  .footer {
+    letter-spacing: 0.12em;
+  }
+}
+
+/* --- reduced motion: instant, readable text with a simple crossfade ---- */
+
+@media (prefers-reduced-motion: reduce) {
+  .pill,
+  .footer {
+    animation: none;
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+
+  .pillStar {
+    animation: none;
+  }
+
+  .glow {
+    animation: none;
+    opacity: 0.8;
+  }
+
+  .stage {
+    filter: drop-shadow(0 6px 22px rgba(0, 0, 0, 0.5));
+    animation: ny-fade-in 0.3s ease both;
+  }
+
+  .stage[data-phase="exit"] {
+    animation: ny-fade-out 0.28s ease both;
+  }
+
+  .char {
+    animation: none;
+    opacity: 1;
+    transform: none;
+    filter: none;
+    will-change: auto;
+    background-image: linear-gradient(
+      180deg,
+      #ffffff 0%,
+      #fff0cf 45%,
+      #ffd48c 75%,
+      #ff9fc4 100%
+    );
+    background-size: 100% 100%;
+    background-position: 50% 50%;
+  }
+}

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { isNewYearMode } from "@/lib/newyear";
 import styles from "./ChristmasHome.module.css";
 
 /**
@@ -64,7 +65,12 @@ export function isChristmasMode(now: number = Date.now()): boolean {
 
 /* --- 7.0.0 anniversary skin --------------------------------------------- */
 
-export type SeasonalMode = "advent" | "anniversary" | "christmas" | null;
+export type SeasonalMode =
+  | "advent"
+  | "anniversary"
+  | "christmas"
+  | "newyear"
+  | null;
 
 /**
  * 2026-12-12 00:00 Europe/Berlin. Berlin is UTC+1 in December (no DST), the
@@ -98,7 +104,8 @@ export function isChristmasDayMode(now: number = Date.now()): boolean {
 /**
  * Which seasonal skin belongs on the homepage at `now`.
  *
- * Christmas Day (24.–26.12.) wins over everything else. Outside that window
+ * Christmas Day (24.–26.12.) wins over everything else. New Year follows
+ * (2027-01-01 00:00 → 2027-01-02 09:00 Europe/Berlin). Outside those windows
  * Advent wins wherever its weekends match; the anniversary skin fills the
  * rest of 2026-12-12 → 2026-12-31. Everything else is `null`.
  */
@@ -108,6 +115,9 @@ export function getSeasonalState(now: number = Date.now()): {
 } {
   if (isChristmasDayMode(now)) {
     return { mode: "christmas", adventOrdinal: null };
+  }
+  if (isNewYearMode(now)) {
+    return { mode: "newyear", adventOrdinal: null };
   }
   const advent = getAdventState(now);
   if (advent.active) return { mode: "advent", adventOrdinal: advent.ordinal };

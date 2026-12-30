@@ -5,6 +5,16 @@ import { dirname } from 'path';
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
 const nextConfig = {
+  // Allow the local dev preview to be opened from the Mac / LAN / Tailscale
+  // (hostnames only, without scheme or port — dev-only setting).
+  allowedDevOrigins: [
+    "nindscher",
+    "nindscher.local",
+    "nindscher-pc-new",
+    "nindscher-pc-new.local",
+    "100.101.213.76",
+    "192.168.50.142",
+  ],
   // NOTE: `output: "standalone"` was removed on purpose. The deployment runs
   // `next start` via pm2, not the standalone server, and the standalone trace
   // copy step (`.nft.json`) is what kept failing on the production host.
