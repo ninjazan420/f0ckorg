@@ -14,9 +14,10 @@ import {
 } from "@/lib/newyear";
 
 /**
- * The homepage runs two seasonal skins:
- *  - Advent (Sunday 00:00 → Monday 06:00 Europe/Berlin), which has priority;
- *  - 7.0.0 anniversary (2026-12-12 00:00 → 2026-12-31 23:59 Europe/Berlin).
+ * The homepage runs seasonal skins:
+ *  - Advent (Sunday 00:00 → Monday 06:00 Europe/Berlin);
+ *  - 7.0.0 anniversary (2026-12-12 00:00 → 2026-12-30 23:59 Europe/Berlin);
+ *  - New Year (2026-12-31 00:00 → 2027-01-02 09:00 Europe/Berlin).
  *
  * Europe/Berlin is UTC+1 in December (no DST), so these checks pin the Berlin
  * wall clock with explicit offsets — a UTC-only implementation would open the
@@ -32,14 +33,14 @@ describe("getSeasonalMode — anniversary window", () => {
     expect(getSeasonalMode(at("2026-12-12T00:00:01+01:00"))).toBe("anniversary");
   });
 
-  it("stays active through 2026-12-31 23:59 Europe/Berlin", () => {
-    expect(getSeasonalMode(at("2026-12-31T00:00:00+01:00"))).toBe("anniversary");
-    expect(getSeasonalMode(at("2026-12-31T23:59:00+01:00"))).toBe("anniversary");
-    expect(getSeasonalMode(at("2026-12-31T23:59:59.999+01:00"))).toBe("anniversary");
+  it("stays active through 2026-12-30 23:59 Europe/Berlin", () => {
+    expect(getSeasonalMode(at("2026-12-30T12:00:00+01:00"))).toBe("anniversary");
+    expect(getSeasonalMode(at("2026-12-30T23:59:00+01:00"))).toBe("anniversary");
+    expect(getSeasonalMode(at("2026-12-30T23:59:59.999+01:00"))).toBe("anniversary");
   });
 
-  it("hands over to New Year at 2027-01-01 00:00 Europe/Berlin", () => {
-    expect(getSeasonalMode(at("2027-01-01T00:00:00+01:00"))).toBe("newyear");
+  it("hands over to New Year at 2026-12-31 00:00 Europe/Berlin", () => {
+    expect(getSeasonalMode(at("2026-12-31T00:00:00+01:00"))).toBe("newyear");
     expect(getSeasonalMode(at("2027-01-01T12:00:00+01:00"))).toBe("newyear");
   });
 
@@ -85,11 +86,11 @@ describe("getSeasonalMode - Christmas Day window (24.–26.12.)", () => {
   });
 });
 
-describe("getSeasonalMode — New Year window (01.01. 00:00 → 02.01. 09:00)", () => {
-  it("starts exactly at 2027-01-01 00:00 Europe/Berlin", () => {
-    expect(getSeasonalMode(at("2026-12-31T23:59:59.999+01:00"))).toBe("anniversary");
-    expect(getSeasonalMode(at("2027-01-01T00:00:00+01:00"))).toBe("newyear");
-    expect(getSeasonalMode(at("2027-01-01T00:00:01+01:00"))).toBe("newyear");
+describe("getSeasonalMode — New Year window (31.12. 00:00 → 02.01. 09:00)", () => {
+  it("starts exactly at 2026-12-31 00:00 Europe/Berlin", () => {
+    expect(getSeasonalMode(at("2026-12-30T23:59:59.999+01:00"))).toBe("anniversary");
+    expect(getSeasonalMode(at("2026-12-31T00:00:00+01:00"))).toBe("newyear");
+    expect(getSeasonalMode(at("2026-12-31T00:00:01+01:00"))).toBe("newyear");
   });
 
   it("stays active through 2027-01-02 08:59 Europe/Berlin", () => {
@@ -104,14 +105,14 @@ describe("getSeasonalMode — New Year window (01.01. 00:00 → 02.01. 09:00)", 
   });
 
   it("reports the New Year seasonal state without an Advent ordinal", () => {
-    expect(getSeasonalState(at("2027-01-01T01:00:00+01:00"))).toEqual({
+    expect(getSeasonalState(at("2026-12-31T01:00:00+01:00"))).toEqual({
       mode: "newyear",
       adventOrdinal: null,
     });
   });
 
   it("exports the exact UTC boundaries and pure window helper", () => {
-    expect(new Date(NEW_YEAR_START_MS).toISOString()).toBe("2026-12-31T23:00:00.000Z");
+    expect(new Date(NEW_YEAR_START_MS).toISOString()).toBe("2026-12-30T23:00:00.000Z");
     expect(new Date(NEW_YEAR_END_MS).toISOString()).toBe("2027-01-02T08:00:00.000Z");
     expect(isNewYearWindow(NEW_YEAR_START_MS - 1)).toBe(false);
     expect(isNewYearWindow(NEW_YEAR_START_MS)).toBe(true);
@@ -181,11 +182,18 @@ describe("getSeasonalMode — timezone boundaries", () => {
     expect(getSeasonalMode(localMidnight)).toBe("anniversary");
   });
 
-  it("switches on the Berlin new year, not the UTC one", () => {
-    // 2026-12-31T23:30Z is already 2027-01-01 00:30 in Berlin.
-    expect(getSeasonalMode(at("2026-12-31T23:30:00Z"))).toBe("newyear");
-    // 2026-12-31T22:30Z is 2026-12-31 23:30 in Berlin -> still anniversary.
-    expect(getSeasonalMode(at("2026-12-31T22:30:00Z"))).toBe("anniversary");
+  it("switches on the Berlin New Year's Eve date, not the UTC one", () => {
+    // 2026-12-30T23:30Z is already 2026-12-31 00:30 in Berlin.
+    expect(getSeasonalMode(at("2026-12-30T23:30:00Z"))).toBe("newyear");
+    // 2026-12-30T22:30Z is 2026-12-30 23:30 in Berlin -> still anniversary.
+    expect(getSeasonalMode(at("2026-12-30T22:30:00Z"))).toBe("anniversary");
+  });
+
+  it("ends at 09:00 Berlin time, not 09:00 UTC", () => {
+    // 2027-01-02T07:30Z = 08:30 Berlin -> still active.
+    expect(getSeasonalMode(at("2027-01-02T07:30:00Z"))).toBe("newyear");
+    // 2027-01-02T08:30Z = 09:30 Berlin -> ended.
+    expect(getSeasonalMode(at("2027-01-02T08:30:00Z"))).toBeNull();
   });
 
   it("does not leak into the following year's Advent", () => {

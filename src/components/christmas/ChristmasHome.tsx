@@ -77,8 +77,8 @@ export type SeasonalMode =
  * same fixed offset the Advent helper uses, so these are plain UTC constants.
  */
 export const ANNIVERSARY_START_MS = Date.UTC(2026, 11, 11, 23, 0, 0, 0);
-/** 2027-01-01 00:00 Europe/Berlin, exclusive — 2026-12-31 23:59 still counts. */
-export const ANNIVERSARY_END_MS = Date.UTC(2026, 11, 31, 23, 0, 0, 0);
+/** 2026-12-31 00:00 Europe/Berlin, exclusive — New Year takes over for NYE. */
+export const ANNIVERSARY_END_MS = Date.UTC(2026, 11, 30, 23, 0, 0, 0);
 
 /**
  * Christmas Day skin (24.12. 00:00 through 26.12. 23:59 Europe/Berlin).
@@ -105,9 +105,9 @@ export function isChristmasDayMode(now: number = Date.now()): boolean {
  * Which seasonal skin belongs on the homepage at `now`.
  *
  * Christmas Day (24.–26.12.) wins over everything else. New Year follows
- * (2027-01-01 00:00 → 2027-01-02 09:00 Europe/Berlin). Outside those windows
+ * (2026-12-31 00:00 → 2027-01-02 09:00 Europe/Berlin). Outside those windows
  * Advent wins wherever its weekends match; the anniversary skin fills the
- * rest of 2026-12-12 → 2026-12-31. Everything else is `null`.
+ * rest of 2026-12-12 → 2026-12-30. Everything else is `null`.
  */
 export function getSeasonalState(now: number = Date.now()): {
   mode: SeasonalMode;
