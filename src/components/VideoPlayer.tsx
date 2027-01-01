@@ -246,29 +246,14 @@ export function VideoPlayer({
       }}
     >
       {isLoading && (
-        <div className="absolute inset-0 flex items-center justify-center bg-gray-100 dark:bg-gray-800">
+        // Keep the poster/video visible while the metadata loads (transparent
+        // + non-interactive): an opaque overlay covering the player made
+        // crawlers treat the video as hidden behind another element.
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 flex items-center justify-center bg-transparent"
+        >
           <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-purple-500"></div>
-        </div>
-      )}
-
-      {error && (
-        <div className="absolute inset-0 flex items-center justify-center bg-red-100/30 dark:bg-red-900/30 text-red-600 dark:text-red-300 text-center p-4">
-          <div>
-            <svg
-              className="mx-auto w-12 h-12 mb-2"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth="2"
-                d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"
-              />
-            </svg>
-            <p>{error}</p>
-          </div>
         </div>
       )}
 
@@ -293,6 +278,31 @@ export function VideoPlayer({
         {getSourceForMimeType()}
         Your browser does not support the video tag.
       </video>
+
+      {error && (
+        // Non-covering status row: the video/poster stays visible even if the
+        // client cannot load the media, so the page still exposes its video.
+        <div
+          role="alert"
+          className="flex items-start gap-2 border-t border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-800/50 dark:bg-red-950/40 dark:text-red-300"
+        >
+          <svg
+            className="mt-0.5 h-4 w-4 shrink-0"
+            fill="none"
+            stroke="currentColor"
+            viewBox="0 0 24 24"
+            aria-hidden="true"
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeWidth="2"
+              d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"
+            />
+          </svg>
+          <span>{error}</span>
+        </div>
+      )}
     </div>
   );
 }

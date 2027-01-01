@@ -492,9 +492,11 @@ export function generateVideoObjectJsonLd(
   return {
     "@context": "https://schema.org",
     "@type": "VideoObject",
+    "@id": `${params.pageUrl}#video`,
     name: params.title,
     description: params.description || params.title,
     url: params.pageUrl,
+    mainEntityOfPage: { "@type": "WebPage", "@id": params.pageUrl },
     contentUrl: params.contentUrl,
     ...(params.thumbnailUrl ? { thumbnailUrl: params.thumbnailUrl } : {}),
     ...(uploadDate ? { uploadDate } : {}),

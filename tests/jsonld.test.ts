@@ -136,6 +136,11 @@ describe("generateVideoObjectJsonLd", () => {
       datePublished: "2026-02-03T04:05:06.000Z",
     });
     expect(jsonLd["@type"]).toBe("VideoObject");
+    expect(jsonLd["@id"]).toBe(`${BASE}/post/2#video`);
+    expect(jsonLd.mainEntityOfPage).toEqual({
+      "@type": "WebPage",
+      "@id": `${BASE}/post/2`,
+    });
     expect(jsonLd.contentUrl).toBe(`${BASE}/uploads/original/2.mp4`);
     expect(jsonLd.thumbnailUrl).toBe(`${BASE}/uploads/thumbnails/thumb_2.jpg`);
     expect(jsonLd.uploadDate).toBe("2026-02-03T04:05:06.000Z");
