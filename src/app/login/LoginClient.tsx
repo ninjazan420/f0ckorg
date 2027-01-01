@@ -157,9 +157,9 @@ export default function LoginClient({ registered }: LoginClientProps) {
       <div className="container mx-auto px-4 py-4 max-w-4xl flex-grow">
         <div className="rounded-2xl bg-white/50 dark:bg-white/5 border border-gray-200/50 dark:border-white/10 backdrop-blur-sm p-6 md:p-8">
           <div className="max-w-md mx-auto">
-            <h2 className="text-2xl font-bold mb-6 text-gray-900 dark:text-white font-[family-name:var(--font-space-grotesk)]">
+            <h1 className="text-2xl font-bold mb-6 text-gray-900 dark:text-white font-[family-name:var(--font-space-grotesk)]">
               Welcome back
-            </h2>
+            </h1>
 
             <form onSubmit={handleSubmit} className="space-y-4">
               <div className="space-y-1.5">

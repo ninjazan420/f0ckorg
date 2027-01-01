@@ -19,6 +19,10 @@ import {
   resolveContentAccess,
   validRatingsIn,
 } from "@/lib/content-access";
+import {
+  HIDDEN_UPLOADS_AUTHOR_FILTER,
+  isUploaderBlockedForViewer,
+} from "@/lib/post-visibility";
 
 /**
  * INTERNAL feed endpoint — GET only, same query logic as GET /api/posts
@@ -191,13 +195,12 @@ export async function GET(req: Request) {
     const query: any = {};
 
     // Global privacy enforcement for feed and all filter combinations.
+    // A private profile only hides the profile page; uploads stay public
+    // unless the user explicitly turned off "Show uploads".
     if (!isModeratorOrAdmin) {
-      const globallyHiddenUsers = await User.find({
-        $or: [
-          { "privacySettings.isProfilePrivate": true },
-          { "privacySettings.showUploads": false },
-        ],
-      }).select("_id");
+      const globallyHiddenUsers = await User.find(
+        HIDDEN_UPLOADS_AUTHOR_FILTER,
+      ).select("_id");
       const hiddenAuthorIds = globallyHiddenUsers
         .map((u) => u._id.toString())
         .filter((id) => id !== ownUserId);
@@ -254,10 +257,10 @@ export async function GET(req: Request) {
           ["admin", "moderator"].includes(session.user.role);
         // Private/hidden profiles bleiben außen vor (wie bisher): nur der
         // Owner selbst und Mods sehen ihre Uploads.
-        const isBlocked =
-          (privacy.isProfilePrivate || !privacy.showUploads) &&
-          !isOwn &&
-          !isMod;
+        const isBlocked = isUploaderBlockedForViewer(privacy, {
+          isOwn,
+          isMod,
+        });
         if (isBlocked) continue;
 
         visibleAuthorIds.push(author._id);

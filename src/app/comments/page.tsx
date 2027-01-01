@@ -1,8 +1,7 @@
 import { CommentsPage } from "./components/CommentsPage";
 import { CommentCard } from "./components/CommentCard";
 import { Footer } from "@/components/Footer";
-import { Metadata } from "next";
-import { siteConfig } from "../metadata";
+import { siteConfig, generateMetadata as buildMetadata } from "../metadata";
 import { Suspense } from "react";
 import dbConnect from "@/lib/db/mongodb";
 import Comment from "@/models/Comment";
@@ -13,10 +12,10 @@ import { toPublicPremiumBadge } from "@/lib/public-post";
 
 // Static metadata keeps this page ISR/static-cached. Filtered URLs
 // (`/comments?author=…`) get `X-Robots-Tag: noindex, follow` in proxy.ts.
-export const metadata: Metadata = {
+export const metadata = buildMetadata({
   title: "Recent Comments & Discussions",
   description:
-    "Read recent comments and discussions from the f0ck.org anonymous imageboard. Safe comments are public; sign in to join threads and reply to uploaded images, GIFs and videos.",
+    "See the latest comments on f0ck.org posts: memes, videos, GIFs and more. Join the discussion on any post - safe comments are public, replies are free.",
   keywords: [
     "imageboard comments",
     "anonymous comments",
@@ -24,17 +23,9 @@ export const metadata: Metadata = {
     "f0ck.org comments",
     "community",
   ],
-  alternates: {
-    canonical: `${siteConfig.url}/comments`,
-    types: {
-      "application/rss+xml": `${siteConfig.url}/comments/rss.xml`,
-    },
-  },
-  robots: { index: true, follow: true },
-  icons: {
-    icon: [{ url: siteConfig.icon, type: "image/x-icon" }],
-  },
-};
+  canonicalUrl: `${siteConfig.url}/comments`,
+  rssUrl: `${siteConfig.url}/comments/rss.xml`,
+});
 
 // ISR, damit die serverseitig gerenderte erste Seite nicht seit dem Deploy
 // einfriert (der Client-Fetch danach bleibt unverändert).

@@ -1,20 +1,12 @@
 import RegisterClient from "./RegisterClient";
-import { Metadata } from "next";
-import { siteConfig } from "../metadata";
+import { siteConfig, generateMetadata as buildMetadata } from "../metadata";
 
-export const metadata: Metadata = {
-  title: "Register",
+export const metadata = buildMetadata({
+  title: "Create a Free Account",
   description:
-    "Create a free f0ck.org account to comment, follow tags and unlock sketchy and unsafe content.",
-  robots: {
-    index: true,
-    follow: true,
-  },
-  alternates: { canonical: `${siteConfig.url}/register` },
-  icons: {
-    icon: [{ url: siteConfig.icon, type: "image/x-icon" }],
-  },
-};
+    "Join f0ck.org for free: comment, follow tags, save favorites and build pools. Register with username or social login - no email required.",
+  canonicalUrl: `${siteConfig.url}/register`,
+});
 
 export default async function Register({
   searchParams,

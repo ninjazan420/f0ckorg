@@ -138,12 +138,14 @@ const TagSchema = new Schema<ITag>(
 TagSchema.index({ aliases: 1 });
 TagSchema.index({ implies: 1 });
 
-// Middleware to generate ID if not provided
-(TagSchema.pre as any)("save", function (this: ITag, next: (err?: Error) => void) {
+// Middleware to generate ID if not provided.
+// Mongoose 9 no longer passes a `next` callback to save middleware here, so
+// the hook must not call `next()` (doing so broke Tag.create with
+// "next is not a function" and left post tags without Tag documents).
+TagSchema.pre("save", function (this: ITag) {
   if (!this.id) {
     this.id = this.name.toLowerCase().replace(/[^a-z0-9_:-]/g, "_");
   }
-  next();
 });
 
 // Middleware to update post counts

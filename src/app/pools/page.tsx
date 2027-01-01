@@ -1,8 +1,7 @@
 import { Suspense } from "react";
 import { PoolsPage } from "./components/PoolsPage";
 import type { PoolListItem } from "./components/PoolList";
-import { Metadata } from "next";
-import { siteConfig, getBaseUrl, generateCollectionPageJsonLd } from "../metadata";
+import { siteConfig, getBaseUrl, generateCollectionPageJsonLd, generateMetadata as buildMetadata } from "../metadata";
 import { getPoolsListJsonLd } from "@/lib/list-jsonld";
 import { JsonLdScript } from "@/components/JsonLdScript";
 import dbConnect from "@/lib/db/mongodb";
@@ -17,10 +16,10 @@ import { DEFAULT_CONTENT_RATING } from "@/lib/content-access";
 // Static metadata keeps this page ISR/static-cached. Filtered URLs
 // (`/pools?search=…`, `/pools?creator=…`) get `X-Robots-Tag: noindex, follow`
 // in proxy.ts.
-export const metadata: Metadata = {
-  title: "Curated Pools & Collections",
+export const metadata = buildMetadata({
+  title: "Public Pools & Curated Collections",
   description:
-    "Discover curated image, GIF and video collections on f0ck.org. Browse public pools by creator, topic and rating, collect your favorite posts and share themed collections.",
+    "Discover public pools of images, GIFs and videos on f0ck.org - curated by the community, grouped by topic and ready to browse. Save favorites in a pool.",
   keywords: [
     "image collections",
     "curated pools",
@@ -29,31 +28,8 @@ export const metadata: Metadata = {
     "video collections",
     "f0ck.org pools",
   ],
-  icons: {
-    icon: [{ url: siteConfig.icon, type: "image/x-icon" }],
-  },
-  alternates: {
-    canonical: `${siteConfig.url}/pools`,
-  },
-  robots: { index: true, follow: true },
-  openGraph: {
-    title: "Curated Pools & Collections | f0ck.org",
-    description:
-      "Discover curated image, GIF and video collections on f0ck.org. Browse public pools by creator, topic and rating.",
-    type: "website",
-    siteName: siteConfig.name,
-    locale: siteConfig.locale,
-    url: `${siteConfig.url}/pools`,
-    images: [
-      {
-        url: `${siteConfig.url}${siteConfig.ogImage}`,
-        width: 1200,
-        height: 630,
-        alt: "Curated Pools & Collections on f0ck.org",
-      },
-    ],
-  },
-};
+  canonicalUrl: `${siteConfig.url}/pools`,
+});
 
 // ISR: the ItemList in the JSON-LD and the server-rendered first page must not
 // freeze from deploy day.

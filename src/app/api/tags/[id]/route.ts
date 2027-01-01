@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
+import mongoose from "mongoose";
 import dbConnect from "@/lib/db/mongodb";
 import Tag from "@/models/Tag";
+import Post from "@/models/Post";
 import ModLog from "@/models/ModLog";
 import { requireStaff } from "@/lib/auth";
 import { revalidatePath } from "next/cache";
@@ -210,10 +212,25 @@ export async function DELETE(
       return NextResponse.json({ error: "Tag not found" }, { status: 404 });
     }
 
-    // Delete the tag
-    await Tag.deleteOne({ _id: tag._id });
+    // Delete the tag and pull it from every post: leaving orphan tag strings
+    // behind made every post chip link to a 404 /tag/<name> URL.
+    await mongoose.startSession().then(async (dbSession) => {
+      try {
+        await dbSession.withTransaction(async () => {
+          await Post.updateMany(
+            { tags: tag.name },
+            { $pull: { tags: tag.name } },
+            { session: dbSession },
+          );
+          await Tag.deleteOne({ _id: tag._id }, { session: dbSession });
+        });
+      } finally {
+        await dbSession.endSession();
+      }
+    });
 
     revalidatePath("/sitemap_tags.xml");
+    revalidatePath("/sitemap_uploads.xml");
 
     return NextResponse.json({
       message: "Tag deleted successfully",

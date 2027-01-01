@@ -1,13 +1,12 @@
 import { RandomLogo } from "@/components/RandomLogo";
 import { Footer } from "@/components/Footer";
 import Link from "next/link";
-import { Metadata } from "next";
-import { siteConfig } from "../metadata";
+import { siteConfig, generateMetadata as buildMetadata } from "../metadata";
 
-export const metadata: Metadata = {
+export const metadata = buildMetadata({
   title: "Terms of Service & Privacy",
   description:
-    "Terms of Service and privacy summary for f0ck.org: account data, uploads, content rights, 18+ policy, DMCA takedowns, moderation and how to delete your account.",
+    "How f0ck.org handles accounts, uploads, privacy, 18+ access, DMCA requests and account deletion. Plain-language terms and privacy summary.",
   keywords: [
     "f0ck.org terms",
     "privacy",
@@ -16,17 +15,8 @@ export const metadata: Metadata = {
     "account deletion",
     "data export",
   ],
-  alternates: {
-    canonical: `${siteConfig.url}/terms`,
-  },
-  robots: {
-    index: true,
-    follow: true,
-  },
-  icons: {
-    icon: [{ url: siteConfig.icon, type: "image/x-icon" }],
-  },
-};
+  canonicalUrl: `${siteConfig.url}/terms`,
+});
 
 export default function Terms() {
   return (

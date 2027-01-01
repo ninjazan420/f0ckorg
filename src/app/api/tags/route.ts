@@ -130,7 +130,7 @@ export async function GET(request: NextRequest) {
         const canSeeUploads =
           viewerIsModerator ||
           isOwnProfile(authorUser.username) ||
-          (!privacy.isProfilePrivate && privacy.showUploads !== false);
+          privacy.showUploads !== false;
         if (!canSeeUploads) {
           return NextResponse.json({
             tags: [],

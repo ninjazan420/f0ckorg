@@ -4,7 +4,7 @@ import { PostNavigation } from "../../posts/components/PostNavigation";
 import { RelatedPosts } from "../../posts/components/RelatedPosts";
 import { Metadata } from "next";
 import Link from "next/link";
-import { siteConfig, generatePostMetadata, cleanPostTitle } from "../../metadata";
+import { siteConfig, generatePostMetadata, cleanPostTitle, buildPostDescription } from "../../metadata";
 import { isVideoMedia, selectPostOgImage } from "@/lib/og-image";
 import dbConnect from "@/lib/db/mongodb";
 import Post from "@/models/Post";
@@ -689,11 +689,11 @@ export default async function PostPage({
     postId,
     isVideo: postData?.isVideo,
   });
-  const jsonLdDescription =
-    postData?.description?.trim() ||
-    (postTagNames.length > 0
-      ? `${jsonLdTitle} — ${postTagNames.slice(0, 8).join(", ")}`
-      : jsonLdTitle);
+  const jsonLdDescription = buildPostDescription({
+    description: postData?.description,
+    tags: postTagNames,
+    isVideo: postData?.isVideo,
+  });
 
   // Media-JSON-LD nur für indexierbare, tatsächlich vorhandene Medien:
   // unsafe/sketchy Posts bekommen KEIN ImageObject/VideoObject - und ein

@@ -116,9 +116,9 @@ export default function RegisterClient({
         <div className="rounded-2xl bg-white/50 dark:bg-white/5 border border-gray-200/50 dark:border-white/10 backdrop-blur-sm p-6 md:p-8">
           <div className="grid md:grid-cols-2 gap-8">
             <div className="space-y-4">
-              <h2 className="text-2xl font-bold mb-6 text-gray-900 dark:text-white font-[family-name:var(--font-space-grotesk)]">
+              <h1 className="text-2xl font-bold mb-6 text-gray-900 dark:text-white font-[family-name:var(--font-space-grotesk)]">
                 Create Account
-              </h2>
+              </h1>
 
               <form onSubmit={handleSubmit} className="space-y-4">
                 <div className="space-y-1.5">

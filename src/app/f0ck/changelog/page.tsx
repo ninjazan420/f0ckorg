@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { Footer } from "@/components/Footer";
-import type { Metadata } from "next";
+import { siteConfig, generateMetadata as buildMetadata } from "../../metadata";
 import ChangelogClient from "./ChangelogClient";
 
 interface VersionBlock {
@@ -22,7 +22,10 @@ function normalizeVersionToId(version: string) {
 }
 
 function parseVersions(raw: string): VersionBlock[] {
-  const lines = raw.split("\n");
+  // Tolerate CRLF checkouts (Windows): a trailing \r made the version header
+  // regex miss every line, so the changelog rendered as "temporarily
+  // unavailable" after a local build while Linux builds worked.
+  const lines = raw.split(/\r?\n/);
   const versions: VersionBlock[] = [];
   let current:
     | (Omit<VersionBlock, "content"> & { contentLines: string[] })
@@ -84,40 +87,19 @@ async function readChangelog(): Promise<string> {
   throw new Error(`CHANGELOG.md not found. Tried:\n${errors.join("\n")}`);
 }
 
-export const metadata: Metadata = {
-  title: "Changelog | Version History and Release Notes",
+export const metadata = buildMetadata({
+  title: "Changelog & Release Notes",
   description:
-    "Explore the complete f0ck.org changelog with structured version history, release notes, security hardening updates, and feature rollouts from version 5.0.0-beta onward.",
-  alternates: {
-    canonical: "https://f0ck.org/f0ck/changelog",
-  },
-  robots: {
-    index: true,
-    follow: true,
-  },
-  openGraph: {
-    title: "Changelog",
-    description:
-      "Structured release notes, version history, security updates, and feature changes for f0ck.org.",
-    type: "website",
-    url: "https://f0ck.org/f0ck/changelog",
-    images: [
-      {
-        url: "https://f0ck.org/default-og.png",
-        width: 1200,
-        height: 630,
-        alt: "f0ck.org Changelog",
-      },
-    ],
-  },
-  twitter: {
-    card: "summary_large_image",
-    title: "Changelog",
-    description:
-      "Track every release and hardening update for f0ck.org in one structured changelog.",
-    images: ["https://f0ck.org/default-og.png"],
-  },
-};
+    "See what changed on f0ck.org: new features, fixes, performance and security updates across every release. Follow the project's version history.",
+  keywords: [
+    "f0ck.org changelog",
+    "release notes",
+    "version history",
+    "updates",
+    "imageboard releases",
+  ],
+  canonicalUrl: `${siteConfig.url}/f0ck/changelog`,
+});
 
 export default async function ChangelogPage() {
   let versions: VersionBlock[] = [];

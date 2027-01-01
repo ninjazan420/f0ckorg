@@ -24,6 +24,10 @@ import {
   restrictedContentResponse,
   validRatingsIn,
 } from "@/lib/content-access";
+import {
+  HIDDEN_UPLOADS_AUTHOR_FILTER,
+  isUploaderBlockedForViewer,
+} from "@/lib/post-visibility";
 
 const DEFAULT_PRIVACY_SETTINGS = {
   isProfilePrivate: false,
@@ -308,13 +312,12 @@ export async function GET(req: Request) {
     const query: any = {};
 
     // Global privacy enforcement for feed and all filter combinations.
+    // A private profile only hides the profile page; uploads stay public
+    // unless the user explicitly turned off "Show uploads".
     if (!isModeratorOrAdmin) {
-      const globallyHiddenUsers = await User.find({
-        $or: [
-          { "privacySettings.isProfilePrivate": true },
-          { "privacySettings.showUploads": false },
-        ],
-      }).select("_id");
+      const globallyHiddenUsers = await User.find(
+        HIDDEN_UPLOADS_AUTHOR_FILTER,
+      ).select("_id");
       const hiddenAuthorIds = globallyHiddenUsers
         .map((u) => u._id.toString())
         .filter((id) => id !== ownUserId);
@@ -366,9 +369,12 @@ export async function GET(req: Request) {
         const isMod =
           !!session?.user?.role &&
           ["admin", "moderator"].includes(session.user.role);
-        if (privacy.isProfilePrivate && !isOwn && !isMod)
-          blockedAuthorIds.add(fullAuthor._id.toString());
-        if (!privacy.showUploads && !isOwn && !isMod)
+        if (
+          isUploaderBlockedForViewer(privacy, {
+            isOwn,
+            isMod,
+          })
+        )
           blockedAuthorIds.add(fullAuthor._id.toString());
       }
       query.author = {

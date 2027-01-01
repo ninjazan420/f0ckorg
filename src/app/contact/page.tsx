@@ -1,13 +1,13 @@
 import type { Metadata } from "next";
-import { siteConfig } from "../metadata";
+import { siteConfig, generateMetadata as buildMetadata } from "../metadata";
 import { RandomLogo } from "@/components/RandomLogo";
 import { Footer } from "@/components/Footer";
 import ContactTicketClient from "./ContactTicketClient";
 
-export const metadata: Metadata = {
-  title: "Contact, Support & DMCA Tickets",
+export const metadata: Metadata = buildMetadata({
+  title: "Contact, Support & DMCA",
   description:
-    "Contact the f0ck.org moderation team: support questions, bug reports, abuse reports, DMCA takedown requests and moderation appeals. No public email address - every request gets a ticket number and a private reply link.",
+    "Report a bug, abuse or DMCA request to the f0ck.org team. Every message becomes a private ticket with a status page - no public email needed.",
   keywords: [
     "contact",
     "support",
@@ -18,32 +18,8 @@ export const metadata: Metadata = {
     "appeal",
     "f0ck.org",
   ],
-  alternates: { canonical: `${siteConfig.url}/contact` },
-  robots: { index: true, follow: true },
-  openGraph: {
-    title: "Contact",
-    description:
-      "Reach the f0ck.org team through the encrypted contact ticket system.",
-    type: "website",
-    url: `${siteConfig.url}/contact`,
-    images: [
-      {
-        url: `${siteConfig.url}${siteConfig.ogImage}`,
-        width: 1200,
-        height: 630,
-        alt: "Contact f0ck.org support",
-      },
-    ],
-  },
-  twitter: {
-    card: "summary_large_image",
-    title: "Contact",
-    description:
-      "Reach the f0ck.org team through the encrypted contact ticket system.",
-    images: [`${siteConfig.url}${siteConfig.ogImage}`],
-  },
-  icons: { icon: [{ url: siteConfig.icon, type: "image/x-icon" }] },
-};
+  canonicalUrl: `${siteConfig.url}/contact`,
+});
 
 export default function ContactPage() {
   return (

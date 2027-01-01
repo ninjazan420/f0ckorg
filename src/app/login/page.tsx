@@ -1,20 +1,12 @@
 import LoginClient from "./LoginClient";
-import { Metadata } from "next";
-import { siteConfig } from "../metadata";
+import { siteConfig, generateMetadata as buildMetadata } from "../metadata";
 
-export const metadata: Metadata = {
+export const metadata = buildMetadata({
   title: "Login",
   description:
-    "Login to your f0ck.org account with password, Discord or GitHub.",
-  robots: {
-    index: true,
-    follow: true,
-  },
-  alternates: { canonical: `${siteConfig.url}/login` },
-  icons: {
-    icon: [{ url: siteConfig.icon, type: "image/x-icon" }],
-  },
-};
+    "Log in to f0ck.org with username and password, Discord or GitHub to comment, follow tags and manage your uploads.",
+  canonicalUrl: `${siteConfig.url}/login`,
+});
 
 export default async function Login({
   searchParams,

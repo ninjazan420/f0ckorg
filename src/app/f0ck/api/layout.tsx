@@ -1,33 +1,19 @@
-import type { Metadata } from "next";
+import { siteConfig, generateMetadata as buildMetadata } from "../../metadata";
 
-export const metadata: Metadata = {
-  title: "API Documentation",
+export const metadata = buildMetadata({
+  title: "Public API Documentation & Endpoints",
   description:
-    "Public f0ck.org REST API documentation: authentication via X-API-Key, posts, tags, pools, comments, uploads, moderation activity, rate limits and live examples.",
-  alternates: { canonical: "https://f0ck.org/f0ck/api" },
-  openGraph: {
-    title: "f0ck.org API Documentation",
-    description:
-      "Build on f0ck.org: public REST endpoints, API key auth, rate limits, code examples and an interactive tester.",
-    url: "https://f0ck.org/f0ck/api",
-    type: "article",
-    images: [
-      {
-        url: "https://f0ck.org/default-og.png",
-        width: 1200,
-        height: 630,
-        alt: "f0ck.org API Documentation",
-      },
-    ],
-  },
-  twitter: {
-    card: "summary_large_image",
-    title: "f0ck.org API Documentation",
-    description:
-      "Build on f0ck.org: public REST endpoints, API key auth, rate limits, code examples and an interactive tester.",
-    images: ["https://f0ck.org/default-og.png"],
-  },
-};
+    "Build bots and tools on f0ck.org with the public REST API: safe posts, tags, pools and uploads, API-key auth, rate limits and code examples.",
+  keywords: [
+    "f0ck.org API",
+    "imageboard API",
+    "REST API",
+    "API documentation",
+    "X-API-Key",
+    "public API",
+  ],
+  canonicalUrl: `${siteConfig.url}/f0ck/api`,
+});
 
 export default function ApiLayout({ children }: { children: React.ReactNode }) {
   return children;

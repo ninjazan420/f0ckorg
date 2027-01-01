@@ -1,11 +1,10 @@
 import PremiumClient from "./PremiumClient";
-import { Metadata } from "next";
-import { siteConfig } from "../metadata";
+import { siteConfig, generateMetadata as buildMetadata } from "../metadata";
 
-export const metadata: Metadata = {
+export const metadata = buildMetadata({
   title: "Premium Membership & Features",
   description:
-    "Compare f0ck.org Premium plans: larger uploads, automatic tags, profile banners, unlimited pools, tag categories, private messages, API keys, ad-free browsing and original video quality.",
+    "Support f0ck.org and unlock extras: larger uploads, auto-tagging, profile banners, pools, API keys and original video quality. See plans and perks.",
   keywords: [
     "f0ck.org premium",
     "premium membership",
@@ -14,17 +13,8 @@ export const metadata: Metadata = {
     "api key",
     "profile banner",
   ],
-  alternates: {
-    canonical: `${siteConfig.url}/premium`,
-  },
-  robots: {
-    index: true,
-    follow: true,
-  },
-  icons: {
-    icon: [{ url: siteConfig.icon, type: "image/x-icon" }],
-  },
-};
+  canonicalUrl: `${siteConfig.url}/premium`,
+});
 
 export default function Premium() {
   return <PremiumClient />;

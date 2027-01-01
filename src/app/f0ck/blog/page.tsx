@@ -11,9 +11,9 @@ import BlogListClient from "./BlogListClient";
 import BlogSubscribe from "./components/BlogSubscribe";
 
 export const metadata = generateBaseMetadata({
-  title: "Blog",
+  title: "Blog: Updates, Guides & Announcements",
   description:
-    "Project announcements, changelog highlights, and community updates from f0ck.org.",
+    "News, release notes and guides from the f0ck.org project: new features, how the platform works and what's coming next.",
   canonicalUrl: "https://f0ck.org/f0ck/blog",
   rssUrl: "https://f0ck.org/api/blog/rss",
 });
@@ -22,7 +22,7 @@ export const metadata = generateBaseMetadata({
 export const revalidate = 3600;
 
 const LIST_DESCRIPTION =
-  "Project announcements, changelog highlights, and community updates from f0ck.org.";
+  "News, release notes and guides from the f0ck.org project: new features, how the platform works and what's coming next.";
 
 export default async function BlogListingPage() {
   const data = await getBlogListJsonLd();

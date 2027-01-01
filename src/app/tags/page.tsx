@@ -1,6 +1,5 @@
 import { TagsPage } from "./components/TagsPage";
-import { Metadata } from "next";
-import { siteConfig, getBaseUrl, generateCollectionPageJsonLd } from "../metadata";
+import { siteConfig, getBaseUrl, generateCollectionPageJsonLd, generateMetadata as buildMetadata } from "../metadata";
 import { getTagsListJsonLd } from "@/lib/list-jsonld";
 import { JsonLdScript } from "@/components/JsonLdScript";
 import dbConnect from "@/lib/db/mongodb";
@@ -24,10 +23,10 @@ import {
 // Static metadata keeps this page ISR/static-cached. Filtered URLs
 // (`/tags?search=…`, `/tags?sort=…`) get `X-Robots-Tag: noindex, follow`
 // in proxy.ts.
-export const metadata: Metadata = {
+export const metadata = buildMetadata({
   title: "Browse Tags & Topics",
   description:
-    "Explore thousands of tags on the f0ck.org anonymous imageboard: characters, artists, memes, categories and niche topics with real post counts, followers and tag wiki descriptions.",
+    "Explore thousands of tagged posts on f0ck.org: memes, cats, videos, GIFs and niche communities. Find a tag and jump straight into the feed.",
   keywords: [
     "imageboard tags",
     "browse tags",
@@ -37,14 +36,8 @@ export const metadata: Metadata = {
     "f0ck.org tags",
     "anonymous imageboard",
   ],
-  alternates: {
-    canonical: `${siteConfig.url}/tags`,
-  },
-  robots: { index: true, follow: true },
-  icons: {
-    icon: [{ url: siteConfig.icon, type: "image/x-icon" }],
-  },
-};
+  canonicalUrl: `${siteConfig.url}/tags`,
+});
 
 // ISR: die ItemList im JSON-LD soll nicht seit dem Deploy einfrieren.
 export const revalidate = 3600;

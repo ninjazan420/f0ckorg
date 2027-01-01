@@ -2,6 +2,7 @@ import dbConnect from "@/lib/db/mongodb";
 import Post from "@/models/Post";
 import User from "@/models/User";
 import { getCanonicalPostId } from "@/lib/post-id";
+import { HIDDEN_UPLOADS_AUTHOR_FILTER } from "@/lib/post-visibility";
 import {
   ratingsQueryFilter,
   readableRatings,
@@ -22,7 +23,7 @@ const MAX_ITEMS = 50;
  * - only ratings the caller may read (safe + sketchy anonymous, + unsafe with
  *   a session/API key),
  * - no ad posts,
- * - no uploads of private profiles or profiles that hide their uploads.
+ * - no uploads of profiles that explicitly hide their uploads (`showUploads: false`).
  * Newest first, capped at MAX_ITEMS.
  */
 export async function GET(request: Request) {
@@ -32,12 +33,7 @@ export async function GET(request: Request) {
     const access = await resolveContentAccess(request);
     const readable = ratingsQueryFilter(readableRatings(access));
 
-    const hiddenAuthors = await User.find({
-      $or: [
-        { "privacySettings.isProfilePrivate": true },
-        { "privacySettings.showUploads": false },
-      ],
-    })
+    const hiddenAuthors = await User.find(HIDDEN_UPLOADS_AUTHOR_FILTER)
       .select("_id")
       .lean()
       .exec();

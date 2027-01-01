@@ -133,20 +133,26 @@ describe("video sitemap support", () => {
       duration: 10,
     });
     expect(videoEntry?.videos?.[0].description).toContain("comic, bus, horn");
-    expect(longTitleEntry?.videos?.[0].title).toBe("meme, funny");
+    expect(longTitleEntry?.videos?.[0].title).toBe("Video #1897");
     expect(longTitleEntry?.videos?.[0].duration).toBeUndefined();
     expect(imageEntry?.videos).toBeUndefined();
     expect(imageEntry?.images?.[0].loc).toBe("https://f0ck.org/uploads/original/1.webp");
   });
 
-  it("only submits tags with at least 3 safe posts", async () => {
+  it("submits every tag with at least one safe post", async () => {
     state.tagAgg = [
       { _id: "spongebob", posts: 7 },
-      { _id: "thin_tag", posts: 2 },
+      { _id: "one_post", posts: 1 },
+      { _id: "thin_zero", posts: 0 },
     ];
     state.tagRows = [
       {
         name: "spongebob",
+        createdAt: new Date("2026-01-01T00:00:00Z"),
+        updatedAt: new Date("2026-01-02T00:00:00Z"),
+      },
+      {
+        name: "one_post",
         createdAt: new Date("2026-01-01T00:00:00Z"),
         updatedAt: new Date("2026-01-02T00:00:00Z"),
       },
@@ -155,10 +161,11 @@ describe("video sitemap support", () => {
     const entries = await getTagsSitemapEntries();
     expect(entries.map((e) => e.loc)).toEqual([
       "https://f0ck.org/tag/spongebob",
+      "https://f0ck.org/tag/one_post",
     ]);
     const findCall = vi.mocked(Tag.find).mock.calls.at(-1)?.[0] as any;
-    expect(findCall.name.$in).toEqual(["spongebob"]);
-    expect(findCall.name.$in).not.toContain("thin_tag");
+    expect(findCall.name.$in).toEqual(["spongebob", "one_post"]);
+    expect(findCall.name.$in).not.toContain("thin_zero");
   });
 });
 
@@ -172,8 +179,8 @@ describe("SEO query/tag helpers", () => {
 
   it("uses the shared minimum tag count", () => {
     expect(isTagIndexable(0)).toBe(false);
-    expect(isTagIndexable(2)).toBe(false);
-    expect(isTagIndexable(3)).toBe(true);
+    expect(isTagIndexable(1)).toBe(true);
+    expect(isTagIndexable(2)).toBe(true);
     expect(isTagIndexable(3)).toBe(true);
   });
 

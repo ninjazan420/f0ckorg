@@ -18,7 +18,7 @@ import { toPublicHeader } from "@/lib/public-post";
 export const metadata: Metadata = baseMetadata({
   title: "Community Members & Uploaders",
   description:
-    "Browse f0ck.org community members, uploaders and their public profiles. Discover active creators, uploads, comments and tags on the anonymous imageboard.",
+    "Discover f0ck.org uploaders, commenters and collectors. Browse public profiles, see their uploads and follow the people behind the posts.",
   keywords: [
     "imageboard community",
     "community members",

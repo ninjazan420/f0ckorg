@@ -1,13 +1,12 @@
 import { RandomLogo } from "@/components/RandomLogo";
 import { Footer } from "@/components/Footer";
 import Link from "next/link";
-import { Metadata } from "next";
-import { siteConfig } from "../metadata";
+import { siteConfig, generateMetadata as buildMetadata } from "../metadata";
 
-export const metadata: Metadata = {
+export const metadata = buildMetadata({
   title: "Community Rules & Content Ratings",
   description:
-    "Community rules and content rating system for f0ck.org: safe, sketchy and unsafe ratings, upload tagging, privacy, reporting, appeals and moderation transparency.",
+    "What is allowed on f0ck.org: community rules, safe/sketchy/unsafe ratings, 18+ policy, reporting, appeals and moderation. Read before posting.",
   keywords: [
     "imageboard rules",
     "community guidelines",
@@ -15,15 +14,8 @@ export const metadata: Metadata = {
     "safe sketchy unsafe",
     "f0ck.org rules",
   ],
-  alternates: {
-    canonical: `${siteConfig.url}/rules`,
-  },
-  robots: {
-    index: true,
-    follow: true,
-  },
-  icons: { icon: [{ url: siteConfig.icon, type: "image/x-icon" }] },
-};
+  canonicalUrl: `${siteConfig.url}/rules`,
+});
 
 const rules = [
   { num: 1, title: "No illegal content", desc: "CSAM, non-consensual material, real violence, or animal abuse will be reported to authorities.", color: "red" },

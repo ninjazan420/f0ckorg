@@ -85,12 +85,18 @@ export function TagList({ tags }: TagListProps) {
               className="group flex flex-col rounded-2xl border border-zinc-200 bg-white/50 p-4 shadow-sm backdrop-blur-sm transition-shadow hover:shadow-md dark:border-zinc-800 dark:bg-zinc-900/50"
             >
               <div className="flex items-start justify-between gap-2">
-                <Link
-                  href={`/tag/${encodeURIComponent(tag.name)}`}
-                  className="min-w-0 flex-1 truncate text-base font-semibold text-zinc-900 hover:text-purple-700 dark:text-zinc-50 dark:hover:text-purple-300"
-                >
-                  #{tag.name}
-                </Link>
+                {tag.postsCount > 0 ? (
+                  <Link
+                    href={`/tag/${encodeURIComponent(tag.name)}`}
+                    className="min-w-0 flex-1 truncate text-base font-semibold text-zinc-900 hover:text-purple-700 dark:text-zinc-50 dark:hover:text-purple-300"
+                  >
+                    #{tag.name}
+                  </Link>
+                ) : (
+                  <span className="min-w-0 flex-1 truncate text-base font-semibold text-zinc-500 dark:text-zinc-400">
+                    #{tag.name}
+                  </span>
+                )}
                 {badgeClass && typeLabel ? (
                   <span
                     className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${badgeClass}`}

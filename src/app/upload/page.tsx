@@ -783,6 +783,7 @@ export default function UploadPage() {
       </div>
 
       <div className="container mx-auto px-4 py-4 max-w-4xl flex-grow">
+        <h1 className="sr-only">Upload Images, GIFs &amp; Videos Anonymously</h1>
         <div className="p-6 rounded-xl bg-gray-50/80 dark:bg-gray-900/50 backdrop-blur-sm border border-gray-100 dark:border-gray-800">
           <div className="space-y-6">
             {error && (

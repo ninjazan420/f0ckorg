@@ -16,6 +16,7 @@ import dbConnect from "@/lib/db/mongodb";
 import Post from "@/models/Post";
 import User from "@/models/User";
 import { getCanonicalPostId } from "@/lib/post-id";
+import { HIDDEN_UPLOADS_AUTHOR_FILTER } from "@/lib/post-visibility";
 import {
   normalizeContentRating,
   readableRatings,
@@ -109,10 +110,11 @@ export async function generateMetadata({
   const sp = (await searchParams) ?? {};
   const filtered = hasActiveFilter(sp);
 
+  const canonical = getPostsCanonical(sp);
   return {
     title: "Browse Images, GIFs & Videos",
     description:
-      "Browse the f0ck.org anonymous imageboard: filter safe images, GIFs and videos by tag, uploader, date, rating or search. No account required for safe content.",
+      "Browse thousands of free images, GIFs and videos on f0ck.org - filter by tag, uploader, rating or search. No account needed for safe content.",
     keywords: [
       "anonymous imageboard",
       "browse images",
@@ -123,7 +125,7 @@ export async function generateMetadata({
       "f0ck.org posts",
     ],
     alternates: {
-      canonical: getPostsCanonical(sp),
+      canonical,
       types: {
         "application/rss+xml": `${siteConfig.url}/posts/rss.xml`,
       },
@@ -133,6 +135,30 @@ export async function generateMetadata({
       : { index: true, follow: true },
     icons: {
       icon: [{ url: siteConfig.icon, type: "image/x-icon" }],
+    },
+    openGraph: {
+      title: "Browse Images, GIFs & Videos | f0ck.org",
+      description:
+        "Browse thousands of free images, GIFs and videos on f0ck.org - filter by tag, uploader, rating or search. No account needed for safe content.",
+      type: "website",
+      siteName: siteConfig.name,
+      locale: siteConfig.locale,
+      url: canonical,
+      images: [
+        {
+          url: `${siteConfig.url}${siteConfig.ogImage}`,
+          width: 1200,
+          height: 630,
+          alt: "Browse images, GIFs and videos on f0ck.org",
+        },
+      ],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: "Browse Images, GIFs & Videos | f0ck.org",
+      description:
+        "Browse thousands of free images, GIFs and videos on f0ck.org - filter by tag, uploader, rating or search.",
+      images: [`${siteConfig.url}${siteConfig.ogImage}`],
     },
   };
 }
@@ -172,12 +198,9 @@ async function getInitialPosts(page: number): Promise<InitialPostsResult> {
     const authenticated = access.authenticated;
     const readable = ratingsQueryFilter(readableRatings(access));
 
-    const hiddenAuthors = await User.find({
-      $or: [
-        { "privacySettings.isProfilePrivate": true },
-        { "privacySettings.showUploads": false },
-      ],
-    })
+    // Explicit "Show uploads" off hides authors globally. A private profile
+    // alone only hides the profile page - its public posts stay in the feed.
+    const hiddenAuthors = await User.find(HIDDEN_UPLOADS_AUTHOR_FILTER)
       .select("_id")
       .lean()
       .exec();
@@ -372,6 +395,7 @@ export default async function Posts({
 
   return (
     <>
+      <h1 className="sr-only">Browse Images, GIFs &amp; Videos</h1>
       <JsonLdScript id="json-ld-posts" data={jsonLd} />
 
       <Suspense

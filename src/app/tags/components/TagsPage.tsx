@@ -337,34 +337,46 @@ export function TagsPage({ overview, leaderboard, recent }: TagsPageProps) {
                   const badgeClass = tagTypeBadgeClass(tag.type);
                   const label = tagTypeLabel(tag.type);
                   const added = formatAddedDate(tag.createdAt);
+                  const hasPosts = tag.postsCount > 0;
+                  const content = (
+                    <>
+                      <span className="font-medium text-zinc-900 group-hover:text-purple-700 dark:text-zinc-100 dark:group-hover:text-purple-300">
+                        #{tag.name}
+                      </span>
+                      {badgeClass && label ? (
+                        <span
+                          className={`rounded-full border px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${badgeClass}`}
+                        >
+                          {label}
+                        </span>
+                      ) : null}
+                      <span className="text-[11px] tabular-nums text-zinc-500 dark:text-zinc-400">
+                        {hasPosts
+                          ? `${formatCount(tag.postsCount)} ${tag.postsCount === 1 ? "post" : "posts"}`
+                          : "no posts yet"}
+                      </span>
+                      {added ? (
+                        <span className="text-[11px] text-zinc-400 dark:text-zinc-500">
+                          {added}
+                        </span>
+                      ) : null}
+                    </>
+                  );
 
                   return (
                     <li key={tag.name}>
-                      <Link
-                        href={tagHref(tag.name)}
-                        className="group inline-flex items-center gap-2 rounded-xl border border-zinc-200 bg-white/50 px-3 py-2 text-sm shadow-sm backdrop-blur-sm transition-colors hover:border-purple-300 hover:bg-white/80 dark:border-zinc-800 dark:bg-zinc-900/50 dark:hover:border-purple-500/40"
-                      >
-                        <span className="font-medium text-zinc-900 group-hover:text-purple-700 dark:text-zinc-100 dark:group-hover:text-purple-300">
-                          #{tag.name}
+                      {hasPosts ? (
+                        <Link
+                          href={tagHref(tag.name)}
+                          className="group inline-flex items-center gap-2 rounded-xl border border-zinc-200 bg-white/50 px-3 py-2 text-sm shadow-sm backdrop-blur-sm transition-colors hover:border-purple-300 hover:bg-white/80 dark:border-zinc-800 dark:bg-zinc-900/50 dark:hover:border-purple-500/40"
+                        >
+                          {content}
+                        </Link>
+                      ) : (
+                        <span className="group inline-flex items-center gap-2 rounded-xl border border-dashed border-zinc-200 bg-white/30 px-3 py-2 text-sm dark:border-zinc-800 dark:bg-zinc-900/30">
+                          {content}
                         </span>
-                        {badgeClass && label ? (
-                          <span
-                            className={`rounded-full border px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${badgeClass}`}
-                          >
-                            {label}
-                          </span>
-                        ) : null}
-                        <span className="text-[11px] tabular-nums text-zinc-500 dark:text-zinc-400">
-                          {tag.postsCount > 0
-                            ? `${formatCount(tag.postsCount)} ${tag.postsCount === 1 ? "post" : "posts"}`
-                            : "no posts yet"}
-                        </span>
-                        {added ? (
-                          <span className="text-[11px] text-zinc-400 dark:text-zinc-500">
-                            {added}
-                          </span>
-                        ) : null}
-                      </Link>
+                      )}
                     </li>
                   );
                 })}

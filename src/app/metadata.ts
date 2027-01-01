@@ -1,8 +1,8 @@
 import { Metadata } from "next";
 import { resolveVideoMimeType } from "@/lib/og-image";
-import { cleanPostTitle } from "@/lib/post-title";
+import { buildPostDescription, cleanPostTitle } from "@/lib/post-title";
 
-export { cleanPostTitle };
+export { cleanPostTitle, buildPostDescription };
 
 export const siteConfig = {
   name: "f0ck.org",
@@ -111,41 +111,24 @@ export function generatePostMetadata(post: {
   imageWidth?: number;
   imageHeight?: number;
 }): Metadata {
-  // Never use a raw filename or URL-derived string as the title — fall back
-  // to the tags and the uploader, which is what Google/Bing and social
-  // previews actually want. Titles like "ssstwitter.com 1792325307138" or
-  // "IMG_1234.jpg" are import artifacts, not descriptions of the content.
-  const rawTitle = (post.title || "").trim();
-  const looksLikeFilename =
-    /\.\w{2,5}$/.test(rawTitle) || /_/.test(rawTitle);
-  const looksLikeUrl = /\b[a-z0-9-]+\.[a-z]{2,}\b/i.test(rawTitle);
-  const looksLikeId = /^\S+\s+\d{6,}$/.test(rawTitle);
-  const hasDigits = /\d/.test(rawTitle);
-  const isCamelCase = /^[A-Z][a-z]+[A-Z]/.test(rawTitle);
-  const tooLong = rawTitle.length > 60;
-  const isBadTitle =
-    !rawTitle ||
-    looksLikeFilename ||
-    looksLikeUrl ||
-    looksLikeId ||
-    hasDigits ||
-    isCamelCase ||
-    tooLong;
-  const tagLabel = post.tags?.slice(0, 3).join(", ");
-  const authorLabel = post.authorName ? `by ${post.authorName}` : undefined;
-  const cleanTitle =
-    isBadTitle
-      ? [tagLabel, authorLabel].filter(Boolean).join(" ") ||
-        (post.isVideo ? `Video #${post.postId}` : `Image #${post.postId}`)
-      : rawTitle;
+  // Never use a raw filename/URL/hash as the title, and never compose the
+  // heading from tags + uploader (they already live in the post sidebar).
+  // Real titles are kept, filenames are cleaned, import artifacts become
+  // "Video #id" / "Image #id" - see src/lib/post-title.ts.
+  const cleanTitle = cleanPostTitle({
+    title: post.title,
+    tags: post.tags,
+    authorName: post.authorName,
+    postId: post.postId,
+    isVideo: post.isVideo,
+  });
   const title = `${cleanTitle} | ${siteConfig.name}`;
-  // Beschreibung: echter Text zuerst; sonst Tags; sonst generischer Fallback.
-  const tagSummary = post.tags && post.tags.length > 0
-    ? post.tags.slice(0, 8).join(", ")
-    : undefined;
-  const description =
-    (post.description && post.description.trim()) ||
-    (tagSummary ? `${cleanTitle} — ${tagSummary}` : `View ${cleanTitle} on ${siteConfig.name}`);
+  // Beschreibung: echter Text zuerst; sonst eine einladende Tag-Zeile mit CTA.
+  const description = buildPostDescription({
+    description: post.description,
+    tags: post.tags,
+    isVideo: post.isVideo,
+  });
   // Only safe posts are indexable / get their own media in OG previews.
   // Sketchy and unsafe posts stay noindex with the neutral site card.
   const isSafe =

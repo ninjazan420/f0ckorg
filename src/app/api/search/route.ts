@@ -20,6 +20,7 @@ import {
   type SearchPostSource,
 } from "@/lib/search";
 import { isSemanticSearchEnabled, searchPostIds } from "@/lib/embeddings";
+import { HIDDEN_UPLOADS_AUTHOR_FILTER } from "@/lib/post-visibility";
 
 /**
  * GET /api/search — the one search endpoint for the site.
@@ -102,12 +103,7 @@ async function hiddenAuthorIdsFor(
 ): Promise<string[]> {
   if (isModeratorOrAdmin) return [];
 
-  const hidden = await User.find({
-    $or: [
-      { "privacySettings.isProfilePrivate": true },
-      { "privacySettings.showUploads": false },
-    ],
-  })
+  const hidden = await User.find(HIDDEN_UPLOADS_AUTHOR_FILTER)
     .select("_id")
     .lean();
 

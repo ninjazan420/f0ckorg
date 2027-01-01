@@ -878,7 +878,8 @@ export function PostDetails({
       />
 
       {/* Visible post heading: gives search engines and screen readers the
-          actual page topic instead of a media-only body with no <h1>. */}
+          actual page topic instead of a media-only body with no <h1>. The
+          title cleaner never composes tags/uploader into the heading. */}
       <header className="border-b border-gray-200 pb-3 dark:border-gray-800">
         <h1 className="break-words font-[family-name:var(--font-space-grotesk)] text-2xl font-bold tracking-tight text-gray-900 dark:text-gray-50">
           {displayTitle}
@@ -982,7 +983,7 @@ export function PostDetails({
                           setMediaRevealKey(mediaRevealId);
                         }}
                         className="rounded-lg bg-white px-4 py-2 text-sm font-semibold text-black transition-colors hover:bg-zinc-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
-                        aria-label={`Show ${post.title || "this post"} despite the content rating filter`}
+                        aria-label={`Show ${displayTitle} despite the content rating filter`}
                       >
                         Show post
                       </button>
@@ -1051,7 +1052,7 @@ export function PostDetails({
                     }
                     width={mediaWidth}
                     height={mediaHeight}
-                    alt={post.title || "Post image"}
+                    alt={displayTitle}
                     eager
                     imgClassName="object-contain w-auto h-auto max-h-[900px]"
                     className="max-w-full"
@@ -1063,7 +1064,7 @@ export function PostDetails({
                     height={mediaHeight}
                     quality={95}
                     priority
-                    alt={post.title || "Post image"}
+                    alt={displayTitle}
                     className="object-contain w-auto h-auto max-h-[900px]"
                     style={{ maxWidth: "100%", maxHeight: "900px" }}
                   />

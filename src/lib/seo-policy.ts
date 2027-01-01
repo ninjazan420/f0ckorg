@@ -1,13 +1,14 @@
 /**
  * Shared SEO policy helpers.
  *
- * Tag archives with only one or two safe posts are thin pages: Google crawls
- * thousands of them and leaves them "Crawled - currently not indexed", which
- * wastes crawl budget and dilutes the quality signal for the real pages.
- * Only tags with at least three safe posts are indexable and submitted in the
- * tags sitemap; all smaller tags stay reachable for visitors (noindex, follow).
+ * Every tag that carries at least one SAFE post gets its own indexable archive:
+ * tags are a real discovery surface on f0ck.org (people search for a niche tag
+ * and land on its page), so single-post tags like `ogerporn` must not be
+ * hidden from search. Tags whose posts are all sketchy/unsafe stay
+ * `noindex, follow`: search indexes safe content only, those pages remain
+ * browsable for signed-in visitors.
  */
-export const MIN_INDEXABLE_TAG_SAFE_POSTS = 3;
+export const MIN_INDEXABLE_TAG_SAFE_POSTS = 1;
 
 export function isTagIndexable(safePostCount: number): boolean {
   return (

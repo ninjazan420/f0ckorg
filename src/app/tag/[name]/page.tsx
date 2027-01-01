@@ -376,10 +376,10 @@ export async function generateMetadata({
 
   // Meta descriptions are one line: the curated text is collapsed and capped,
   // the counts are appended so the snippet always states what the page holds.
-  const summary = toTagMetaDescription(tagData.description, 140);
+  const summary = toTagMetaDescription(tagData.description, 120);
   const description = summary
-    ? `${summary} | ${count} ${postWord} tagged with ${tagData.name}`
-    : `Browse ${count} ${postWord} tagged with ${tagData.name} on ${siteConfig.name}`;
+    ? `${summary} | ${count} ${postWord} tagged ${tagData.name} on ${siteConfig.name}`
+    : `Browse ${count} ${postWord} tagged ${tagData.name} on ${siteConfig.name} - free anonymous imageboard for images, GIFs and videos.`;
 
   // A sample post image when the tag has one, otherwise the generated tag card
   // (`/api/tag-image/[name]`, 1200×630) so every tag shares a real preview.
@@ -398,9 +398,9 @@ export async function generateMetadata({
         "application/rss+xml": `${canonicalUrl}/rss.xml`,
       },
     },
-    // Only tags with enough SAFE posts are indexable. Sketchy posts are
-    // blurred for anonymous visitors and excluded from Google; tags with
-    // fewer than three safe posts are thin archives and stay noindex,follow
+    // Only tags with at least one SAFE post are indexable. Sketchy/unsafe-only
+    // tags stay noindex,follow (safe content only in search) while small safe
+    // tags like `ogerporn` are legitimate discovery pages and stay indexable
     // (same threshold as the tags sitemap below).
     robots: isTagIndexable(tagData.safeCount)
       ? { index: true, follow: true }

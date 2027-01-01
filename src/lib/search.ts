@@ -342,7 +342,8 @@ export function allowedSearchRatings(
  * Builds the Mongo filter for one search request.
  *
  * Always excludes ads (search results are content, not inventory) and hidden
- * authors (same rule as the listing: private profile / `showUploads: false`).
+ * authors (same rule as the listing: explicit `showUploads: false` only; a
+ * private profile alone does not hide public posts).
  */
 export function buildSearchQuery(
   params: NormalizedSearchParams,

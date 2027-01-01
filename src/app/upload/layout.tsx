@@ -4,7 +4,7 @@ import { siteConfig } from "../metadata";
 export const metadata: Metadata = {
   title: "Upload Images, GIFs & Videos Anonymously",
   description:
-    "Upload safe images, GIFs and videos to f0ck.org without an account. Add tags, choose a content rating, import from a URL with Premium and share your media with the anonymous imageboard community.",
+    "Upload safe images, GIFs and videos to f0ck.org - no account required. Add tags, choose a rating and share on the anonymous imageboard. Up to 100 MB.",
   keywords: [
     "anonymous upload",
     "image upload",
