@@ -54,7 +54,7 @@ function cleanFilenameStem(stem: string): string {
     value = value.replace(/([a-zäöüß])([A-Z])/g, "$1 $2");
   }
 
-  value = value.replace(/[_\-]+/g, " ").replace(/\s+/g, " ").trim();
+  value = value.replace(/[_-]+/g, " ").replace(/\s+/g, " ").trim();
   return value;
 }
 
