@@ -10,40 +10,31 @@ import User from "@/models/User";
 import { getCanonicalPostId } from "@/lib/post-id";
 import { RESTRICTED_RATINGS } from "@/lib/content-access";
 import { toPublicPremiumBadge } from "@/lib/public-post";
-import { hasSeoQueryParams, type SeoQueryParams } from "@/lib/seo-policy";
 
-export async function generateMetadata({
-  searchParams,
-}: {
-  searchParams?: Promise<SeoQueryParams>;
-} = {}): Promise<Metadata> {
-  const sp = (await searchParams) ?? {};
-  const filtered = hasSeoQueryParams(sp);
-  return {
-    title: "Recent Comments & Discussions",
-    description:
-      "Read recent comments and discussions from the f0ck.org anonymous imageboard. Safe comments are public; sign in to join threads and reply to uploaded images, GIFs and videos.",
-    keywords: [
-      "imageboard comments",
-      "anonymous comments",
-      "recent discussions",
-      "f0ck.org comments",
-      "community",
-    ],
-    alternates: {
-      canonical: `${siteConfig.url}/comments`,
-      types: {
-        "application/rss+xml": `${siteConfig.url}/comments/rss.xml`,
-      },
+// Static metadata keeps this page ISR/static-cached. Filtered URLs
+// (`/comments?author=…`) get `X-Robots-Tag: noindex, follow` in proxy.ts.
+export const metadata: Metadata = {
+  title: "Recent Comments & Discussions",
+  description:
+    "Read recent comments and discussions from the f0ck.org anonymous imageboard. Safe comments are public; sign in to join threads and reply to uploaded images, GIFs and videos.",
+  keywords: [
+    "imageboard comments",
+    "anonymous comments",
+    "recent discussions",
+    "f0ck.org comments",
+    "community",
+  ],
+  alternates: {
+    canonical: `${siteConfig.url}/comments`,
+    types: {
+      "application/rss+xml": `${siteConfig.url}/comments/rss.xml`,
     },
-    robots: filtered
-      ? { index: false, follow: true }
-      : { index: true, follow: true },
-    icons: {
-      icon: [{ url: siteConfig.icon, type: "image/x-icon" }],
-    },
-  };
-}
+  },
+  robots: { index: true, follow: true },
+  icons: {
+    icon: [{ url: siteConfig.icon, type: "image/x-icon" }],
+  },
+};
 
 // ISR, damit die serverseitig gerenderte erste Seite nicht seit dem Deploy
 // einfriert (der Client-Fetch danach bleibt unverändert).
@@ -169,6 +160,11 @@ async function getInitialComments(): Promise<any[]> {
     return JSON.parse(JSON.stringify(processed));
   } catch (error) {
     console.warn("Initial comments for /comments could not be loaded:", error);
+    // During `next build` fall back to an empty shell so a DB-less build still
+    // succeeds. At runtime a DB hiccup must not cache an empty 200 page
+    // (Google would classify it as a soft 404); let Next serve the stale ISR
+    // copy or a 5xx instead.
+    if (process.env.NEXT_PHASE !== "phase-production-build") throw error;
     return [];
   }
 }
@@ -203,8 +199,16 @@ export default async function Comments() {
 
   return (
     <>
-      <div className="mx-auto w-full max-w-6xl px-4 pt-4">
-      </div>
+      <header className="container mx-auto max-w-4xl px-4 pt-6">
+        <h1 className="font-[family-name:var(--font-space-grotesk)] text-2xl font-semibold text-gray-900 md:text-3xl dark:text-gray-100">
+          Recent Comments &amp; Discussions
+        </h1>
+        <p className="mt-2 text-sm text-gray-600 dark:text-gray-400">
+          Read the latest public comments from the f0ck.org community:
+          reactions, replies and discussions on uploaded images, GIFs and
+          videos.
+        </p>
+      </header>
       <Suspense fallback={<CommentsPageFallback comments={initialComments} />}>
         <CommentsPage initialComments={initialComments} />
       </Suspense>

@@ -11,32 +11,24 @@ import dbConnect from "@/lib/db/mongodb";
 import User from "@/models/User";
 import { followCountExpression } from "@/lib/follow";
 import { toPublicHeader } from "@/lib/public-post";
-import { hasSeoQueryParams, type SeoQueryParams } from "@/lib/seo-policy";
 
-export async function generateMetadata({
-  searchParams,
-}: {
-  searchParams?: Promise<SeoQueryParams>;
-} = {}): Promise<Metadata> {
-  const sp = (await searchParams) ?? {};
-  const metadata = baseMetadata({
-    title: "Community Members & Uploaders",
-    description:
-      "Browse f0ck.org community members, uploaders and their public profiles. Discover active creators, uploads, comments and tags on the anonymous imageboard.",
-    keywords: [
-      "imageboard community",
-      "community members",
-      "uploaders",
-      "user profiles",
-      "f0ck.org users",
-      "anonymous imageboard",
-    ],
-    canonicalUrl: "https://f0ck.org/users",
-  });
-  return hasSeoQueryParams(sp)
-    ? { ...metadata, robots: { index: false, follow: true } }
-    : metadata;
-}
+// Static metadata keeps this page ISR/static-cached. Filtered URLs
+// (`/users?search=…`, `/users?role=…`) get `X-Robots-Tag: noindex, follow`
+// in proxy.ts.
+export const metadata: Metadata = baseMetadata({
+  title: "Community Members & Uploaders",
+  description:
+    "Browse f0ck.org community members, uploaders and their public profiles. Discover active creators, uploads, comments and tags on the anonymous imageboard.",
+  keywords: [
+    "imageboard community",
+    "community members",
+    "uploaders",
+    "user profiles",
+    "f0ck.org users",
+    "anonymous imageboard",
+  ],
+  canonicalUrl: "https://f0ck.org/users",
+});
 
 // ISR: die ItemList im JSON-LD soll nicht seit dem Deploy einfrieren.
 export const revalidate = 3600;
@@ -252,6 +244,7 @@ async function getInitialUsers(): Promise<InitialUsers> {
     };
   } catch (error) {
     console.warn("Initial users for /users could not be loaded:", error);
+    if (process.env.NEXT_PHASE !== "phase-production-build") throw error;
     return EMPTY_INITIAL_USERS;
   }
 }
@@ -289,6 +282,16 @@ export default async function Users() {
   return (
     <>
       <JsonLdScript id="json-ld-users" data={jsonLd} />
+      <header className="container mx-auto px-4 pt-6">
+        <h1 className="font-[family-name:var(--font-space-grotesk)] text-2xl font-semibold text-gray-900 md:text-3xl dark:text-gray-100">
+          Community Members &amp; Uploaders
+        </h1>
+        <p className="mt-2 text-sm text-gray-600 dark:text-gray-400">
+          Browse f0ck.org community members, uploaders and their public
+          profiles. Discover active creators, uploads, comments and tags on
+          the anonymous imageboard.
+        </p>
+      </header>
       <Suspense fallback={<UsersPageFallback users={initial.users} />}>
         <UsersPage
           initialUsers={initial.users}

@@ -13,55 +13,47 @@ import {
   statsForPool,
 } from "@/lib/pool-stats";
 import { DEFAULT_CONTENT_RATING } from "@/lib/content-access";
-import { hasSeoQueryParams, type SeoQueryParams } from "@/lib/seo-policy";
 
-export async function generateMetadata({
-  searchParams,
-}: {
-  searchParams?: Promise<SeoQueryParams>;
-} = {}): Promise<Metadata> {
-  const sp = (await searchParams) ?? {};
-  const filtered = hasSeoQueryParams(sp);
-  return {
-    title: "Curated Pools & Collections",
+// Static metadata keeps this page ISR/static-cached. Filtered URLs
+// (`/pools?search=…`, `/pools?creator=…`) get `X-Robots-Tag: noindex, follow`
+// in proxy.ts.
+export const metadata: Metadata = {
+  title: "Curated Pools & Collections",
+  description:
+    "Discover curated image, GIF and video collections on f0ck.org. Browse public pools by creator, topic and rating, collect your favorite posts and share themed collections.",
+  keywords: [
+    "image collections",
+    "curated pools",
+    "imageboard pools",
+    "gif collections",
+    "video collections",
+    "f0ck.org pools",
+  ],
+  icons: {
+    icon: [{ url: siteConfig.icon, type: "image/x-icon" }],
+  },
+  alternates: {
+    canonical: `${siteConfig.url}/pools`,
+  },
+  robots: { index: true, follow: true },
+  openGraph: {
+    title: "Curated Pools & Collections | f0ck.org",
     description:
-      "Discover curated image, GIF and video collections on f0ck.org. Browse public pools by creator, topic and rating, collect your favorite posts and share themed collections.",
-    keywords: [
-      "image collections",
-      "curated pools",
-      "imageboard pools",
-      "gif collections",
-      "video collections",
-      "f0ck.org pools",
+      "Discover curated image, GIF and video collections on f0ck.org. Browse public pools by creator, topic and rating.",
+    type: "website",
+    siteName: siteConfig.name,
+    locale: siteConfig.locale,
+    url: `${siteConfig.url}/pools`,
+    images: [
+      {
+        url: `${siteConfig.url}${siteConfig.ogImage}`,
+        width: 1200,
+        height: 630,
+        alt: "Curated Pools & Collections on f0ck.org",
+      },
     ],
-    icons: {
-      icon: [{ url: siteConfig.icon, type: "image/x-icon" }],
-    },
-    alternates: {
-      canonical: `${siteConfig.url}/pools`,
-    },
-    robots: filtered
-      ? { index: false, follow: true }
-      : { index: true, follow: true },
-    openGraph: {
-      title: "Curated Pools & Collections | f0ck.org",
-      description:
-        "Discover curated image, GIF and video collections on f0ck.org. Browse public pools by creator, topic and rating.",
-      type: "website",
-      siteName: siteConfig.name,
-      locale: siteConfig.locale,
-      url: `${siteConfig.url}/pools`,
-      images: [
-        {
-          url: `${siteConfig.url}${siteConfig.ogImage}`,
-          width: 1200,
-          height: 630,
-          alt: "Curated Pools & Collections on f0ck.org",
-        },
-      ],
-    },
-  };
-}
+  },
+};
 
 // ISR: the ItemList in the JSON-LD and the server-rendered first page must not
 // freeze from deploy day.
@@ -197,6 +189,7 @@ async function getInitialPools(): Promise<InitialPoolsResult> {
     };
   } catch (error) {
     console.warn("Server-side pool prefetch failed for /pools:", error);
+    if (process.env.NEXT_PHASE !== "phase-production-build") throw error;
     return { pools: [], totalPages: 1 };
   }
 }
@@ -217,6 +210,15 @@ export default async function Pools() {
   return (
     <>
       <JsonLdScript id="json-ld-pools" data={jsonLd} />
+      <header className="container mx-auto px-4 pt-6">
+        <h1 className="font-[family-name:var(--font-space-grotesk)] text-2xl font-semibold text-gray-900 md:text-3xl dark:text-gray-100">
+          Curated Pools &amp; Collections
+        </h1>
+        <p className="mt-2 text-sm text-gray-600 dark:text-gray-400">
+          Browse public image, GIF and video collections on f0ck.org — curated
+          by the community and sorted by topic, creator and popularity.
+        </p>
+      </header>
       <Suspense fallback={<div className="min-h-screen flex items-center justify-center"><div className="w-6 h-6 border-2 border-purple-400 border-t-transparent rounded-full animate-spin" /></div>}>
         <PoolsPage
           initialPools={initial.pools}

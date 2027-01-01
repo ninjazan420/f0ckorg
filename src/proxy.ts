@@ -4,6 +4,7 @@ import { getToken } from "next-auth/jwt";
 import { checkCsrf } from "@/lib/csrf";
 import { shouldUseSecureCookies } from "@/lib/auth-cookie-policy";
 import { getPublicOrigin } from "@/lib/public-url";
+import { isFilteredListView } from "@/lib/seo-policy";
 
 // Protected paths that require authentication
 const PROTECTED_PATHS = [
@@ -47,6 +48,10 @@ export async function proxy(request: NextRequest) {
   }
 
   const path = request.nextUrl.pathname;
+  const filteredListView = isFilteredListView(
+    path,
+    request.nextUrl.searchParams,
+  );
 
   // Tag paths are lowercase-only. `/tag/Sommerkadse` answered 200 but
   // canonicalised to `/tag/sommerkadse`, so Search Console saw a separate URL
@@ -194,7 +199,11 @@ export async function proxy(request: NextRequest) {
 
   // Wenn kein geschützter Pfad, freien Zugriff erlauben
   if (!isProtectedPath && !isAdminPath && !isModeratorPath) {
-    return NextResponse.next();
+    const response = NextResponse.next();
+    if (filteredListView) {
+      response.headers.set("X-Robots-Tag", "noindex, follow");
+    }
+    return response;
   }
 
   console.log(`Checking auth for path: ${path}`);
@@ -293,6 +302,10 @@ export const config = {
   matcher: [
     "/", // Root path - cookie handling
     "/posts", // Single-tag filter URL -> canonical /tag/<name> redirect
+    "/comments", // Filtered list views -> X-Robots-Tag noindex, follow
+    "/users", // Filtered list views -> X-Robots-Tag noindex, follow
+    "/tags", // Filtered list views -> X-Robots-Tag noindex, follow
+    "/pools", // Filtered list views -> X-Robots-Tag noindex, follow
     "/post/:path*", // Post pages - cookie handling
     "/tag/:path*", // Tag pages - permanent redirect to the lowercase tag path
     "/moderation/:path*",

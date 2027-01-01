@@ -41,7 +41,11 @@ vi.mock("@/models/Blog", () => ({ default: {} }));
 
 import Tag from "@/models/Tag";
 import { buildSitemapXml, getPostsSitemapEntries, getTagsSitemapEntries } from "@/lib/sitemap";
-import { hasSeoQueryParams, isTagIndexable } from "@/lib/seo-policy";
+import {
+  hasSeoQueryParams,
+  isFilteredListView,
+  isTagIndexable,
+} from "@/lib/seo-policy";
 
 describe("video sitemap support", () => {
   it("emits the video namespace and <video:video> entries", () => {
@@ -171,5 +175,21 @@ describe("SEO query/tag helpers", () => {
     expect(isTagIndexable(2)).toBe(false);
     expect(isTagIndexable(3)).toBe(true);
     expect(isTagIndexable(3)).toBe(true);
+  });
+
+  it("marks only filtered list views for X-Robots-Tag noindex", () => {
+    expect(isFilteredListView("/comments", new URLSearchParams())).toBe(false);
+    expect(isFilteredListView("/comments", new URLSearchParams("_rsc=abc"))).toBe(false);
+    expect(isFilteredListView("/comments", new URLSearchParams("author=Yuti"))).toBe(true);
+    expect(isFilteredListView("/users", new URLSearchParams())).toBe(false);
+    expect(isFilteredListView("/users", new URLSearchParams("search=ninja"))).toBe(true);
+    expect(isFilteredListView("/tags", new URLSearchParams("sort=trending"))).toBe(true);
+    expect(isFilteredListView("/pools", new URLSearchParams("creator=x"))).toBe(true);
+    // Pagination on /posts is still an indexable page; filters are not.
+    expect(isFilteredListView("/posts", new URLSearchParams())).toBe(false);
+    expect(isFilteredListView("/posts", new URLSearchParams("page=2"))).toBe(false);
+    expect(isFilteredListView("/posts", new URLSearchParams("_rsc=abc&page=2"))).toBe(false);
+    expect(isFilteredListView("/posts", new URLSearchParams("search=cat"))).toBe(true);
+    expect(isFilteredListView("/post/1898", new URLSearchParams("x=1"))).toBe(false);
   });
 });

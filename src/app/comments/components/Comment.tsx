@@ -306,7 +306,13 @@ export function Comment({
     role: "user",
   };
 
-  const formattedDate = new Date(data.createdAt).toLocaleString();
+  // Deterministic locale/timezone so SSR HTML and client hydration always
+  // match (prevents React #418 text mismatches on /comments for crawlers).
+  const formattedDate = (() => {
+    const date = new Date(data.createdAt);
+    if (Number.isNaN(date.getTime())) return "";
+    return date.toLocaleString("en-US", { timeZone: "UTC" });
+  })();
 
   // Canonical permalink for the copy button (`/comment/<id>`, falling back to
   // the post anchor). The timestamp link keeps its in-context anchor.

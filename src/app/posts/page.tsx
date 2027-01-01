@@ -327,6 +327,7 @@ async function getInitialPosts(page: number): Promise<InitialPostsResult> {
     };
   } catch (error) {
     console.warn("Server-side posts prefetch failed for /posts:", error);
+    if (process.env.NEXT_PHASE !== "phase-production-build") throw error;
     return { posts: [], totalPages: 1, totalPagesKnown: false, authenticated: false };
   }
 }

@@ -43,3 +43,44 @@ export function hasSeoQueryParams(
       !ignored.has(key.toLowerCase()) && hasNonEmptyValue(value),
   );
 }
+
+/** Same check for a URLSearchParams instance (proxy / middleware). */
+export function hasSeoQueryParamsInSearchParams(
+  searchParams: URLSearchParams,
+  ignoreKeys: readonly string[] = [],
+): boolean {
+  const ignored = new Set(ignoreKeys.map((key) => key.toLowerCase()));
+  for (const [key, value] of searchParams.entries()) {
+    if (ignored.has(key.toLowerCase())) continue;
+    if (value.trim().length > 0) return true;
+  }
+  return false;
+}
+
+/**
+ * Filtered list views (`/comments?author=…`, `/users?search=…`,
+ * `/posts?search=…`, …) are duplicate/thin query URLs: they stay reachable
+ * with `noindex, follow` via an X-Robots-Tag header, while the clean canonical
+ * list pages remain indexable and statically cached. Keeping this decision in
+ * the proxy lets the list pages stay ISR instead of forcing dynamic rendering
+ * just to read searchParams in generateMetadata.
+ */
+export function isFilteredListView(
+  path: string,
+  searchParams: URLSearchParams,
+): boolean {
+  const normalized =
+    path.length > 1 && path.endsWith("/") ? path.slice(0, -1) : path;
+  if (normalized === "/posts") {
+    return hasSeoQueryParamsInSearchParams(searchParams, ["page", "_rsc"]);
+  }
+  if (
+    normalized === "/comments" ||
+    normalized === "/users" ||
+    normalized === "/tags" ||
+    normalized === "/pools"
+  ) {
+    return hasSeoQueryParamsInSearchParams(searchParams, ["_rsc"]);
+  }
+  return false;
+}
