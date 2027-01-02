@@ -223,7 +223,7 @@ async function getInitialUsers(): Promise<InitialUsers> {
           isProfilePrivate: !!privacy.isProfilePrivate,
           visibilityRestricted: restricted,
         },
-        header: toPublicHeader(user, user.premium === true && !restricted),
+        header: restricted ? null : toPublicHeader(user),
       };
     });
 

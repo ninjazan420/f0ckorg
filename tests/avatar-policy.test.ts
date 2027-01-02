@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
+  AVATAR_FREE_ANIMATED_MAX_BYTES,
   AVATAR_FREE_MAX_BYTES,
   AVATAR_PREMIUM_MAX_BYTES,
   avatarStaticUrl,
@@ -11,7 +12,7 @@ import {
 } from "@/lib/avatar";
 
 describe("isPremiumAvatarUser", () => {
-  it("grants animated avatars to premium roles and active subscriptions", () => {
+  it("detects premium roles and active subscriptions", () => {
     expect(isPremiumAvatarUser({ role: "premium" })).toBe(true);
     expect(isPremiumAvatarUser({ role: "admin" })).toBe(true);
     expect(isPremiumAvatarUser({ role: "moderator" })).toBe(true);
@@ -40,14 +41,14 @@ describe("validateAvatarUpload", () => {
     }
   });
 
-  it("rejects GIF for free users with an upgrade hint", () => {
+  it("allows animated GIF avatars for free users up to 5 MB", () => {
     const res = validateAvatarUpload({
       mime: "image/gif",
-      sizeBytes: 500_000,
+      sizeBytes: AVATAR_FREE_ANIMATED_MAX_BYTES,
       isPremium: false,
     });
-    expect(res.ok).toBe(false);
-    expect(res.error).toMatch(/Premium/i);
+    expect(res.ok).toBe(true);
+    expect(res.animated).toBe(true);
   });
 
   it("allows GIF for premium users within 5 MB and keeps animation flag", () => {
@@ -60,7 +61,7 @@ describe("validateAvatarUpload", () => {
     expect(res.animated).toBe(true);
   });
 
-  it("enforces per-tier size limits", () => {
+  it("enforces free static 2 MB and GIF 5 MB limits", () => {
     expect(
       validateAvatarUpload({
         mime: "image/png",
@@ -71,10 +72,25 @@ describe("validateAvatarUpload", () => {
     expect(
       validateAvatarUpload({
         mime: "image/gif",
+        sizeBytes: AVATAR_FREE_ANIMATED_MAX_BYTES + 1,
+        isPremium: false,
+      }).ok,
+    ).toBe(false);
+    expect(
+      validateAvatarUpload({
+        mime: "image/gif",
         sizeBytes: AVATAR_PREMIUM_MAX_BYTES + 1,
         isPremium: true,
       }).ok,
     ).toBe(false);
+    // Premium unlocks 5 MB for static images too.
+    expect(
+      validateAvatarUpload({
+        mime: "image/png",
+        sizeBytes: AVATAR_PREMIUM_MAX_BYTES,
+        isPremium: true,
+      }).ok,
+    ).toBe(true);
   });
 
   it("rejects unknown mime types", () => {
@@ -89,9 +105,12 @@ describe("validateAvatarUpload", () => {
 });
 
 describe("maxAvatarBytes", () => {
-  it("returns tier limits", () => {
+  it("returns tier/mime limits", () => {
     expect(maxAvatarBytes(false)).toBe(AVATAR_FREE_MAX_BYTES);
+    expect(maxAvatarBytes(false, "image/png")).toBe(AVATAR_FREE_MAX_BYTES);
+    expect(maxAvatarBytes(false, "image/gif")).toBe(AVATAR_FREE_ANIMATED_MAX_BYTES);
     expect(maxAvatarBytes(true)).toBe(AVATAR_PREMIUM_MAX_BYTES);
+    expect(maxAvatarBytes(true, "image/png")).toBe(AVATAR_PREMIUM_MAX_BYTES);
   });
 });
 

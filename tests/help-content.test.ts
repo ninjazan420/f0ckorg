@@ -101,6 +101,16 @@ describe("mandatory help content", () => {
     expect(limitText).toMatch(/premium/);
   });
 
+  it("documents free profile banners and GIF avatars", () => {
+    const topic = findTopic("premium", "profile-customization");
+    const text = `${topic.title} ${topic.text}`.toLowerCase();
+    expect(text).toContain("free");
+    expect(text).toContain("profile banner");
+    expect(text).toMatch(/gif avatar/);
+    expect(text).toMatch(/premium/);
+    expect(text).toMatch(/avatar frames/);
+  });
+
   it("points at the API docs under /f0ck/api", () => {
     const topic = findTopic("api", "api-overview");
     const text = `${topic.title} ${topic.text} ${JSON.stringify(topic.keywords ?? [])}`.toLowerCase();

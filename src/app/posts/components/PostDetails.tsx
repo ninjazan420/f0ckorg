@@ -65,7 +65,7 @@ export interface PostData {
       | null;
     avatarFrame?: "glow" | "fire" | "ice" | "emerald" | "neon" | "gold" | "rainbow" | null;
     font?: string | null;
-    /** Premium banner (already normalised server-side); null = no banner. */
+    /** Profile banner (already normalised server-side); null = no banner. */
     header?: PublicProfileHeader | null;
     admin: boolean;
     moderator: boolean;
@@ -808,7 +808,7 @@ export function PostDetails({
   const hasUploaderJoinDate =
     !!uploaderJoinDate && !Number.isNaN(uploaderJoinDate.getTime());
 
-  // Premium banner behind the uploader's identity block. The stats row below
+  // Profile banner behind the uploader's identity block. The stats row below
   // the divider deliberately stays on the plain card background.
   const uploaderHeaderTheme: ProfileTheme | null = post.uploader.header
     ? {
@@ -1146,7 +1146,7 @@ export function PostDetails({
 
         {/* Right Column - Metadata and Tags */}
         <div className="w-full lg:w-80 space-y-6">
-          {/* Uploader Info — the premium banner sits behind the identity
+          {/* Uploader Info — the profile banner sits behind the identity
               block only; the stats row stays free-standing below the divider. */}
           <div className="overflow-hidden rounded-xl bg-gray-50/80 dark:bg-gray-900/50 backdrop-blur-sm border border-gray-100 dark:border-gray-800">
             <div className="relative p-4">

@@ -12,7 +12,6 @@ import User from "@/models/User";
 import dbConnect from "@/lib/db/mongodb";
 import { authOptions } from "@/lib/auth";
 import { rateLimitLegacy } from "@/lib/rateLimit";
-import { isEffectivePremium, type PremiumAccessUser } from "@/lib/premium-access";
 import {
   DEFAULT_PROFILE_THEME,
   PROFILE_HEADER_ACCEPTED_MIME,
@@ -23,16 +22,15 @@ import {
 } from "@/lib/premiumStyles";
 
 /**
- * Premium profile header image.
+ * Profile header image - free for every signed-in account.
  *
- * POST   — multipart upload, premium (or staff) only.
- * DELETE — remove the stored image, allowed for the owner even after a
- *          subscription lapsed (so nobody is stuck with a stale header).
+ * POST   - multipart upload (JPG, PNG, WebP or animated GIF, max 5 MB).
+ * DELETE - remove the stored image.
  *
- * Upload rules: max 5 MB, JPG/PNG/WebP only, verified by magic bytes (never by
- * the client's Content-Type / filename), then re-encoded through sharp with a
- * max width of 1600 px. Sharp does not carry EXIF/metadata over unless asked,
- * so the stored file is stripped automatically.
+ * Upload rules: max 5 MB, verified by magic bytes (never by the client's
+ * Content-Type / filename), then re-encoded through sharp with a max width of
+ * 1600 px. Sharp does not carry EXIF/metadata over unless asked, so the stored
+ * file is stripped automatically. Animated GIFs keep every frame.
  */
 
 const HEADER_SUBDIR = ["uploads", "profile-headers"] as const;
@@ -91,22 +89,18 @@ async function removeStoredFile(url: string | null, delayMs = 0): Promise<void> 
   await run();
 }
 
-/** Current theme + premium entitlement for the signed-in user. */
+/** Current theme for the signed-in user. */
 async function loadOwner(userId: string) {
   const user = await User.findById(userId)
-    .select("username role isPremium premium profileTheme")
+    .select("username profileTheme")
     .lean();
   if (!user) return null;
   const raw = user as unknown as {
     username?: string;
-    role?: string;
-    isPremium?: boolean;
-    premium?: { isActive?: boolean; endDate?: Date | null };
     profileTheme?: unknown;
   };
   return {
     username: raw.username ?? "",
-    isPremium: isEffectivePremium(raw as PremiumAccessUser),
     theme: normalizeProfileTheme(raw.profileTheme),
   };
 }
@@ -152,16 +146,6 @@ export async function POST(req: NextRequest) {
     const owner = await loadOwner(userId);
     if (!owner) {
       return NextResponse.json({ error: "User not found", success: false }, { status: 404 });
-    }
-    if (!owner.isPremium) {
-      return NextResponse.json(
-        {
-          error: "Profile header images are a premium feature.",
-          success: false,
-          requiresPremium: true,
-        },
-        { status: 403 },
-      );
     }
 
     let formData: FormData;

@@ -281,9 +281,9 @@ export async function GET(request: Request) {
           isProfilePrivate: !!privacy.isProfilePrivate,
           visibilityRestricted: restricted,
         },
-        // Premium banner for the card; hidden for private profiles and when
-        // the owner turned `showProfileHeader` off.
-        header: toPublicHeader(publicUser, isPremium && !restricted),
+        // Profile banner for the card; free for every account, hidden for
+        // private profiles and when the owner turned `showProfileHeader` off.
+        header: restricted ? null : toPublicHeader(publicUser),
       };
     });
 

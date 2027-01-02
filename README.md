@@ -20,7 +20,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-7.1.2-blue?style=flat-square" alt="Version" />
+  <img src="https://img.shields.io/badge/version-7.1.3-blue?style=flat-square" alt="Version" />
   <img src="https://img.shields.io/badge/node-%3E%3D22.23.4-brightgreen?style=flat-square" alt="Node.js" />
   <img src="https://img.shields.io/badge/license-PolyForm%20Strict-blue?style=flat-square" alt="License" />
   <img src="https://img.shields.io/badge/next.js-16-black?style=flat-square" alt="Next.js" />
@@ -91,6 +91,7 @@ anonymous reactions, tag wikis, duplicate detection and a moderation suite.
 - Direct messages with attachments, encrypted at rest (AES-256-GCM)
 - Contact tickets instead of a published mailbox
 - Optional profiles with follow system, activity and statistics
+- Free profile banners (static or animated GIF) and animated GIF avatars for every account
 - Moderation with temporary bans, reasons, forced logout, per-user history and a role hierarchy
 - Personal tag blacklist (synced to the account, works without one)
 - Anonymous reactions (fire/like/love/laugh/wow) on posts and comments - no account, rate-limited, hashed visitor identity
@@ -99,7 +100,7 @@ anonymous reactions, tag wikis, duplicate detection and a moderation suite.
 
 **Premium**
 - Card payments via Stripe, or Monero on-chain with a live rate and QR preview that is public - only the payment ticket needs an account
-- Custom nickname styles and effects, avatar frames, a profile header image with overlay/blur/focus controls, ad-free browsing, larger uploads
+- Custom nickname styles and effects, avatar frames, ad-free browsing, larger uploads (profile banners and GIF avatars are free for every account)
 - Live subscription center: plan, price, start, renewal/expiry and provider, with a merged Stripe + Monero payment history and real cancellation
 - Optional automatic tag suggestions per post (7-8 tags) when a CLIP auto-tag service is configured
 
@@ -268,8 +269,9 @@ capped and re-validated). Every upload needs a `tags` JSON array (3–30 tags).
 - Video: free uploads are transcoded to 720p; Premium keeps the original
   resolution.
 - URL imports follow the same tier limits as direct uploads.
-- Premium also unlocks auto-tagging, private pools, profile headers, profile
-  themes and API keys.
+- Profile banners (JPG/PNG/WebP/animated GIF up to 5 MB, with overlay, blur and
+  focus controls) and animated GIF avatars are free for every account; Premium
+  also unlocks auto-tagging, private pools, API keys and 5 MB static avatars.
 
 Rate limits are per IP (or per identity) with a `429` response. The enforced
 values are listed in the [API reference](https://f0ck.org/api/docs#rate-limits).

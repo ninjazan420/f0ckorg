@@ -91,7 +91,7 @@ interface ProfileUser {
   uploadIds: Types.ObjectId[];
   /** Server-side premium entitlement (billing aware), used for the header. */
   premiumAccess: boolean;
-  /** Premium header decoration; null for accounts without access. */
+  /** Profile banner decoration (free for every account). */
   profileTheme: ProfileTheme | null;
 }
 
@@ -153,9 +153,9 @@ async function getUser(username: string): Promise<ProfileUser | null> {
       font: premiumAccess ? user.premium?.font || null : null,
       uploadIds: toObjectIdList(user.uploads),
       premiumAccess,
-      profileTheme: premiumAccess
-        ? normalizeProfileTheme(user.profileTheme)
-        : null,
+      // Profile banners are free for every account; privacy only gates the
+      // compact surfaces (toPublicHeader).
+      profileTheme: normalizeProfileTheme(user.profileTheme),
     };
   } catch (error) {
     // A database/network hiccup is NOT "user not found": rethrowing lets Next

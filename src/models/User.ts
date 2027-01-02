@@ -107,7 +107,7 @@ export interface IUserModeration {
   /** Audit: staff renamed this account (the name itself lives in `username`). */
   nicknameChangedByStaffAt?: Date | null;
   nicknameChangedByStaffBy?: mongoose.Types.ObjectId | null;
-  /** Audit: staff removed the premium profile banner. */
+  /** Audit: staff removed the profile banner. */
   bannerRemovedByStaffAt?: Date | null;
   /** Audit: staff removed the avatar. */
   avatarRemovedByStaffAt?: Date | null;
@@ -401,9 +401,10 @@ const userSchema = new mongoose.Schema(
       showPools: { type: Boolean, default: true },
       allowSearchIndexing: { type: Boolean, default: true },
       /**
-       * Premium profile header (banner) visibility on the compact public
-       * surfaces: /users cards and the uploader box on /post/<id>. The full
-       * profile page keeps rendering it - that page IS the profile.
+       * Profile header (banner) visibility on the compact public surfaces:
+       * /users cards and the uploader box on /post/<id>. Banners are free for
+       * every account. The full profile page keeps rendering it - that page IS
+       * the profile.
        */
       showProfileHeader: { type: Boolean, default: true },
       /**
@@ -582,14 +583,14 @@ const userSchema = new mongoose.Schema(
         ref: "User",
         default: null,
       },
-      /** Audit only — staff removed the premium profile banner. */
+      /** Audit only - staff removed the profile banner. */
       bannerRemovedByStaffAt: { type: Date, default: null },
-      /** Audit only — staff removed the avatar. */
+      /** Audit only - staff removed the avatar. */
       avatarRemovedByStaffAt: { type: Date, default: null },
     },
     /**
-     * Premium profile decoration. Only rendered inside the profile header box,
-     * never site-wide, so the rest of the UI stays untouched.
+     * Profile decoration (free for every account). Only rendered inside the
+     * profile header box, never site-wide, so the rest of the UI stays untouched.
      */
     profileTheme: {
       headerUrl: { type: String, default: null },

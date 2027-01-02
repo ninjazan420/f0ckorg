@@ -75,7 +75,7 @@ const levels = [
 ];
 
 const premiumPerks = [
-  { title: "Custom styling", desc: "Colored names, avatar frames, profile design" },
+  { title: "Custom styling", desc: "Colored names, fonts and avatar frames" },
   { title: "Bigger uploads", desc: "10MB images, 50MB GIFs, original video quality" },
   { title: "Ad-free", desc: "No ads anywhere on the site" },
   { title: "Unlimited pools", desc: "Unlimited pools and tag favorites" },
@@ -91,6 +91,7 @@ const accountPerks = [
   "View, upload & edit sketchy + unsafe content",
   "Manage your own uploads",
   "Favorites, votes, pools",
+  "Profile banner (JPG/PNG/WebP/GIF) & GIF avatar - free",
   "API keys (Premium tier)",
   "Private messages (encrypted at rest)",
 ];
@@ -532,7 +533,7 @@ export const helpCategories: Category[] = [
       {
         id: "premium-features",
         title: "What does Premium offer?",
-        text: "Premium is optional and never required for content levels. It unlocks bigger uploads, custom styling, an ad-free experience and unlimited pools - payable by card or Monero and can be gifted: spend points on 1, 7 or 30 days by username or one-time link, or buy a plan for another user from their profile.",
+        text: "Premium is optional and never required for content levels. It unlocks bigger uploads, nickname colours and fonts, avatar frames, an ad-free experience and unlimited pools - payable by card or Monero and can be gifted: spend points on 1, 7 or 30 days by username or one-time link, or buy a plan for another user from their profile. Profile banners and animated GIF avatars are free for every account.",
         keywords: ["premium", "abo", "styling", "ads", "pools", "monero", "stripe", "upload"],
         body: (
           <div className="space-y-3">
@@ -562,6 +563,38 @@ export const helpCategories: Category[] = [
                 points &amp; gifting
               </Link>
               .
+            </p>
+          </div>
+        ),
+      },
+      {
+        id: "profile-customization",
+        title: "Profile banner, GIF avatar & customization",
+        text: "Free for every account: upload a profile banner (JPG, PNG, WebP or animated GIF up to 5 MB) with overlay, opacity, blur, focus position and a public visibility toggle, plus an animated GIF avatar up to 5 MB (static images up to 2 MB). Banners respect the show profile header privacy setting and private profiles. Premium adds nickname colours and effects, fonts and avatar frames.",
+        keywords: ["profile", "banner", "header", "avatar", "gif", "animated", "customization", "free", "premium", "overlay", "blur", "profil", "profilbild"],
+        body: (
+          <div className="space-y-3">
+            <p>
+              <strong>Free for every account:</strong> a profile banner
+              (JPG, PNG, WebP or animated GIF up to 5 MB) behind your profile
+              card, with overlay, opacity, blur, focus controls and a toggle
+              for public pages. Banners follow your profile privacy settings
+              and disappear from public cards when you hide them or keep your
+              profile private.
+            </p>
+            <p>
+              <strong>Animated GIF avatars</strong> are free too (up to 5 MB);
+              static JPG, PNG or WebP avatars are limited to 2 MB on free
+              accounts. Premium raises static avatars to 5 MB and unlocks
+              nickname colours and effects, fonts and the twelve avatar frames.
+            </p>
+            <p>
+              Manage both from your{" "}
+              <Link href="/account" className="text-purple-600 hover:underline dark:text-purple-300">
+                account page
+              </Link>
+              . Staff can remove any banner or avatar through profile
+              moderation.
             </p>
           </div>
         ),
@@ -820,10 +853,10 @@ const helpSections: HelpSection[] = [
   {
     id: "premium-payments",
     label: "Premium & payments",
-    intro: "What Premium unlocks, what it never gates, and the message limits.",
+    intro: "What Premium unlocks, what is free (profile banners and GIF avatars), and the message limits.",
     icon: Crown,
     accent: "orange",
-    topicIds: ["premium-features", "premium-points-gifting", "message-limits"],
+    topicIds: ["premium-features", "profile-customization", "premium-points-gifting", "message-limits"],
   },
   {
     id: "account-privacy",

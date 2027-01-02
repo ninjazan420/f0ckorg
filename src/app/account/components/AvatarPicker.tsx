@@ -2,15 +2,14 @@
 
 import { useState, useRef, useEffect } from "react";
 import { useSession } from "next-auth/react";
-import Link from "next/link";
-import { Pencil, Trash2, Loader2, Sparkles } from "lucide-react";
+import { Pencil, Trash2, Loader2 } from "lucide-react";
 import { getImageUrlWithCacheBuster } from "@/lib/utils";
 import { PremiumAvatar } from "@/components/PremiumAvatar";
 import {
-  AVATAR_FREE_MAX_BYTES,
-  AVATAR_PREMIUM_MAX_BYTES,
+  AVATAR_ALLOWED_MIMES,
   isAnimatedAvatarUrl,
   isPremiumAvatarUser,
+  maxAvatarBytes,
 } from "@/lib/avatar";
 
 interface AvatarPickerProps {
@@ -19,8 +18,7 @@ interface AvatarPickerProps {
   onAvatarChanged: (newAvatarUrl: string | null) => void;
 }
 
-const FREE_TYPES = ["image/jpeg", "image/png", "image/webp"];
-const PREMIUM_TYPES = [...FREE_TYPES, "image/gif"];
+const ALLOWED_TYPES: readonly string[] = [...AVATAR_ALLOWED_MIMES];
 
 function formatMb(bytes: number): string {
   return `${Math.round(bytes / (1024 * 1024))} MB`;
@@ -34,7 +32,6 @@ export function AvatarPicker({
   const { data: session, update: updateSession } = useSession();
   const [isUploading, setIsUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [requiresPremium, setRequiresPremium] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [displayAvatar, setDisplayAvatar] = useState<string | null>(
     currentAvatar,
@@ -48,8 +45,6 @@ export function AvatarPicker({
   } | undefined;
   // Same tier logic as the server (role premium/admin/moderator or active subscription).
   const isPremium = isPremiumAvatarUser(sessionUser);
-  const maxBytes = isPremium ? AVATAR_PREMIUM_MAX_BYTES : AVATAR_FREE_MAX_BYTES;
-  const allowedTypes = isPremium ? PREMIUM_TYPES : FREE_TYPES;
 
   // Update display when currentAvatar changes
   useEffect(() => {
@@ -66,7 +61,6 @@ export function AvatarPicker({
   const uploadAvatar = async (file: File) => {
     setIsUploading(true);
     setError(null);
-    setRequiresPremium(false);
 
     try {
       const formData = new FormData();
@@ -97,7 +91,6 @@ export function AvatarPicker({
       }
 
       if (!response.ok || !data.success) {
-        if (data.requiresPremium) setRequiresPremium(true);
         throw new Error(data.error || "Failed to upload avatar");
       }
 
@@ -153,7 +146,6 @@ export function AvatarPicker({
 
     setIsUploading(true);
     setError(null);
-    setRequiresPremium(false);
 
     try {
       const response = await fetch("/api/user/avatar", {
@@ -214,7 +206,7 @@ export function AvatarPicker({
     }
   };
 
-  // Function to handle file upload — tier-aware client validation
+  // Function to handle file upload - tier-aware client validation
   // (server re-validates by magic number + tier, this is only UX).
   const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -222,28 +214,16 @@ export function AvatarPicker({
     event.target.value = "";
     if (!file) return;
 
-    if (file.size > maxBytes) {
-      setRequiresPremium(false);
-      setError(
-        `Image must not exceed ${formatMb(maxBytes)} (${isPremium ? "Premium" : "free"} limit).`,
-      );
+    if (!ALLOWED_TYPES.includes(file.type)) {
+      setError("Please upload an image in JPG, PNG, GIF or WEBP format.");
       return;
     }
 
-    if (!allowedTypes.includes(file.type)) {
-      if (file.type === "image/gif" && !isPremium) {
-        setRequiresPremium(true);
-        setError(
-          "Animated GIF avatars require Premium. Upgrade to use GIF avatars, or upload a static JPG, PNG or WEBP image.",
-        );
-      } else {
-        setRequiresPremium(false);
-        setError(
-          isPremium
-            ? "Please upload an image in JPG, PNG, GIF or WEBP format"
-            : "Please upload a static image in JPG, PNG or WEBP format",
-        );
-      }
+    const maxBytes = maxAvatarBytes(isPremium, file.type);
+    if (file.size > maxBytes) {
+      setError(
+        `Image must not exceed ${formatMb(maxBytes)} (${file.type === "image/gif" ? "animated GIF limit" : isPremium ? "Premium limit" : "free limit"}).`,
+      );
       return;
     }
 
@@ -291,18 +271,9 @@ export function AvatarPicker({
       {/* Tier hint */}
       <p className="mt-2 text-xs text-gray-500 dark:text-gray-400 max-w-32">
         {isPremium ? (
-          <>Premium: static or animated GIF up to {formatMb(maxBytes)}.</>
+          <>JPG, PNG, WEBP or animated GIF up to 5 MB.</>
         ) : (
-          <>
-            Static JPG, PNG or WEBP up to {formatMb(maxBytes)}.{" "}
-            <Link
-              href="/premium"
-              className="text-purple-600 dark:text-purple-400 hover:underline font-medium inline-flex items-center gap-0.5"
-            >
-              <Sparkles className="w-3 h-3" aria-hidden="true" />
-              GIF avatars with Premium
-            </Link>
-          </>
+          <>JPG, PNG or WEBP up to 2 MB, animated GIF up to 5 MB.</>
         )}
       </p>
 
@@ -315,7 +286,7 @@ export function AvatarPicker({
           onClick={() => fileInputRef.current?.click()}
           className="w-full py-1.5 px-3 text-xs rounded-lg text-center bg-gray-200 hover:bg-gray-300 dark:bg-gray-800 dark:hover:bg-gray-700 transition-all transform hover:scale-[1.02] active:scale-[0.98] inline-flex items-center justify-center gap-1.5"
           disabled={isUploading}
-          title={isPremium ? "Upload avatar (JPG, PNG, GIF, WEBP)" : "Upload avatar (JPG, PNG, WEBP)"}
+          title="Upload avatar (JPG, PNG, GIF, WEBP)"
         >
           <Pencil className="w-3 h-3" aria-hidden="true" />
           {hasAvatar ? "Change avatar" : "Upload avatar"}
@@ -338,7 +309,7 @@ export function AvatarPicker({
         type="file"
         ref={fileInputRef}
         className="hidden"
-        accept={allowedTypes.join(",")}
+        accept={ALLOWED_TYPES.join(",")}
         onChange={handleFileChange}
         aria-label="Choose avatar image"
       />
@@ -347,15 +318,6 @@ export function AvatarPicker({
       {error && (
         <div className="mt-2 text-sm text-red-500 max-w-48" role="alert">
           <p>{error}</p>
-          {requiresPremium && (
-            <Link
-              href="/premium"
-              className="mt-1 inline-flex items-center gap-1 text-purple-600 dark:text-purple-400 hover:underline font-medium"
-            >
-              <Sparkles className="w-3 h-3" aria-hidden="true" />
-              Upgrade to Premium
-            </Link>
-          )}
         </div>
       )}
     </div>

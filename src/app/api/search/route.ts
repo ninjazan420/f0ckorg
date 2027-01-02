@@ -81,7 +81,7 @@ const POST_PROJECTION = {
 
 /** Display-only author fields (billing data never leaves the server). */
 const AUTHOR_POPULATE =
-  "username avatar role premium.isActive premium.endDate premium.nicknameStyle premium.avatarFrame premium.font";
+  "username avatar role premium.isActive premium.endDate premium.nicknameStyle premium.avatarFrame premium.font profileTheme privacySettings.showProfileHeader privacySettings.isProfilePrivate";
 
 interface SearchResponseBody {
   posts: ReturnType<typeof toSearchPostShape>[];

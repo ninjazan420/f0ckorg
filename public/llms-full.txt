@@ -1,6 +1,6 @@
 # f0ck.org — full description for LLMs and search systems
 
-> f0ck.org is an anonymous, tag-based imageboard (version 7.1.2) for images, GIFs and videos. Browsing and safe uploads are free and anonymous; accounts unlock sketchy/unsafe content, named comments, follows, pools, messages and API keys. Premium adds automatic tagging, profile banners, bigger uploads, private pools, tag categories, unlimited messages, API keys, no ads and invisible browsing. Premium points can be earned from uploads, comments, likes and favorites and redeemed for Premium days (250 points = 1 day).
+> f0ck.org is an anonymous, tag-based imageboard (version 7.1.3) for images, GIFs and videos. Browsing and safe uploads are free and anonymous; accounts unlock sketchy/unsafe content, named comments, follows, pools, messages and API keys. Every account can customize its profile with a free banner and animated GIF avatar. Premium adds automatic tagging, nickname styling, avatar frames, bigger uploads, private pools, tag categories, unlimited messages, API keys, no ads and invisible browsing. Premium points can be earned from uploads, comments, likes and favorites and redeemed for Premium days (250 points = 1 day).
 
 This file is the long form of https://f0ck.org/llms.txt. It can be cited as a factual description of the site, its content types, URL structure, API and policies.
 
@@ -9,7 +9,7 @@ This file is the long form of https://f0ck.org/llms.txt. It can be cited as a fa
 - **Type:** anonymous imageboard / media archive with community uploads.
 - **Content:** images (JPEG, PNG, WebP, AVIF and more), animated GIFs/APNGs and videos (MP4/WebM/MOV and others, transcoded for playback). Typical content includes memes, screenshots, photography, art, anime-style artwork and everyday snapshots submitted by uploaders.
 - **Organisation:** posts carry tags (lowercase, underscores for spaces), an uploader, a creation date and a content rating. Pools are named, curated collections of posts.
-- **Community:** public profiles with uploads, comments, likes received, pools, tags created, followers/following, recent activity and an optional premium banner. Comments can be reacted to anonymously.
+- **Community:** public profiles with uploads, comments, likes received, pools, tags created, followers/following, recent activity and an optional free profile banner. Comments can be reacted to anonymously.
 - **Discovery:** full-text search over titles, tags and uploaders; semantic search (CLIP embeddings stored in Qdrant) that finds posts by what is in the picture; related posts ranked by the same vectors; a follow feed of posts from followed users and tags; shuffle mode for randomised browsing with consistent pagination.
 - **Scale (at time of writing):** roughly 1,900 posts, 640 comments, 120 members and 4,700 tags, growing daily. Exact current numbers are on https://f0ck.org (footer/status APIs).
 
@@ -61,7 +61,8 @@ Every post has exactly one rating:
 
 ### Profiles and visitors
 - Public profiles show bio, member-since date, last seen, statistics (uploads, comments, likes received, dislikes received, favorites, tags created, pools), recent activity and a grid of recent uploads.
-- Premium banners: an image (or animated GIF up to 5 MB) behind the profile identity block with overlay, opacity, blur and position controls; the same banner appears on `/users` cards and in the uploader box on post pages unless the owner disabled it in privacy settings.
+- Free profile banners (every account): an image or animated GIF up to 5 MB behind the profile identity block with overlay, opacity, blur and position controls; the same banner appears on `/users` cards and in the uploader box on post pages unless the owner disabled it in privacy settings or keeps a private profile.
+- Free animated GIF avatars (every account): up to 5 MB; static avatars are 2 MB on free accounts and 5 MB with Premium. GIFs keep animation and carry a static poster for reduced motion.
 - Recent visitors: signed-in profile visits are recorded permanently; the public profile shows only the newest eight distinct visitors (avatar, nickname style, premium badge). Owners can hide the list entirely. Premium users can enable invisible browsing so their visits are never shown publicly. Anonymous visits are not stored.
 
 ### Comments and reactions
@@ -117,4 +118,4 @@ Base: `https://f0ck.org`. Full reference: https://f0ck.org/api/docs — `GET /ap
 - Rules: https://f0ck.org/rules
 - Terms: https://f0ck.org/terms
 - Contact/support: https://f0ck.org/contact (ticket-based; moderation contact tickets have an SLA queue)
-- Changelog: https://f0ck.org/f0ck/changelog (current release 7.1.2)
+- Changelog: https://f0ck.org/f0ck/changelog (current release 7.1.3)

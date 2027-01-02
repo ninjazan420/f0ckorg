@@ -122,7 +122,8 @@ export async function POST(req: NextRequest) {
       Readable.toWeb(Readable.from(buffer)),
     );
 
-    // Tier check: GIF avatars require Premium; per-tier size limits
+    // Tier/size check: GIF avatars are available to every account (up to
+    // 5 MB); static images are 2 MB on free and 5 MB on Premium.
     await dbConnect();
     const uploader = await User.findById(userId)
       .select("role isPremium premium")
@@ -136,10 +137,9 @@ export async function POST(req: NextRequest) {
     });
 
     if (!validation.ok) {
-      const status = validation.error?.includes("require Premium") ? 403 : 400;
       return NextResponse.json(
-        { error: validation.error, success: false, requiresPremium: !isPremium && !!validation.animated },
-        { status },
+        { error: validation.error, success: false },
+        { status: 400 },
       );
     }
 
@@ -213,7 +213,6 @@ export async function POST(req: NextRequest) {
       avatarUrl,
       animated: validation.animated ?? false,
       staticUrl,
-      requiresPremium: false,
     });
   } catch (error) {
     console.error("Avatar upload error:", error);

@@ -43,7 +43,7 @@ export interface UserListItem {
     isProfilePrivate: boolean;
     visibilityRestricted: boolean;
   };
-  /** Premium banner; already privacy- and premium-checked server-side. */
+  /** Profile banner; already privacy-checked server-side. */
   header?: PublicProfileHeader | null;
   id?: string;
   _id?: string;

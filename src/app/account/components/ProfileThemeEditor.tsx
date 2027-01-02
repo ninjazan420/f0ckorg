@@ -1,9 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import Link from "next/link";
 import { toast } from "sonner";
-import { ImageUp, Loader2, RotateCcw, Trash2, Crown } from "lucide-react";
+import { ImageUp, Loader2, RotateCcw, Trash2 } from "lucide-react";
 import clsx from "clsx";
 
 import { PremiumAvatar } from "@/components/PremiumAvatar";
@@ -40,11 +39,10 @@ interface ThemeResponse {
   profileTheme?: unknown;
   preview?: Partial<PreviewIdentity>;
   error?: string;
-  requiresPremium?: boolean;
 }
 
 /**
- * Premium profile header editor.
+ * Profile header editor - available to every signed-in account.
  *
  * Live preview mirrors the real profile header card (same backdrop component,
  * same overlay math), so the user never has to save-and-reload to see the
@@ -256,15 +254,16 @@ export function ProfileThemeEditor({
     >
       <div className="flex items-start gap-3 mb-4">
         <div className="w-10 h-10 shrink-0 rounded-xl bg-purple-500/20 flex items-center justify-center">
-          <Crown className="w-5 h-5 text-purple-600 dark:text-purple-400" aria-hidden="true" />
+          <ImageUp className="w-5 h-5 text-purple-600 dark:text-purple-400" aria-hidden="true" />
         </div>
         <div>
           <h3 className="text-lg font-[family-name:var(--font-space-grotesk)] text-gray-900 dark:text-white">
             Profile header
           </h3>
           <p className="text-xs text-gray-600 dark:text-gray-400 mt-1">
-            A header image behind your profile card, with an overlay so your name and bio
-            stay readable. Preview below updates live — save when you like it.
+            Free for every account: upload a JPG, PNG, WebP or animated GIF behind your
+            profile card, with overlay, blur and focus controls. Preview below updates live -
+            save when you like it.
           </p>
         </div>
       </div>
@@ -293,26 +292,6 @@ export function ProfileThemeEditor({
             Retry
           </button>
         </div>
-      ) : !isPremium ? (
-        <div className="rounded-xl border border-dashed border-purple-500/40 bg-white/50 dark:bg-zinc-900/40 p-4">
-          <p className="text-sm text-gray-700 dark:text-gray-300">
-            Profile header images, overlays, blur and framing are part of{" "}
-            <span className="font-medium text-purple-700 dark:text-purple-300">Premium</span>.
-            Your profile currently shows the plain card — nothing is hidden or broken.
-          </p>
-          <div className="mt-3 flex flex-wrap items-center gap-3">
-            <Link
-              href="/premium"
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-purple-600 hover:bg-purple-700 text-white text-sm font-medium transition-colors"
-            >
-              <Crown className="w-4 h-4" aria-hidden="true" />
-              See Premium
-            </Link>
-            <span className="text-xs text-gray-500 dark:text-gray-400">
-              Editing stays disabled until your subscription is active.
-            </span>
-          </div>
-        </div>
       ) : (
         <div className="space-y-5">
           {/* Live preview — same backdrop component and overlay math as the
@@ -336,7 +315,7 @@ export function ProfileThemeEditor({
                   src={identity.avatar}
                   alt={`${identity.username}'s avatar`}
                   size={80}
-                  isPremium
+                  isPremium={isPremium}
                   frame={(identity.avatarFrame as AvatarFrameType) ?? null}
                   className="rounded-lg"
                 />
@@ -345,7 +324,7 @@ export function ProfileThemeEditor({
                 <h4 className={clsx("text-xl font-medium break-words", text.heading)}>
                   <PremiumUsername
                     username={identity.username}
-                    isPremium
+                    isPremium={isPremium}
                     nicknameStyle={identity.nicknameStyle}
                   />
                 </h4>

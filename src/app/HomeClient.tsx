@@ -233,7 +233,7 @@ function FeaturedPostSection() {
                     ? "🎄 CHRISTMAS"
                     : visualSeason === "newyear"
                       ? "🎆 NEW YEAR"
-                      : "7.1.2 UPDATE"}
+                      : "7.1.3 UPDATE"}
               </span>
             )}
             <img

@@ -1,20 +1,22 @@
 import { isEffectivePremium } from "@/lib/premium-entitlement";
 
 /**
- * Avatar upload policy — single source of truth for tier-based validation.
+ * Avatar upload policy - single source of truth for validation.
  *
- * - Free users: static images only (JPEG/PNG/WEBP), max 2 MB.
- * - Premium (role premium/admin/moderator or active premium subscription):
- *   animated GIF allowed (preserved as-is, never flattened), max 5 MB.
- *   Only GIF is treated as animated (reliably detectable via magic
- *   numbers); WEBP is always handled as a static image.
+ * - Every account: JPEG/PNG/WebP and animated GIF avatars.
+ * - Free accounts: static images up to 2 MB, animated GIFs up to 5 MB.
+ * - Premium accounts (role premium/admin/moderator or active subscription):
+ *   static or animated up to 5 MB.
+ *   Only GIF is treated as animated (reliably detectable via magic numbers);
+ *   WEBP is always handled as a static image.
  *
  * Server (`src/app/api/user/avatar/route.ts`) and client
  * (`AvatarPicker`) both consume these helpers so validation messages stay
- * consistent. Pure functions → unit tested in `tests/avatar-policy.test.ts`.
+ * consistent. Pure functions - unit tested in `tests/avatar-policy.test.ts`.
  */
 
 export const AVATAR_FREE_MAX_BYTES = 2 * 1024 * 1024;
+export const AVATAR_FREE_ANIMATED_MAX_BYTES = 5 * 1024 * 1024;
 export const AVATAR_PREMIUM_MAX_BYTES = 5 * 1024 * 1024;
 
 export const AVATAR_STATIC_MIMES = [
@@ -25,12 +27,12 @@ export const AVATAR_STATIC_MIMES = [
 
 export const AVATAR_ANIMATED_MIMES = ["image/gif"] as const;
 
-export const AVATAR_PREMIUM_MIMES = [
+export const AVATAR_ALLOWED_MIMES = [
   ...AVATAR_STATIC_MIMES,
   ...AVATAR_ANIMATED_MIMES,
 ] as const;
 
-export type AvatarMime = (typeof AVATAR_PREMIUM_MIMES)[number];
+export type AvatarMime = (typeof AVATAR_ALLOWED_MIMES)[number];
 
 export interface AvatarUserLike {
   role?: string | null;
@@ -42,11 +44,9 @@ export interface AvatarUserLike {
 }
 
 /**
- * True when the user may upload animated avatars.
- *
- * Billing-aware (`isEffectivePremium`): a lapsed subscription loses the perk
- * even if the role or a stale `premium.isActive` still says premium. Staff
- * (admin/moderator) keeps it through the same predicate.
+ * True for premium accounts (billing-aware): a lapsed subscription loses the
+ * perk even if the role or a stale `premium.isActive` still says premium.
+ * Staff (admin/moderator) keeps it through the same predicate.
  */
 export function isPremiumAvatarUser(
   user: AvatarUserLike | null | undefined,
@@ -63,9 +63,18 @@ export function isAnimatedAvatarMime(mime: string | null | undefined): boolean {
   );
 }
 
-/** Max upload size in bytes for the given tier. */
-export function maxAvatarBytes(isPremium: boolean): number {
-  return isPremium ? AVATAR_PREMIUM_MAX_BYTES : AVATAR_FREE_MAX_BYTES;
+/**
+ * Max upload size in bytes for the given tier and (optional) mime type.
+ * GIF avatars get the 5 MB allowance on every tier; free static avatars stay
+ * at 2 MB. Premium unlocks 5 MB for static images as well.
+ */
+export function maxAvatarBytes(
+  isPremium: boolean,
+  mime?: string | null,
+): number {
+  if (isPremium) return AVATAR_PREMIUM_MAX_BYTES;
+  if (isAnimatedAvatarMime(mime)) return AVATAR_FREE_ANIMATED_MAX_BYTES;
+  return AVATAR_FREE_MAX_BYTES;
 }
 
 export interface AvatarValidationResult {
@@ -92,36 +101,26 @@ export function validateAvatarUpload(input: {
 
   const animated = isAnimatedAvatarMime(mime);
 
-  if (animated && !input.isPremium) {
+  if (!(AVATAR_ALLOWED_MIMES as readonly string[]).includes(mime)) {
     return {
       ok: false,
       animated,
-      error:
-        "Animated avatars require Premium. Upgrade to use GIF avatars, or upload a static JPG, PNG or WEBP image.",
+      error: "Invalid file type. Please upload JPG, PNG, GIF or WEBP.",
     };
   }
 
-  const allowed: readonly string[] = input.isPremium
-    ? AVATAR_PREMIUM_MIMES
-    : AVATAR_STATIC_MIMES;
-
-  if (!allowed.includes(mime)) {
-    return {
-      ok: false,
-      animated,
-      error: input.isPremium
-        ? "Invalid file type. Please upload JPG, PNG, GIF or WEBP."
-        : "Invalid file type. Please upload a static JPG, PNG or WEBP image.",
-    };
-  }
-
-  const maxBytes = maxAvatarBytes(input.isPremium);
+  const maxBytes = maxAvatarBytes(input.isPremium, mime);
   if (input.sizeBytes > maxBytes) {
     const maxMb = Math.round(maxBytes / (1024 * 1024));
+    const scope = animated
+      ? "animated GIF limit"
+      : input.isPremium
+        ? "Premium limit"
+        : "free limit";
     return {
       ok: false,
       animated,
-      error: `Image must not exceed ${maxMb} MB (${input.isPremium ? "Premium" : "free"} limit).`,
+      error: `Image must not exceed ${maxMb} MB (${scope}).`,
     };
   }
 
@@ -130,7 +129,7 @@ export function validateAvatarUpload(input: {
 
 /**
  * Derive the static poster URL for an animated avatar.
- * Convention: `avatar_<…>.gif` → `avatar_<…>_static.jpg`
+ * Convention: `avatar_<.>.gif` -> `avatar_<.>_static.jpg`
  * (query strings like `?t=123` are preserved).
  */
 export function avatarStaticUrl(avatarUrl: string | null | undefined): string | null {

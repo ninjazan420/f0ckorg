@@ -377,7 +377,7 @@ export const DEFAULT_NICK_STYLE: NicknameStyle = {
 export const DEFAULT_AVATAR_FRAME = "glow" as const;
 
 /* ────────────────────────────────────────────────────────────────────────
- * Premium profile header (profileTheme)
+ * Profile header (profileTheme) - free for every account
  *
  * Stored on `User.profileTheme`. Only ever rendered *inside* the profile
  * header card — never behind the page. All helpers below are pure and

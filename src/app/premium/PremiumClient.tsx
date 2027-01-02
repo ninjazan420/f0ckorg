@@ -159,12 +159,6 @@ const benefits: {
     accent: "blue",
   },
   {
-    icon: UserRound,
-    title: "Profile banner",
-    desc: "Your own header image with overlay, opacity, 3×3 position and up to 20 px blur. Animated GIFs keep every frame, and it shows on your profile, in user lists and on the post page.",
-    accent: "emerald",
-  },
-  {
     icon: Sparkles,
     title: "Automatic tags",
     desc: "Tick auto-tag on upload and the image is tagged for you — up to eight tags. The three-tag minimum no longer applies.",
@@ -218,8 +212,7 @@ const benefits: {
 const comparison: { label: string; free: string; premium: string }[] = [
   { label: "Uploads", free: "10 MB GIF · 720p video", premium: "50 MB GIF · original quality" },
   { label: "Tagging", free: "3 tags, typed by hand", premium: "Up to 8 tags, automatically" },
-  { label: "Name & avatar", free: "Plain name, static avatar", premium: "Colours, fonts, 12 frames" },
-  { label: "Profile banner", free: "Not available", premium: "Image, overlay, blur, GIF" },
+  { label: "Name & avatar", free: "Plain name, GIF avatar", premium: "Colours, fonts, 12 frames" },
   { label: "Pools & favourites", free: "5 pools · 20 favourites", premium: "Unlimited, plus private pools" },
   { label: "Tag categories", free: "Not available", premium: "Named, coloured groups" },
   { label: "Messages", free: "10 chats · 50 msgs/day · 10 MB", premium: "Unlimited · 50 MB files" },
@@ -231,9 +224,10 @@ const faqs = [
   { q: "Payment methods?", a: "Credit cards via Stripe or Monero (XMR) on-chain. Card data is never stored on our servers; Monero transfers are confirmed by an admin, usually within a few hours." },
   { q: "Cancel anytime?", a: "Yes. Benefits stay active until the end of the billing period, then the account drops back to the free limits." },
   { q: "Money-back?", a: "7-day money-back guarantee." },
-  { q: "What happens to my content if I cancel?", a: "Every upload, pool and favourite stays exactly where it is. New uploads follow the free limits and your custom styling stops being rendered." },
-  { q: "What are automatic tags?", a: "Premium uploads get up to eight tags generated from the image itself. The three-tag minimum no longer applies — you can still edit or remove every tag afterwards." },
-  { q: "Where is my profile banner shown?", a: "Always on your profile page. User lists and the uploader box on the post page follow the 'show profile header' privacy toggle in your settings." },
+  { q: "What happens to my content if I cancel?", a: "Every upload, pool, favourite, profile banner and GIF avatar stays exactly where it is. New uploads follow the free limits and Premium-only styling (nickname colours, fonts, avatar frames) stops being rendered." },
+  { q: "What are automatic tags?", a: "Premium uploads get up to eight tags generated from the image itself. The three-tag minimum no longer applies - you can still edit or remove every tag afterwards." },
+  { q: "Are profile banners and GIF avatars free?", a: "Yes. Every signed-in account can upload a profile banner (JPG, PNG, WebP or animated GIF up to 5 MB) with overlay, blur and focus controls, and an animated GIF avatar up to 5 MB. Premium keeps nickname colours, fonts and avatar frames." },
+  { q: "Where is my profile banner shown?", a: "Always on your profile page. User lists and the uploader box on the post page follow the 'show profile header' privacy toggle in your settings, and private profiles hide it on public cards." },
   { q: "Ratings without Premium?", a: "Any free account unlocks sketchy and unsafe content. Premium covers styling, auto-tags, upload limits, messages and API keys." },
   { q: "What are Premium points?", a: "Points accumulate slowly from real activity: uploads (+15), comments (+2), and likes/favorites you give or receive (+1 each, favorites you receive +2). Dislikes never earn points, at most 100 points per day count, and liking your own post pays nothing. Your balance lives in your account. 250 points buy one Premium day — redeem 1, 7 or 30 days for yourself from your account page, or gift them to someone else. The points calculator in your account shows how many points remain after a redemption or gift and how many Premium days your balance can afford." },
   { q: "How do I gift Premium to someone?", a: "Open your account, Premium points card, and press 'Gift Premium' — or open any user's profile while signed in and press 'Gift Premium' there. You can gift points as 1, 7 or 30 Premium days either directly to a username (with autofill search) or as a one-time gift link you share yourself. With points, 250 points buy one day and points are deducted immediately at creation: a link stays valid until someone redeems it once and unredeemed links are not refunded. You can also buy a paid plan as a gift on another user's profile (card or Monero): the full term is credited to their account, never yours. Recipients get an in-app notification and, if they have an email on file, a confirmation email — senders get confirmation emails too." },
@@ -452,9 +446,10 @@ export default function PremiumClient() {
               </h1>
 
               <p className="mt-3 max-w-xl text-sm leading-relaxed text-gray-600 sm:text-base dark:text-zinc-300">
-                Styled names, twelve avatar frames and your own profile banner,
-                automatic tags, 50&nbsp;MB GIFs, original video quality, no ads —
-                from $2.99 a month, cancel anytime.
+                Styled names, twelve avatar frames, automatic tags, 50&nbsp;MB
+                GIFs, original video quality, no ads - from $2.99 a month,
+                cancel anytime. Profile banners and animated GIF avatars are
+                free for every account.
               </p>
 
               <div className="mt-6 flex flex-wrap items-center gap-3">

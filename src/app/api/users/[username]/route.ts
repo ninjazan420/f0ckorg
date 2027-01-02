@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import dbConnect from "@/lib/db/mongodb";
 import { effectivePremium } from "@/lib/public-post";
+import { normalizeProfileTheme } from "@/lib/premiumStyles";
 import User from "@/models/User";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
@@ -118,6 +119,7 @@ export async function GET(
           privacySettings: {
             $ifNull: ["$privacySettings", DEFAULT_PRIVACY_SETTINGS],
           },
+          profileTheme: 1,
           stats: {
             // Union beider Post-Pfade, dedupliziert über _id-Strings
             // ($setUnion auf gemappten _id-Werten — dokumentweise
@@ -241,6 +243,9 @@ export async function GET(
       nicknameStyle: user.nicknameStyle || null,
       avatarFrame: user.avatarFrame || null,
       font: user.font || null,
+      profileTheme: isPrivacyRestricted
+        ? null
+        : normalizeProfileTheme(user.profileTheme),
       stats: filteredStats,
       followersCount: user.followersCount || 0,
       followingCount: user.followingCount || 0,

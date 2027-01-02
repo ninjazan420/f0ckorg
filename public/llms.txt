@@ -1,10 +1,10 @@
 # f0ck.org
 
-> f0ck.org is an anonymous imageboard for images, GIFs and videos. Anyone can browse and upload without an account; accounts unlock sketchy/unsafe-rated posts, comments with a name, follows, pools, messages and API keys. Version 7.1.2.
+> f0ck.org is an anonymous imageboard for images, GIFs and videos. Anyone can browse and upload without an account; accounts unlock sketchy/unsafe-rated posts, comments with a name, follows, pools, messages and API keys. Version 7.1.3.
 
 ## About f0ck.org
 
-f0ck.org is a tag-based imageboard. Every post has a title, tags, an uploader and a content rating (`safe`, `sketchy` or `unsafe`). Posts can be liked, disliked, favourited, commented on, collected into pools (curated collections) and reacted to in comments. Users have public profiles with uploads, comments, pools, statistics, an optional premium banner and a recent-visitors list.
+f0ck.org is a tag-based imageboard. Every post has a title, tags, an uploader and a content rating (`safe`, `sketchy` or `unsafe`). Posts can be liked, disliked, favourited, commented on, collected into pools (curated collections) and reacted to in comments. Users have public profiles with uploads, comments, pools, statistics, an optional free profile banner and a recent-visitors list.
 
 Key facts:
 
@@ -46,7 +46,7 @@ URL patterns:
 
 ## Premium
 
-Premium (plans via Stripe or Monero) includes: automatic tags on upload, a profile banner (static or animated GIF, with overlay/blur/position controls, shown on the profile, on user cards and under posts unless hidden), larger GIF uploads and original-quality video, unlimited pools and tag favourites, private pools, tag categories, unlimited direct messages, API keys, no ads, and invisible browsing (profile visits are recorded internally but never shown publicly).
+Free for every signed-in account: a profile banner (JPG/PNG/WebP or animated GIF up to 5 MB, with overlay/blur/focus controls, shown on the profile and on public cards unless hidden) and an animated GIF avatar up to 5 MB (static avatars 2 MB free). Premium (plans via Stripe or Monero) includes: automatic tags on upload, nickname colours and fonts, avatar frames, larger GIF uploads and original-quality video, unlimited pools and tag favourites, private pools, tag categories, unlimited direct messages, API keys, no ads, and invisible browsing (profile visits are recorded internally but never shown publicly).
 
 Premium points: uploads, comments, likes and favorites slowly earn points (dislikes never earn points; daily caps apply). 250 points buy one Premium day, redeemable for 1, 7 or 30 days from the account page — or gift those days to another user by username or as a one-time gift link. Paid Premium gifts can be bought for another user from their profile (card or Monero). The rules are documented in the Premium FAQ and Help.
 
@@ -73,7 +73,7 @@ Premium points: uploads, comments, likes and favorites slowly earn points (disli
 - [Help](https://f0ck.org/help) — how f0ck.org works.
 - [Rules](https://f0ck.org/rules) — community rules.
 - [Terms](https://f0ck.org/terms) — terms of use.
-- [Changelog](https://f0ck.org/f0ck/changelog) — release history (current: 7.1.2).
+- [Changelog](https://f0ck.org/f0ck/changelog) - release history (current: 7.1.3).
 - [Blog](https://f0ck.org/f0ck/blog) — announcements.
 - [Contact](https://f0ck.org/contact) — support and moderation contact tickets.
 

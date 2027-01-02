@@ -21,9 +21,18 @@ const premiumUser = {
   privacySettings: { showProfileHeader: true },
 };
 
+const freeUser = {
+  username: "free",
+  avatar: "/uploads/avatars/a.gif",
+  role: "user",
+  isPremium: false,
+  profileTheme: theme,
+  privacySettings: { showProfileHeader: true, isProfilePrivate: false },
+};
+
 describe("toPublicHeader", () => {
-  it("projects a premium banner for compact cards", () => {
-    expect(toPublicHeader(premiumUser, true)).toEqual({
+  it("projects a banner for compact cards", () => {
+    expect(toPublicHeader(premiumUser)).toEqual({
       url: "/uploads/profile-headers/banner.webp",
       overlay: "gradient",
       opacity: 55,
@@ -32,36 +41,44 @@ describe("toPublicHeader", () => {
     });
   });
 
-  it("is null without an active premium state", () => {
-    expect(toPublicHeader(premiumUser, false)).toBeNull();
+  it("shows the banner for free accounts too", () => {
+    expect(toPublicHeader(freeUser)?.url).toBe(
+      "/uploads/profile-headers/banner.webp",
+    );
   });
 
   it("is null when the owner hid it", () => {
     expect(
-      toPublicHeader(
-        { ...premiumUser, privacySettings: { showProfileHeader: false } },
-        true,
-      ),
+      toPublicHeader({
+        ...premiumUser,
+        privacySettings: { showProfileHeader: false },
+      }),
+    ).toBeNull();
+  });
+
+  it("is null for private profiles", () => {
+    expect(
+      toPublicHeader({
+        ...freeUser,
+        privacySettings: { showProfileHeader: true, isProfilePrivate: true },
+      }),
     ).toBeNull();
   });
 
   it("is null without an image or for a foreign URL", () => {
-    expect(toPublicHeader({ ...premiumUser, profileTheme: {} }, true)).toBeNull();
+    expect(toPublicHeader({ ...premiumUser, profileTheme: {} })).toBeNull();
     expect(
-      toPublicHeader(
-        {
-          ...premiumUser,
-          profileTheme: { ...theme, headerUrl: "https://evil.example/x.webp" },
-        },
-        true,
-      ),
+      toPublicHeader({
+        ...premiumUser,
+        profileTheme: { ...theme, headerUrl: "https://evil.example/x.webp" },
+      }),
     ).toBeNull();
   });
 
   it("never throws on junk input", () => {
-    expect(toPublicHeader(null, true)).toBeNull();
-    expect(toPublicHeader({ profileTheme: "nope" }, true)).toBeNull();
-    expect(toPublicHeader({ privacySettings: null }, true)).toBeNull();
+    expect(toPublicHeader(null)).toBeNull();
+    expect(toPublicHeader({ profileTheme: "nope" })).toBeNull();
+    expect(toPublicHeader({ privacySettings: null })).toBeNull();
   });
 });
 
@@ -72,16 +89,24 @@ describe("toPublicAuthor banner wiring", () => {
     expect(author.header?.url).toBe("/uploads/profile-headers/banner.webp");
   });
 
-  it("drops the header for non-premium authors", () => {
-    const author = toPublicAuthor({ ...premiumUser, role: "user", premium: false });
+  it("carries the header for free authors", () => {
+    const author = toPublicAuthor(freeUser);
     expect(author.isPremium).toBe(false);
-    expect(author.header).toBeNull();
+    expect(author.header?.url).toBe("/uploads/profile-headers/banner.webp");
   });
 
   it("honours the privacy flag", () => {
     const author = toPublicAuthor({
       ...premiumUser,
       privacySettings: { showProfileHeader: false },
+    });
+    expect(author.header).toBeNull();
+  });
+
+  it("hides banners of private profiles", () => {
+    const author = toPublicAuthor({
+      ...freeUser,
+      privacySettings: { showProfileHeader: true, isProfilePrivate: true },
     });
     expect(author.header).toBeNull();
   });

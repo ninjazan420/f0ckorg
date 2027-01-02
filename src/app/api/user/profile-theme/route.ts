@@ -14,12 +14,12 @@ import {
 } from "@/lib/premiumStyles";
 
 /**
- * Premium profile theme (header overlay / opacity / blur / position).
+ * Profile theme (header overlay / opacity / blur / position) - free for every
+ * signed-in account.
  *
- * GET   — own theme + the entitlement flag the editor needs, so the account
- *         page does not have to guess whether to show the editor.
- * PATCH — partial update, premium only. Every field is validated and clamped
- *         on the server; the stored value is always a complete theme object.
+ * GET   - own theme + premium entitlement (used for the styling preview).
+ * PATCH - partial update. Every field is validated and clamped on the server;
+ *         the stored value is always a complete theme object.
  */
 
 interface OwnerState {
@@ -146,16 +146,6 @@ export async function PATCH(req: NextRequest) {
     const owner = await loadOwner(userId);
     if (!owner) {
       return NextResponse.json({ error: "User not found", success: false }, { status: 404 });
-    }
-    if (!owner.isPremium) {
-      return NextResponse.json(
-        {
-          error: "Profile themes are a premium feature.",
-          success: false,
-          requiresPremium: true,
-        },
-        { status: 403 },
-      );
     }
 
     const next: ProfileTheme = { ...owner.theme };

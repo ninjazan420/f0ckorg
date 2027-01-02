@@ -53,9 +53,9 @@ export interface PublicAuthor {
   avatarFrame: PublicAvatarFrame;
   font: string | null;
   /**
-   * Premium profile banner, already normalised for rendering on the compact
-   * surfaces (/users cards, the uploader box on /post/<id>). `null` when the
-   * user has none, the subscription is not active, or the owner turned
+   * Profile banner, already normalised for rendering on the compact surfaces
+   * (/users cards, the uploader box on /post/<id>). `null` when the user has
+   * none, the profile is private, or the owner turned
    * `privacySettings.showProfileHeader` off.
    */
   header: PublicProfileHeader | null;
@@ -93,9 +93,12 @@ export interface PublicAuthorSource {
   nicknameStyle?: unknown;
   avatarFrame?: unknown;
   font?: unknown;
-  /** Stored premium banner (`User.profileTheme`). */
+  /** Stored profile banner (`User.profileTheme`). */
   profileTheme?: unknown;
-  privacySettings?: { showProfileHeader?: unknown } | null;
+  privacySettings?: {
+    showProfileHeader?: unknown;
+    isProfilePrivate?: unknown;
+  } | null;
 }
 
 export const PREMIUM_ROLES = ["premium", "admin", "moderator"] as const;
@@ -222,18 +225,18 @@ export function anonymousPublicAuthor(): PublicAuthor {
 /**
  * Banner projection for the compact public surfaces.
  *
- * Only `/uploads/profile-headers/*` URLs survive `normalizeProfileTheme`, so a
- * stored junk value can never reach an `<img src>`. The owner's privacy flag
- * and an active premium state both have to hold; anything else is `null`, and
- * the caller renders the plain card exactly as before.
+ * Banners are free for every account. Only `/uploads/profile-headers/*` URLs
+ * survive `normalizeProfileTheme`, so a stored junk value can never reach an
+ * `<img src>`. The owner's privacy flags (`showProfileHeader`, private
+ * profile) still have to allow it; anything else is `null`, and the caller
+ * renders the plain card exactly as before.
  */
 export function toPublicHeader(
   source: PublicAuthorSource | null | undefined,
-  isPremium: boolean,
 ): PublicProfileHeader | null {
   if (!source || typeof source !== "object") return null;
-  if (!isPremium) return null;
   if (source.privacySettings?.showProfileHeader === false) return null;
+  if (source.privacySettings?.isProfilePrivate === true) return null;
 
   const theme = normalizeProfileTheme(source.profileTheme);
   if (!theme.headerUrl) return null;
@@ -307,6 +310,6 @@ export function toPublicAuthor(
     ),
     avatarFrame: normalizeFrame(info?.avatarFrame ?? user.avatarFrame),
     font: normalizeString(info?.font ?? user.font),
-    header: toPublicHeader(user, isPremium),
+    header: toPublicHeader(user),
   };
 }

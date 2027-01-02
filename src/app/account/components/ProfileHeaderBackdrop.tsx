@@ -30,7 +30,7 @@ interface ProfileHeaderBackdropProps {
  * - `aria-hidden` with an empty `alt` — purely decorative, not in the text
  *   flow;
  * - a broken / missing image renders nothing at all, which leaves the card
- *   with exactly the look it had before premium headers existed;
+ *   with exactly the look it had before profile headers existed;
  * - the overlay is a black → transparent gradient by default so header text
  *   stays readable in light and dark mode.
  */

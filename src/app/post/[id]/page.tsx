@@ -148,7 +148,7 @@ async function loadPostData(id: string) {
     const post = await findPostByAnyId(Post, resolvedId, (q: unknown) =>
       (q as { populate: (...a: unknown[]) => unknown }).populate(
         "author",
-        "username avatar bio role premium.isActive premium.endDate premium.nicknameStyle premium.avatarFrame premium.font profileTheme privacySettings.showProfileHeader",
+        "username avatar bio role premium.isActive premium.endDate premium.nicknameStyle premium.avatarFrame premium.font profileTheme privacySettings.showProfileHeader privacySettings.isProfilePrivate",
       ),
     );
 

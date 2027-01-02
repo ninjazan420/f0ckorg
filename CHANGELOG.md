@@ -3,7 +3,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/keep-a--changelog-blue" alt="Keep a Changelog" />
   <img src="https://img.shields.io/badge/semantic--versioning-green" alt="Semantic Versioning" />
-  <img src="https://img.shields.io/badge/current-7.1.2-blue" alt="Current Version" />
+  <img src="https://img.shields.io/badge/current-7.1.3-blue" alt="Current Version" />
 </p>
 
 All notable changes to this project are documented in this file.
@@ -11,6 +11,32 @@ All notable changes to this project are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
+
+## [7.1.3] - 2027-01-02
+
+### Changed
+
+- **Profile banners are free for every account.** Any signed-in user can
+  upload a JPG, PNG, WebP or animated GIF banner (up to 5 MB) with overlay,
+  opacity, blur, focus position and the public visibility toggle. Banners
+  still respect `privacySettings.showProfileHeader` and private profiles, and
+  staff can remove them through profile moderation.
+- **Animated GIF avatars are free too.** Every account can upload an animated
+  GIF avatar up to 5 MB (static images stay at 2 MB; Premium raises static
+  avatars to 5 MB). GIFs keep their animation, get a static poster for reduced
+  motion, and staff removal also deletes that poster.
+- **Premium keeps its styling extras.** Nickname colours/effects and fonts,
+  the twelve avatar frames, automatic tags, bigger uploads, private pools,
+  tag categories, API keys, no ads and the rest stay Premium-only.
+- **Clearer product copy.** Help, premium, README and the LLM/SEO files now
+  document free profile banners and GIF avatars; the premium comparison table
+  and FAQ no longer list banners as Premium.
+
+### Fixed
+
+- **Profile API returns the stored profile theme** so banners render
+  consistently after client-side navigation and in direct API responses, while
+  remaining hidden for restricted private profiles.
 
 ## [7.1.2] - 2026-12-28
 

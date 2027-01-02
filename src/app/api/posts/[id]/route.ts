@@ -66,7 +66,7 @@ export async function GET(
         .populate({
           path: "author",
           select:
-            "username avatar bio role createdAt premium.isActive premium.endDate premium.nicknameStyle premium.avatarFrame premium.font profileTheme privacySettings.showProfileHeader",
+            "username avatar bio role createdAt premium.isActive premium.endDate premium.nicknameStyle premium.avatarFrame premium.font profileTheme privacySettings.showProfileHeader privacySettings.isProfilePrivate",
         })
         .select("+hasCommentsDisabled +isPinned +isAd");
     } else if (!isNaN(numericId)) {
@@ -74,7 +74,7 @@ export async function GET(
         .populate({
           path: "author",
           select:
-            "username avatar bio role createdAt premium.isActive premium.endDate premium.nicknameStyle premium.avatarFrame premium.font profileTheme privacySettings.showProfileHeader",
+            "username avatar bio role createdAt premium.isActive premium.endDate premium.nicknameStyle premium.avatarFrame premium.font profileTheme privacySettings.showProfileHeader privacySettings.isProfilePrivate",
         })
         .select("+hasCommentsDisabled +isPinned +isAd");
       if (!post) {
@@ -82,7 +82,7 @@ export async function GET(
           .populate({
             path: "author",
             select:
-              "username avatar bio role createdAt premium.isActive premium.endDate premium.nicknameStyle premium.avatarFrame premium.font profileTheme privacySettings.showProfileHeader",
+              "username avatar bio role createdAt premium.isActive premium.endDate premium.nicknameStyle premium.avatarFrame premium.font profileTheme privacySettings.showProfileHeader privacySettings.isProfilePrivate",
           })
           .select("+hasCommentsDisabled +isPinned +isAd");
       }

@@ -105,7 +105,7 @@ async function loadShuffledPage(
     })
     .populate(
       "author",
-      "username avatar role premium.isActive premium.endDate premium.nicknameStyle premium.avatarFrame premium.font",
+      "username avatar role premium.isActive premium.endDate premium.nicknameStyle premium.avatarFrame premium.font profileTheme privacySettings.showProfileHeader privacySettings.isProfilePrivate",
     )
     .exec();
 
@@ -605,7 +605,7 @@ export async function GET(req: Request) {
       })
       .populate(
         "author",
-        "username avatar role premium.isActive premium.endDate premium.nicknameStyle premium.avatarFrame premium.font",
+        "username avatar role premium.isActive premium.endDate premium.nicknameStyle premium.avatarFrame premium.font profileTheme privacySettings.showProfileHeader privacySettings.isProfilePrivate",
       );
 
     // Calculate how many ads to include on this page (roughly 1 ad per 10 posts)
@@ -643,7 +643,7 @@ export async function GET(req: Request) {
             })
             .populate(
               "author",
-              "username avatar role premium.isActive premium.endDate premium.nicknameStyle premium.avatarFrame premium.font",
+              "username avatar role premium.isActive premium.endDate premium.nicknameStyle premium.avatarFrame premium.font profileTheme privacySettings.showProfileHeader privacySettings.isProfilePrivate",
             )
             .sort({ isPinned: -1, ...sortOptions }) // Pinned posts first
             .skip(offset)

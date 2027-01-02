@@ -65,7 +65,7 @@ interface ProfileData {
     showUploads: boolean;
     // Same key as /settings used before the move — only the placement changed.
     allowSearchIndexing: boolean;
-    /** Premium banner on /users cards and the /post uploader box. */
+    /** Banner on /users cards and the /post uploader box (free for every account). */
     showProfileHeader: boolean;
     showVisitors: boolean;
     invisibleBrowsing: boolean;
@@ -951,8 +951,7 @@ export function AccountCard() {
       )}
       </div>
 
-      {/* Premium profile header — upload + live preview (honest upsell for
-          non-premium accounts instead of a dead UI). */}
+      {/* Profile header — free upload + live preview for every account. */}
       <ProfileThemeEditor
         bannerVisible={profile.privacySettings.showProfileHeader}
         onBannerVisibilityChange={handleBannerVisibilityChange}

@@ -170,7 +170,7 @@ interface UserData {
   } | null;
   avatarFrame?: string | null;
   font?: string | null;
-  /** Premium profile header (only present when the API/seed provides it). */
+  /** Profile header (only present when the API/seed provides it). */
   profileTheme?: unknown;
   stats: {
     uploads: number;
@@ -653,8 +653,8 @@ export function UserProfile({
     </StatGrid>
   );
 
-  // Premium profile header. Only rendered when a stored image exists and
-  // actually loads; anything else keeps today's plain card untouched.
+  // Profile header (free for every account). Only rendered when a stored
+  // image exists and actually loads; anything else keeps today's plain card.
   const profileTheme: ProfileTheme = normalizeProfileTheme(
     userData.profileTheme ?? seededTheme ?? DEFAULT_PROFILE_THEME,
   );
